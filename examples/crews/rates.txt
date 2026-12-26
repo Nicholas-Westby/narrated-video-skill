@@ -1,0 +1,9 @@
+Two crews each deliver 100 parcels, 200 in total: 100 on flat roads, 100 in the hills. The rates are invented.
+
+On time    Flat   Hills
+Finch      90%    40%
+Heron      80%    30%
+
+First Finch gets 10 flat and 90 hills: 9 + 36 = 45 on time. Heron gets 90 flat and 10 hills: 72 + 3 = 75.
+With x flat parcels, Finch delivers 40 + x/2 on time and Heron 80 - x/2.
+x = 40: 60 and 60. x = 50: 65 and 55. x = 90: 85 and 35.

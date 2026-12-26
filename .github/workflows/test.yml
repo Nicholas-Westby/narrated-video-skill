@@ -1,0 +1,36 @@
+# Runs the checks on the three systems that the skill is for.
+name: test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: ["24"]
+        include:
+          - { os: ubuntu-latest, node: "22.18" } # the oldest one that will do
+    runs-on: ${{ matrix.os }}
+    env:
+      NARRATED_VIDEO_HOME: ${{ github.workspace }}/../narrated-video-home
+      LOCAL_TTS_HOME: ${{ github.workspace }}/../local-tts-home
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ${{ github.workspace }}/../narrated-video-home
+            ${{ github.workspace }}/../local-tts-home
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('narrated-video/scripts/lib/setup.ts', 'narrated-video/backup/local-tts.json') }}
+      - run: npm ci
+      - run: npm run check
+      - run: node narrated-video/scripts/nv.ts setup
+      - run: npm test

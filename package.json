@@ -1,0 +1,14 @@
+{
+  "name": "narrated-video-skill",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc",
+    "test": "node --test tests/*.test.ts",
+    "prepare": "node dev/hooks.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2"
+  }
+}

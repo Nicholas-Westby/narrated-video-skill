@@ -1,0 +1,5 @@
+node_modules/
+.nv/
+*.tmp
+*.mp4
+*.mp4.json
