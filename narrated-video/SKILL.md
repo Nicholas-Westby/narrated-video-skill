@@ -31,14 +31,15 @@ it asks.
    `nv at NAME.md 12.4` shows one moment full size.
 5. Give the user the MP4 path and length. Say what you assumed, no summary.
 
-**Several films:** `nv build "clips/*.md"` (`check`, `page` too) speaks all in one go and makes one sheet.
+**Several films:** `nv build "clips/*.md"` (`check`, `page` too) makes all in one go, with one sheet.
 
 **Changing it later:** edit the script, build again: only what changed is made (keep the `.nv` folder).
 `nv at NAME.md "words somebody quoted"` finds the script line. More: `references/iterate.md`.
 
-**On a web page or as a Claude artifact:** `nv page NAME.md` adds a player and the transcript to comment on. There, `bet:` waits
-for a guess, `if:` gives a guess its own scene, `dial:` is a value to turn, `views:` shows one part alone.
-Links: `link: https://... | Label` in a scene, `[words](https://...)` in narration. More: `references/artifact.md`.
+**Web page or Claude artifact:** `nv page NAME.md` adds a player that remembers progress, and the transcript to
+comment on. There, `bet:` waits for a guess, `if:` gives it its own scene, `dial:` can be turned, `views:` shows one
+part alone.
+Links: `link: https://... | Label` in a scene, `[words](https://...)` in narration. Several films, updates: `references/artifact.md`.
 
 ## The script
 

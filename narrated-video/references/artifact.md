@@ -11,7 +11,10 @@ write a player by hand. `--title "..."` and `--note "..."` are its headline and 
 The page has:
 
 - play and pause, a position bar, **speeds 1x 1.25x 1.5x 1.75x 2x 2.5x** (remembered), and a button that lets the video
-  **fill the window**, not the screen: other tabs stay in reach, and nobody has to grant anything;
+  **fill the window**, not the screen;
+- **what was watched, and where one stopped**: a film left in the middle opens there, with "Start over"; one seen to its end is
+  ticked "Watched" (a click changes that), and a list of three or more shows both. Kept in each viewer's own browser under the
+  script's file name: keep that name, and it outlasts updates;
 - **the transcript as plain text, right at the video**: a small panel under it that goes along with the voice, so the
   words just spoken are always in view to be selected and commented on. Selecting pauses the video. In the filled window
   the text stays, under the picture or beside it, whichever leaves the picture larger; a button hides it. "Show all
@@ -36,10 +39,9 @@ The page has:
   through their eyes. `nv help views`;
 - **values to turn**: a scene with `dial:` has a slider under its text, and a `race` has one for its clock. Each stop is a
   moment of the film at which the picture has come to rest, "Back to the film" returns to where the viewer was, and
-  `try: Find the angle with the most room | 45` gives them something to find. So the video is the simulation, and nothing
-  has to be programmed. `nv help dial`;
+  `try: Find the angle with the most room | 45` gives them something to find. `nv help dial`;
 - **links** that appear on the video while they matter, in a corner where nothing is drawn at that moment, and stay in a
-  row under the text. On a phone they only light up in the row. Following one pauses the video.
+  row under the text.
 
 ## Several videos on one page
 
@@ -56,7 +58,7 @@ for the same as its neighbour.
 
 ## Links
 
-Give viewers a way to every page, ticket or document that the video names. Two ways to write them in the script:
+Link every page, ticket or document that the video names, in one of two ways:
 
 ```markdown
 ## flow: How a request travels
@@ -93,6 +95,6 @@ comment with what changed. More in `references/iterate.md`.
 
 A report or guide can hold the player: from the generated `index.html` copy the second `<style>`, the
 `<section class="nv">` and the last `<script>` into your page, and publish the other files of the folder with it. All
-its names start with `nv-`. Copy with a small script instead of reading the blocks: they are the same every time.
+its names start with `nv-`. Copy with a script, without reading them.
 Put a video where it replaces text, not on top of the same text, with one sentence that says what it shows and how
 long it is.

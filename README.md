@@ -133,7 +133,7 @@ nv shot URL a.png click="Sign in" b.png     # screenshots that annotations can p
 nv record URL click=Play wait=8000 a.mp4    # a page as a film, with the sound it plays; a.wav for the sound alone
 nv look a.mp4                # what is in a recording: length, where there is sound, twelve pictures
 nv look photos/              # all photos of a folder on one sheet, in the order they were taken
-nv page cache.md             # a web page: player with speeds, links, and a transcript to comment on
+nv page cache.md             # a web page: player that remembers your place, links, and a transcript to comment on
 nv help
 ```
 

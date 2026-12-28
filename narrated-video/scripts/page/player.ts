@@ -77,7 +77,12 @@
     /** A question stops the film until somebody has chosen, or wants to go on. */
     let asking: (typeof asks)[number] | undefined;
     let last = 0;
-    const go = (t: number) => (video.currentTime = last = t);
+    /** Whether the film stands where this viewer left it on an earlier visit, and has not been touched since. */
+    let resumed = false;
+    const go = (t: number) => {
+      resumed = false;
+      video.currentTime = last = t;
+    };
     const was = document.createElement("canvas");
     was.className = "nv-was";
     was.hidden = true;
@@ -338,8 +343,43 @@
       return { panel, turn, back, stops, at };
     });
 
+    /** Where this viewer is in the film, and whether they have seen it to its end. By name alone, so that both outlast an update of
+     *  the page. Only pages opened from disk share one storage. */
+    const visit = `nv-at-${location.protocol === "file:" ? location.pathname : ""}${root.id}`;
+    const [at, flag] = (recall(visit) ?? "").split(" ");
+    let [place, watched] = [Number(at) || 0, flag === "watched"];
+    const mark = one(".nv-watched");
+    const entry = document.querySelector<HTMLElement>(`.index li:has(a[href="#${root.id}"]) span`);
+    /** Marks the film, here and in the list of the page. The style sheet writes the words there. */
+    const tell = () => {
+      mark.setAttribute("aria-pressed", String(watched));
+      if (!entry) return;
+      entry.dataset.mark = watched ? "watched" : place ? `${clock(length - place)} left` : "";
+      const seen = document.querySelectorAll('.index [data-mark="watched"]').length;
+      document.querySelector<HTMLElement>(".index summary")!.dataset.mark = seen ? `${seen} watched` : "";
+    };
+    const save = () => {
+      remember(visit, `${place} ${watched ? "watched" : ""}`);
+      tell();
+    };
+    const finish = (on = true) => {
+      watched = on;
+      save();
+    };
+    /** The end is no place to come back to, nor are the first seconds. */
+    const worth = (t: number) => (t < 3 || t > length * 0.95 ? 0 : t);
+    const keep = () => {
+      if (resumed) return;
+      // before a question that is still open, so that it is asked again; and not where a dial has led
+      const now = worth(left?.t ?? (asking ? asking.stop - 0.5 : video.currentTime));
+      if (Math.abs(now - place) < (video.paused || !now ? 0.1 : 2)) return;
+      place = Math.round(now * 10) / 10;
+      save();
+    };
+
     const show = () => {
       const t = video.currentTime;
+      keep();
       if (t > reach) reach = t;
       if (riddles.length) cover();
       // a dial goes along with the film
@@ -359,9 +399,10 @@
       seek.style.setProperty("--p", `${(t / length) * 100}%`);
       time.textContent = `${clock(t)} / ${clock(length)}`;
       root.classList.toggle("nv-playing", !video.paused);
-      root.classList.toggle("nv-idle", video.paused && (t < 0.05 || video.ended));
+      root.classList.toggle("nv-idle", video.paused && (t < 0.05 || video.ended || resumed));
+      root.classList.toggle("nv-resumed", resumed);
       root.classList.toggle("nv-ended", video.ended);
-      big.setAttribute("aria-label", video.ended ? "Play again" : "Play");
+      big.setAttribute("aria-label", video.ended ? "Play again" : resumed ? `Go on from ${clock(t)}` : "Play");
       for (const { link, from, to } of links) link.classList.toggle("nv-on", t > 0.05 && from.some((start, i) => t >= start && t < to[i]));
       const scene = scenes.findLastIndex((x) => Number(x.querySelector("button")!.dataset.t) <= t + 0.01);
       scenes.forEach((x, i) => x.classList.toggle("nv-now", i === scene && t > 0.05));
@@ -378,6 +419,7 @@
       if (video.paused || video.seeking) return;
       const due = asks.find((one) => (waits || !isStep(one)) && passed(one.stop));
       const turn = asks.flatMap(({ way }) => way).find(([from]) => passed(from));
+      if (!watched && passed(length * 0.95)) finish();
       last = video.currentTime;
       if (due) {
         // in a tab that nobody looks at, this comes late
@@ -477,12 +519,19 @@
     };
 
     video.addEventListener("play", () => {
+      resumed = false;
       for (const other of videos) if (other !== video) other.pause();
       busy = 0;
       together();
       follow();
     });
     for (const event of ["pause", "seeked", "ended", "loadedmetadata"]) video.addEventListener(event, show);
+    video.addEventListener("ended", () => finish());
+    mark.addEventListener("click", () => finish(!watched));
+    one(".nv-over").addEventListener("click", () => {
+      jump(0);
+      play(true);
+    });
     video.addEventListener("pause", () => {
       if (!riddles.length) return;
       remember(known, String(reach));
@@ -543,7 +592,7 @@
       if (full) fill(true);
       // also behind the filled window: whoever leaves it is where this film is
       root.scrollIntoView({ block: "start", behavior: full || calm.matches ? "auto" : "smooth" });
-      jump(0);
+      if (!resumed) jump(0);
       // what has to be at hand comes first
       if (root.querySelector(".nv-before")) big.focus({ preventScroll: true });
       else play(true);
@@ -611,6 +660,11 @@
       if (event.key === "Escape" && box.classList.contains("nv-full")) fill(false);
     });
     withText(texts);
+    tell();
+    if (worth(place)) {
+      go(place);
+      resumed = true;
+    }
     show();
     setSpeed(speed);
   }

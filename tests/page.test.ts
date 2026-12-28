@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, it } from "node:test";
-import { findBrowser } from "../narrated-video/scripts/lib/browser.ts";
+import { after, before, describe, it } from "node:test";
+import { pathToFileURL } from "node:url";
+import { Browser, findBrowser, sleep } from "../narrated-video/scripts/lib/browser.ts";
 import { Composer } from "../narrated-video/scripts/lib/compose.ts";
 import { ffmpegPath } from "../narrated-video/scripts/lib/ffmpeg.ts";
 import { type Made, writePage } from "../narrated-video/scripts/lib/page.ts";
@@ -102,6 +103,82 @@ describe("a page", drawing, () => {
     assert.ok(all.some((text) => text.startsWith("caption")));
     assert.deepEqual(without, all.filter((text) => !text.startsWith("caption")));
     composer.close();
+  });
+
+  describe("comes back to where its viewer was", ready && findBrowser() ? {} : { skip: "needs a browser, and nv setup" }, () => {
+    type State = { t: number; paused: boolean; ended: boolean; idle: boolean; over: boolean; place: string; ticked: string[]; marks: string[]; count: string; text: string };
+    const STATE = `(() => { const root = document.querySelector("#quiz"), v = root.querySelector("video"); return { t: v.currentTime, paused: v.paused, ended: v.ended, idle: root.classList.contains("nv-idle"),
+      over: root.querySelector(".nv-over").checkVisibility(), place: root.querySelector(".nv-big").getAttribute("aria-label"), ticked: [...document.querySelectorAll(".nv-watched")].map((x) => x.getAttribute("aria-pressed")),
+      marks: [...document.querySelectorAll(".index span")].map((x) => x.dataset.mark), count: document.querySelector(".index summary").dataset.mark, text: [...document.querySelectorAll(".index, .nv-said")].map((x) => x.textContent).join() }; })()`;
+    let browser: Browser;
+    let tab: Awaited<ReturnType<Browser["tab"]>>;
+    let [length, stop] = [0, 0];
+    const run = async (what = "0") => {
+      await tab.run(what, true);
+      return (await tab.run(STATE, true)) as State;
+    };
+    const until = async (fits: (now: State) => boolean, what: string) => {
+      let now = await run();
+      for (const end = Date.now() + 20_000; !fits(now); now = await run()) {
+        assert.ok(Date.now() < end, `${what}: ${JSON.stringify({ ...now, text: "" })}`);
+        await sleep(60);
+      }
+      return now;
+    };
+    const visit = async () => {
+      await tab.goto(pathToFileURL(join(folder, "page-quiz-two-three/index.html")).href);
+      await tab.settle();
+      return run();
+    };
+    const video = 'document.querySelector("#quiz video")';
+    before(async () => {
+      const quiz = filmed("quiz", "## title: One moment\n\nThis film begins with some words that take their time, so that somebody can leave.\n\n## question: How many?\nthink: 4\n- Two\n- [x] Three\n\nHow many are there? {answer} There are three.\n", "overview");
+      length = quiz.plan.duration;
+      // as long as its plan, so that it can come to its end
+      spawnSync(ffmpegPath(), ["-f", "lavfi", "-i", `color=c=teal:s=64x36:r=5:d=${length}`, "-g", "5", "-y", quiz.file], { windowsHide: true });
+      const page = await html([quiz, made("two", "Second"), made("three", "Third")]);
+      stop = Number(/data-stop="([\d.]+)"/.exec(page)![1]);
+      browser = await Browser.start(["--mute-audio", "--autoplay-policy=no-user-gesture-required", "--allow-file-access-from-files"]);
+      tab = await browser.tab({ width: 1280, height: 860, scale: 1 });
+    });
+    after(() => browser?.close());
+
+    it("starts at the beginning, with nothing marked", async () => {
+      const { t, over, ticked, marks, count } = await visit();
+      assert.deepEqual([t, over, ticked, marks, count], [0, false, ["false", "false", "false"], ["", "", ""], ""]);
+    });
+    it("opens a film where it was left, and changes no text", async () => {
+      const { text } = await run(`${video}.currentTime = 4`);
+      await until(({ marks }) => / left$/.test(marks[0]), "the place is kept");
+      const back = await visit();
+      assert.ok(Math.abs(back.t - 4) < 0.2 && back.paused && back.idle && back.over, JSON.stringify({ ...back, text: "" }));
+      assert.equal(back.place, "Go on from 0:04");
+      assert.equal(back.text, text);
+      await run('document.querySelector("#quiz .nv-big").click()');
+      assert.ok((await until(({ t, paused }) => !paused && t > 4.1, "it goes on")).t < 7);
+      await run(`${video}.pause()`);
+      await visit();
+      await run('document.querySelector("#quiz .nv-over").click()');
+      const again = await until(({ t, paused }) => !paused && t > 0.1, "it starts over");
+      assert.ok(again.t < 3 && !again.over);
+    });
+    it("asks again what was still open", async () => {
+      await run(`${video}.currentTime = ${stop - 0.4}; ${video}.play()`);
+      await until(({ paused, t }) => paused && t >= stop - 0.05, "it asks");
+      const back = await visit();
+      assert.ok(back.t < stop, `${back.t} ${stop}`);
+      await run('document.querySelector("#quiz .nv-big").click()');
+      await until(({ paused, t }) => paused && t >= stop - 0.05, "it asks again");
+    });
+    it("ticks a film that has been seen to its end, or that somebody ticks", async () => {
+      await run(`document.querySelector("#quiz .nv-on-with-it").click(); ${video}.currentTime = ${length - 1.5}`);
+      await until(({ ended }) => ended, "the end");
+      await run('document.querySelector("#two .nv-watched").click()');
+      const back = await visit();
+      assert.deepEqual([back.t, back.ticked, back.marks, back.count], [0, ["true", "true", "false"], ["watched", "watched", ""], "2 watched"]);
+      const { ticked, count } = await run('document.querySelector("#two .nv-watched").click()');
+      assert.deepEqual([ticked, count], [["true", "false", "false"], "1 watched"]);
+    });
   });
 
   // so that a viewer can select what was just said, and comment on it
