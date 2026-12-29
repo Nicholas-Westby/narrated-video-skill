@@ -1,6 +1,7 @@
 // Turns the times of spoken words into the times of everything on screen: when each scene starts, when each item
 // appears, where the video needs a little more silence for the eye to catch up, and which words share a caption.
 import { settleAir } from "./cinema.ts";
+import { settleLater } from "./later.ts";
 import { GOES, TURNS, changeInSilence, moversOf, whenChanged } from "./change.ts";
 import { FLIES, choiceInSilence, whenChosen } from "./choose.ts";
 import { cutsOf, tour } from "./camera.ts";
@@ -58,8 +59,12 @@ export function pauses(text: string): { lead: number; tail: number; marks: [befo
 
 /** Words a minute without the pauses, and the seconds of silence after a sentence and after a comma. */
 export type Pace = readonly [wpm: number, sentence: number, comma: number];
+/** The pace at which a word takes as long as `saying` has it. */
+const MIDDLING = 205;
 /** Whoever reads captions that nobody speaks. */
 const READER: Pace = [190, 0.42, 0.2];
+/** The silence before somebody goes on with a new paragraph. The voice is told so, too: by itself it would go by whatever else it says in one run. */
+export const betweenParagraphs = ([, sentence]: Pace): number => Math.round(100 * Math.min(2, Math.max(0.7, 1.75 * sentence))) / 100;
 
 /** The letters of a word when somebody says it: "16,400" is sixteen thousand four hundred. */
 export function lettersSaid(word: string): number {
@@ -76,6 +81,16 @@ export function lettersSaid(word: string): number {
     if (part) n += 5 + 4 * part.length;
   }
   return n;
+}
+
+/** Words that nobody stresses: they are said in a third of the time. */
+const LITTLE = new Set("the a an of to in on at is are it its it's and or as for from with that was were be been by so if but than then there they he she we you your our his her my me us him them do does did has have had can will would could i i'm you're we're they're there's that's he's she's this these which who not no into".split(" "));
+/** Seconds that a word takes at a middling pace. The last one before a stop is drawn out, and so is a number. Measured on 1,700 words. */
+function saying(word: string): number {
+  const letters = lettersSaid(word.replace(/[^\p{L}\p{N}'’%$€£¥.,:]|[.,:](?!\d)/gu, ""));
+  if (/\d/.test(word)) return 0.19 + 0.06 * letters;
+  if (LITTLE.has(word.toLowerCase().replaceAll("’", "'").replace(/[^\p{L}']/gu, ""))) return 0.045 + 0.0254 * letters;
+  return /[.!?,;:–—]["”’)]*$/.test(word) ? 0.19 + 0.049 * letters : 0.115 + 0.0448 * letters;
 }
 
 /** Times for a scene that nobody has read aloud yet, from its first word on: good enough to judge pictures and length. Every paragraph has the
@@ -99,7 +114,7 @@ export function estimate(text: string, paces: Pace[], speed = 1, least = 0): Tra
     else if (breakAfter) {
       const [now, next] = [paces[part], paces[++part]];
       // whoever goes on begins something new; somebody else answers at once
-      natural = !aloud || now === next ? natural + (aloud ? 0.36 : 0.55) : 0.33;
+      natural = !aloud ? natural + 0.55 : now === next ? betweenParagraphs(now) : 0.33;
     }
     else if (word) {
       if (words.length) t += asked || natural;
@@ -107,7 +122,7 @@ export function estimate(text: string, paces: Pace[], speed = 1, least = 0): Tra
       const shown = word.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
       for (const name of waiting.splice(0)) cues[name] = { t, word: words.length };
       const [wpm, sentence, comma] = paces[part] ?? paces[0] ?? READER;
-      const length = ((0.1 + 0.047 * (aloud ? lettersSaid(shown) : shown.length)) * 176) / (wpm * speed);
+      const length = aloud ? (saying(shown) * MIDDLING) / (wpm * speed) : ((0.1 + 0.047 * shown.length) * 176) / (wpm * speed);
       words.push({ w: shown, s: t, e: t + length });
       t += length;
       natural = /[.!?]["”’)]*$/.test(shown) ? sentence : /[,;:–—]$/.test(shown) ? comma : aloud ? 0.055 : 0.03;
@@ -367,10 +382,12 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
       for (let word = last; word >= first; word--) if (fits(word)) return word;
       return undefined;
     };
-    const sentence = where((n) => n === a || ends(words[n - 1], words[n]) || (!words[n - 1].initial && words[n].s - words[n - 1].e >= 0.3));
+    const comma = (n: number) => /[,;:–—]["'”’)\]]*$/.test(words[n - 1].w);
+    // slow voices rest up to 0.7 s at a comma without being asked
+    const sentence = where((n) => n === a || ends(words[n - 1], words[n]) || (!words[n - 1].initial && words[n].s - words[n - 1].e >= (comma(n) ? 0.75 : 0.3)));
     if (sentence !== undefined) return { word: sentence, most: 1.5, late: 0 };
-    const comma = where((n) => /[,;:–—]["'”’)\]]*$/.test(words[n - 1].w));
-    return comma !== undefined ? { word: comma, most: 0.5, late: 0 } : { word: last, most: 0.15, late: LATE };
+    const breath = where(comma);
+    return breath !== undefined ? { word: breath, most: 0.5, late: 0 } : { word: last, most: 0.15, late: LATE };
   };
   /** Makes the voice wait for a clip that is heard, and a clip that is not wait for its word. `ready` is when the
    *  picture is there, `end` when the scene would end. Returns how much longer it has to last. */
@@ -603,6 +620,7 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
   });
   for (const scene of scenes) scene.after = /^(?:list|steps|recap|stat|compare|map)$/.test(scene.kind) && range.has(scene) ? afterAll(scene, moved) : undefined;
   settleAir(scenes);
+  settleLater(scenes, moved.filter(({ w }) => w));
   remember(video, moved.filter(({ w }) => w), AHEAD);
   const chars = video.width >= video.height ? (video.width === video.height ? 32 : 44) : 24;
   const said = captions(moved, new Set([...begins, ...turns.keys()]), chars);

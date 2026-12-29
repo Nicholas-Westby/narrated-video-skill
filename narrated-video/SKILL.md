@@ -12,30 +12,30 @@ license: MIT (LICENSE.txt)
 # Narrated video
 
 You write one Markdown file. `nv` speaks it, times pictures to words, draws, checks, and shows you one sheet.
-Never write frame, ffmpeg or timing code.
+Write no frame, ffmpeg or timing code.
 
 `nv` below means `node "${CLAUDE_SKILL_DIR}/scripts/nv.ts"` (in PowerShell `nv` is taken).
-Needs Node 22.18 or newer; else see `references/node.md`. Run `nv setup` (0.6 GB) only when it asks.
+Needs Node 22.18, else see `references/node.md`. Run `nv setup` (0.6 GB) only when it asks.
 
 ## Steps
 
 1. Collect facts and screenshots; never invent any. First settle, at the top of the script: `idea:` the one
    sentence that stays, `format:` how it is told (`nv help formats`), `home:` the drawn scene that the film keeps coming
-   back to (`nv help home`). Take type, approach and `length: 90 s` from the request. Ask only if the topic is unclear.
+   back to (`nv help home`). Take type, approach and `length: 90 s` from the request.
    Name the source of each fact, `[^report]`: the page lists them. What you worked out yourself gets `[^?]`, and the voice
    says "probably".
-2. Write `NAME.md`. `nv check NAME.md`: a second, no voice. Fix all `E` and `W` lines in one edit.
+2. Write `NAME.md`. `nv check NAME.md`: a second, no voice. Fix all `E` and `W` in one edit.
 3. `nv build NAME.md` with a 10 minute timeout (if cut off, run it again). `E` stops it. After one
    round a `W` you disagree with may stay.
 4. Look at the sheet it names, once: do the pictures show what is said, and tell the story alone? Fix, build, done.
-   `nv at NAME.md 12.4` shows one moment full size.
-5. Give the user the MP4 path, its length and what you assumed.
+   `nv at NAME.md 12.4` shows a moment full size.
+5. Give the user the MP4 path, its length and your assumptions.
 
-**Changing it later:** edit the script, build again: only what changed is made (keep the `.nv` folder).
+**Changing it later:** edit the script, build again: only what changed is made (keep `.nv`).
 `nv at NAME.md "words somebody quoted"` finds the script line. More: `references/iterate.md`.
 
 **Web page or Claude artifact:** `nv page NAME.md` adds a player, the transcript to comment on, sources and a version. In
-the script, `## page: Heading` is a section to read and to listen to, `## terms` explains words, and after comments
+the script, `## page: Heading` is a section to read and hear, `## terms` explains words, and after comments
 `## versions` tells what is new. More: `references/artifact.md`.
 
 ## The script
@@ -92,17 +92,17 @@ has millions.
 - Labels: 1 to 4 words. Narration: short sentences, everyday words, "you".
 - Same name in the next scene: it stays or walks over.
 
-The kinds are shortcuts, not the menu: what makes this film unlike any other, draw yourself (`drawing`). Its parts then
-serve as icons everywhere: `- :home#pump: Pump`.
+The kinds are shortcuts, not the menu: what makes this film unlike any other, draw yourself (`drawing`). Its parts are
+icons everywhere: `- :home#pump: Pump`.
 
 kind | shows | items and options
 ---|---|---
 title, words | one sentence. `words`: the narration itself, in large type | none; `icon: 🐢` or `image: a.png`; `**marked**` words
 list, steps, recap | one point at a time, then all; `recap` replays each one's moment | `- 🔒 Private \| stays on your laptop`
 flow | boxes and arrows | as above; `layout: row, column, circle, hub`
-stage | a cartoon, for metaphor and story | `- 🙂 Sam at 20` (on the ground), `at 30,20` (x,y in %, in the air), `at -10` (still outside), `- 🔑 Key on Sam` (in their hand), `size 1.5`, `x5`, `hidden`; `bg: kitchen`; `limit:`
+stage | a cartoon, for metaphor and story | `- 🙂 Sam at 20` (on the ground), `at 30,20` (x,y in %, in the air), `at -10` (still outside), `- 🔑 Key on Sam` (in hand), `size 1.5`, `x5`, `hidden`; `bg: kitchen`; `limit:`
 postcard | a place from outside, before what happens there | `## postcard: Lisbon \| 6:40 am`
-board | inside a system: things move and change in panels | `- 💾 Disk \| slow`, `- Ana: 500 in Disk`; `{Ana: copy to Memory}`, `{Ana: 400}`; read `nv help board`
+board | inside a system: things move and change in panels | `- 💾 Disk \| slow`, `- Ana: 500 in Disk`; `{Ana: copy to Memory}`, `{Ana: 400}`; `nv help board`
 question | a quiz, if one is wanted: time to think, then the answer | `- Two`, `- [x] Three \| why`; `{answer}`, `think: 5`
 race | lanes on one clock: who waits, how far apart | `- First come: Report 8, You 1`; `unit: min`
 dots | a share or a risk, one dot each | `- 1000 people`, `- 10 ill`, `- 9 of ill: positive`
@@ -112,18 +112,18 @@ compare, table | two columns; three or more | `- Time \| 40 min \| 4 min`; `left
 map | metaphor = reality | `- 👩‍🍳 Cook = ⚙️ CPU`; `limit:`
 chart, stat | bars, columns, line; 1 to 3 big numbers | `- After: 4 min`; `type: line`, `unit:`, `source:`, `highlight: After`; `- 3 h \| to answer, down from 9 h` is drawn to scale
 receipt | a count, above all 0: its paper stays empty until "none" | `- 1200 Failed orders`, `- 0 Alerts`
-edit | a mistaken belief, the evidence, a pencil that corrects it | `## edit: The picnic is [off -> indoors].`; read `nv help edit`
-change | a new rule: only those move whose outcome changes | `rule: by 17:00 -> 16:55`; read `nv help change`
-choose | what to take before you know what comes: the worst of each | read `nv help choose`
-know | who can know what; what evidence leaves | read `nv help know`
+edit | a mistaken belief, the evidence, a pencil that corrects it | `## edit: The picnic is [off -> indoors].`; `nv help edit`
+change | a new rule: only those move whose outcome changes | `rule: by 17:00 -> 16:55`; `nv help change`
+choose | what to take before you know what comes: the worst of each | `nv help choose`
+know | who can know what; what evidence leaves | `nv help know`
 timeline | a week, a plan, a history | `- Monday: 🛠️ Repair \| 2 days`
-day | one day on a clock, backwards from what decides it | `- 9:00-9:15 🗣️ Standup`; read `nv help day`
+day | one day on a clock, backwards from what decides it | `- 9:00-9:15 🗣️ Standup`; `nv help day`
 code, terminal | lines light up; commands are typed | a ``` block, then `- 3-5 \| the loop`; `$ ` before commands; `file:`
 shot | annotated screenshot | `image: a.png`; `- click "Save" \| Then save`, also box circle arrow underline spotlight zoom blur
 photos | photos fill the picture | `- beach.jpg \| Cascais, Friday`; `style: prints`; first `nv look FOLDER`
 clip | a recording, with its sound | `file: a.mp4` or `.wav`; `from: 2`, `to: 9`; `{play}` says when
-drawing | your own picture: an SVG whose parts move | a ```svg block; `{fan: spin}`, `{pipe: draw}`, `{zoom tank}`; read `nv help drawing`
-custom | the same, but in code | `module: x.ts`; read `references/custom.md`
+drawing | your own picture: an SVG whose parts move | a ```svg block; `{fan: spin}`, `{pipe: draw}`, `{zoom tank}`; `nv help drawing`
+custom | the same, but in code | `module: x.ts`; `references/custom.md`
 
 On stage, people and animals walk: `{Thief: to Door}`. `{Sam: swap 😱}` changes the face of a smiley, `{Thief: say 😡}` opens a
 bubble. `{Door: stamp "Access denied"}`. A mark acts at the next word; on stage and flow also
@@ -131,23 +131,26 @@ bubble. `{Door: stamp "Access denied"}`. A mark acts at the next word; on stage 
 Every scene takes `bg:` and `hold: 2` (seconds). `{pause 0.5}` waits where viewers should look or think,
 `{your turn 8}` where they try it.
 
-**Film it.** Scenes take `camera: push on Sam`, `light: night, lamp Candle`, `weather: rain`, `grade: noir`, `enter: wipe`,
+**Film it.** Scenes take `camera: push on Sam`, `light: night`, `weather: rain`, `grade: noir`, `enter: wipe`,
 and the narration `{zoom Sam}`, `{focus Sam}`, `{shake}`, `{night}`: `nv help cinema`. Television adds `{laugh}`, `{doom}`,
-`{cut Sam}`, `{freeze Sam | That is me}`, `overlay: cctv`, `format: sitcom`: `nv help tv`. One where the story turns, not
+`{cut Sam}`, `{freeze Sam}`, `overlay: cctv`, `format: sitcom`: `nv help tv`. One where the story turns, not
 all everywhere.
 
+**Anticipate.** Where viewers would ask or object now, `{later: SCENE TITLE | what one learns there}` says
+when that comes; on the page it leads there and back. One a minute: `nv help later`.
+
 `say: SQL = sequel, Xi = shee` at the top fixes how words are spoken.
-`{sound: cash}` plays at the next word, `music: a.mp3` under everything.
+`{sound: cash}` plays at the next word, `music: calm` under everything (`nv help music`).
 
-**Several speakers:** `voices: Ana = af_bella, Ben = bm_george` at the top; then `Ana: ...` is her turn.
+**Several speakers:** `voices: Ana = af_bella, Ben = bm_george` at the top; then `Ana:` begins her turn.
 
-`nv help KIND` shows all that a kind can do, `nv help WORD` any option, mark, sound or look.
+`nv help KIND` shows what a kind can do, `nv help WORD` any option, mark, sound or look.
 
 **Screenshots:** `nv shot URL a.png click="Sign in" b.png type="#email=me@example.com" c.png` drives an installed browser
 and prints targets. Never open the picture for pixels. `blur "Ana"` hides private data.
 
-**Recordings:** `nv record URL click=Play wait=8000 a.mp4` films a page with its sound, `nv look FILE` tells what is in any
-recording, and a `clip` scene plays it. Never record the user's desktop without asking. More: `references/clips.md`.
+**Recordings:** `nv record URL click=Play wait=8000 a.mp4` films a page with its sound, `nv look FILE` tells what any
+recording holds, and a `clip` scene plays it. Never record the user's desktop without asking. More: `references/clips.md`.
 
 ## Settings
 
@@ -177,4 +180,4 @@ square, cinema`, `captions: on, off, file`.
   rescue. Then each `becomes` its real part, and you say where the comparison breaks (`limit:`). None for what is short,
   serious or concrete.
 
-More: `references/craft.md`. No network, trouble: `references/trouble.md`.
+More: `references/craft.md`. Trouble: `references/trouble.md`.

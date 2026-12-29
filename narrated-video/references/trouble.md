@@ -43,6 +43,7 @@ nothing into system folders. `nv setup` can be run again at any time and goes on
 | GitHub is blocked | nothing to do: the bundled copy of local-tts is used, and ffmpeg comes from the npm registry. `nv setup --offline` does not even try |
 | no network at all | copy both folders from a machine with the same system and processor |
 | another place for them | `NARRATED_VIDEO_HOME`, `LOCAL_TTS_HOME` |
+| no network for `music: calm` | a file next to the script; or bring the folder `music` of another computer, `NV_MUSIC=/path/music` |
 | own ffmpeg | `NV_FFMPEG=/path/ffmpeg` (it must have libx264) |
 | no Edge or Chrome for `nv shot` and `nv record` | `nv setup --browser` (210 MB), or `NV_BROWSER=/path`; or use pictures from elsewhere with `x,y,w,h` as targets |
 | "this Linux lacks libnss3.so, ..." (WSL, containers) | `nv setup --browser` unpacks them from the archive of Debian or Ubuntu into the skill's own folder; elsewhere ask an administrator |

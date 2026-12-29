@@ -13,6 +13,24 @@ import { asOne, assemble, breathe, spellPlurals, unmarked, spoken, telling, unde
 import { MISSAID, correct, isSaid, noSound, readSay, respell } from "../narrated-video/scripts/lib/say.ts";
 import { SKILL, commands, drawing, errors, humming, planned, temporary } from "./tools.ts";
 
+describe("the length of what nobody has read aloud yet", () => {
+  it("is about what the voice takes for it, with many small words, long ones and numbers", () => {
+    // what curious-host took for these on 2026-12-28, each as a scene of a film
+    const measured: [seconds: number, text: string][] = [
+      [20.1, "All three are acrylic, a clear plastic. The inner one only guards against scratches. The other two are built to take pressure. In flight, the cabin air presses with about 11 pounds per square inch. Outside, at 35,000 feet, about 3.4."],
+      [16.1, "At cruising height, about 35,000 feet, the air outside presses with only 3.4 pounds per square inch. Inside, the cabin is kept at about 11. So the cabin air pushes hard to get out."],
+      [13.9, "Cut the window open, and you find three panes of clear plastic. The inner one just protects the others from scratches. The outer one holds in the cabin's air. And the hole is in the middle one."],
+      [8.5, "Cabin air slips through the hole. Now it presses equally on both sides of the middle pane. {pause 0.4} So the whole push lands on the outer pane."],
+      [5.8, "So that tiny hole keeps a spare pane rested, for the day you hope never comes."],
+    ];
+    const film = planned(`---\nvoice: curious-host\nspeed: 1\n---\n${measured.map(([, text], i) => `## title: Scene ${i}\n\n${text}\n`).join("\n")}`);
+    const guessed = film.video.scenes.map(({ start, end }) => film.plan.words.filter(({ s }) => s >= start && s < end)).map((words) => words.at(-1)!.e - words[0].s);
+    for (const [i, [seconds, text]] of measured.entries()) assert.ok(Math.abs(guessed[i] / seconds - 1) < 0.12, `${guessed[i].toFixed(1)} s for ${seconds} s: ${text}`);
+    const sum = (all: number[]) => all.reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(sum(guessed) / sum(measured.map(([seconds]) => seconds)) - 1) < 0.05, `${sum(guessed).toFixed(1)} s in all`);
+  });
+});
+
 describe("a name that no dictionary has", () => {
   const said = (text: string, setting: string) => respell(text, readSay(setting).say);
 
@@ -276,6 +294,49 @@ describe("what is spoken for a scene", drawing, () => {
     const { status, out } = await old;
     assert.equal(status, 1, out);
     assert.equal(said(), "These are the old words.");
+  });
+
+  it("is as fast alone as among others, so that every computer says it in the same way, and a scene that was changed fits in", () => {
+    const said = ["Somewhere a dog has found a very old bone in the garden, and nobody knows whose it was.", "That is short.", "But the last one says a little more, because there is always somebody who wants to know the rest."];
+    const film = (some: string[]) => `---\nsize: 640x360\nfps: 10\n---\n${some.map((text) => `## title: One\n\n${text}\n`).join("\n")}`;
+    const long = (some: string[]) => {
+      put("alone.md", film(some));
+      const { status, out } = nv("build", "alone.md", "--fresh");
+      assert.equal(status, 0, out);
+      const { plan } = planned(film(some), join(folder, "alone.md"));
+      const word = (text: string) => plan.words.find(({ w }) => w === text)!;
+      return some.map((text) => word(text.split(" ").at(-1)!).e - word(text.split(" ")[0]).s);
+    };
+    const together = long(said);
+    said.forEach((text, i) => {
+      const [alone] = long([text]);
+      assert.ok(Math.abs(alone - together[i]) < 0.02, `"${text}" takes ${alone.toFixed(2)} s alone, and ${together[i].toFixed(2)} s in its film`);
+    });
+  });
+
+  it("is listened to, whoever says it, and a word that sounds like another one is told", () => {
+    const check = join(folder, "voice/scripts/check.ts");
+    const before = readFileSync(check, "utf8");
+    // what local-tts says of a recording with several speakers, and everybody has two names there
+    writeFileSync(check, `import { readFileSync } from "node:fs";
+const { words } = JSON.parse(readFileSync(process.argv[2].replace(/\\.wav$/, ".json"), "utf8"));
+const at = words.findIndex(({ w }: { w: string }) => w === "raccoon");
+const [paragraph = ""] = readFileSync(process.argv[2].replace(/\\.wav$/, ".txt"), "utf8").split("\\n\\n").filter((x) => x.includes("raccoon"));
+console.log(at < 0 ? "PASS" : \`WARN  \${process.argv[2]}\\n    WARN   words          1 difference in \${words.length} words: \${paragraph.split(": ")[0]}: "raccoon" heard as "balloon" at \${words[at].s.toFixed(1)} s\`);
+`);
+    try {
+      const told = (top: string, prose: string) => {
+        put("heard.md", script(prose).replace("size:", `${top}size:`));
+        return nv("build", "heard.md").out.split("\n").filter((line) => line.includes("balloon"));
+      };
+      for (const lines of [told("", "First a raccoon comes in."), told("voices: Ana = curious-host, Ben = am_fenrir\n", "Ana: Who comes in?\n\nBen: Then a raccoon comes in.")]) {
+        assert.equal(lines.length, 1, lines.join("\n"));
+        assert.match(lines[0], /^N voice: [^"]*"raccoon" heard as "balloon"/);
+        assert.doesNotMatch(lines[0], /Narrator|Ana|Ben|again/);
+      }
+    } finally {
+      writeFileSync(check, before);
+    }
   });
 
   it("is spoken again when half of it is lost", () => {

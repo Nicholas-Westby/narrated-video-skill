@@ -11,7 +11,7 @@ import { Clock, inOutCubic, inOutSine, linear, outBack } from "./clock.ts";
 import { EMOJI, PICTURES, loadIcons, putIcon, windows } from "./icons.ts";
 import { comesWhole, huesOf, sameAir } from "./cinema.ts";
 import { comesIn, smear, turn } from "./cuts.ts";
-import { Overlays, TICKER } from "./overlay.ts";
+import { Overlays, TICKER, stays } from "./overlay.ts";
 import { freeIn, panelAim, panelsOf } from "./split.ts";
 import { placeOf, visitBefore } from "./home.ts";
 import { takeIcon } from "./loose.ts";
@@ -25,7 +25,8 @@ import { atlas } from "./scenes/atlas.ts";
 import { board } from "./scenes/board.ts";
 import { chart, timeline } from "./scenes/data.ts";
 import { code, terminal } from "./scenes/code.ts";
-import { type CustomModule, type DrawCustom, type Screen, type View, captionY, fieldOf, floorOf, hueOf, inkOn, lots, safeArea, signAt, upright, wide } from "./scenes/common.ts";
+import { type CustomModule, type DrawCustom, type Screen, type View, captionY, cornerOf, fieldOf, floorOf, hueOf, inkOn, lots, safeArea, signAt, upright, wide } from "./scenes/common.ts";
+import { titlePlate } from "./scenes/stage.ts";
 import { day } from "./scenes/day.ts";
 import { type Free, lettering } from "./scenes/postcard.ts";
 import { diagram, handedOver, present } from "./scenes/diagram.ts";
@@ -855,6 +856,11 @@ export class Composer {
     if (frozen?.says?.length) {
       const [whom] = /^(?:stage|drawing)$/.test(scene.kind) ? frozen.items : [];
       overlays.name(pen, frozen.says, frozen.t + 0.2, of("freeze").find(({ t }) => t > frozen.t)?.t ?? end, floorOf(pen) - 40, (whom && this.scene(frozen.t, () => this.at(scene, whom))) ?? true);
+    }
+    const slip = last("later");
+    if (slip) {
+      const until = Math.min(slip.t + stays(slip), of("later").find(({ t }) => t > slip.t)?.t ?? Infinity, end);
+      if (!clock.past(until)) overlays.slip(pen, slip.says!, slip.t, until, scene.title && !scene.postcard && /^(?:stage|drawing|atlas)$/.test(scene.kind) ? titlePlate(pen, scene).r : undefined, cornerOf(scene));
     }
     // in the corner: what runs, one below the other
     const corner = signAt(pen).y;

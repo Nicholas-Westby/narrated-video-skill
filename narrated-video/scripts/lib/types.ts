@@ -342,12 +342,14 @@ export interface Light { tone: "day" | "dawn" | "dusk" | "night" | "dark"; on: I
 export interface Overlay { what: string; text?: string; /** When this camera has begun, perhaps in an earlier scene. */ since?: number }
 /** Something for the camera, the light, the weather, or for those who write on the picture, at a word. */
 export interface Direction {
-  verb: "focus" | "shake" | "light" | "weather" | "split" | "overlay" | "grade" | "glamour" | "flash" | "freeze" | "replay" | "name" | "place" | "message" | "timer" | "score";
+  verb: "focus" | "shake" | "light" | "weather" | "split" | "overlay" | "grade" | "glamour" | "flash" | "freeze" | "replay" | "name" | "place" | "message" | "timer" | "score" | "later";
   items: Item[]; t: number; light?: Light; weather?: string; overlay?: Overlay; grade?: string;
   /** What is written on the picture, part by part. */
   says?: string[];
   /** How long: what a timer begins with, and how much is seen again. */
   seconds?: number;
+  /** Of a slip about an answer that comes later: what the script calls it, the scene where it is, whether it is only said there, and when. */
+  leads?: { to?: string; scene?: number; said?: boolean; t?: number; line?: number };
 }
 /** How the camera gets to what it looks at, where it does not travel there: at once, thrown around, or with a quick zoom. */
 export type Cut = "cut" | "whip" | "snap";
@@ -398,6 +400,8 @@ export interface Settings {
   next: string;
   /** Small effects: "on" or "off". */
   sounds: string;
+  /** "off": without the laughs and the other sounds of an audience that the script asks for. */
+  laughs: string;
   artifact: string;
 }
 
@@ -441,7 +445,7 @@ export interface Video {
   /** From `say:`. */
   say: Sayings;
   /** Music, from one scene to another; `at` is the second of the file at which it begins. */
-  tunes: { path: string; at: number; first: number; last: number }[];
+  tunes: { path: string; at: number; first: number; last: number; /** Decibels above or below what music has anyway. */ db: number; /** Only while nobody speaks. */ pauses: boolean; /** Its name, if it is one that the skill knows. */ tune?: string }[];
   scenes: Scene[];
   marks: Mark[];
   sources: Source[];

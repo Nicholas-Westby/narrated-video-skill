@@ -46,6 +46,26 @@
 .nv-pill.nv-on{visibility:visible;opacity:1;transform:none}
 .nv-pill:hover{background:#000;text-decoration:underline}
 .nv-tr{top:3%;right:2%}.nv-br{bottom:3%;right:2%}.nv-tl{top:3%;left:2%}.nv-bl{bottom:3%;left:2%}
+/* a slip in the film that says when an answer comes: all of it is a button, and what is left of it on the page is the way back */
+.nv .nv-slip{position:absolute;z-index:2;top:var(--y);left:var(--x);display:none;width:var(--wide);height:var(--high);padding:0;border-radius:0 0 9px 9px}
+.nv .nv-slip.nv-on{display:block}
+.nv .nv-slip:hover{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--hi)}
+.nv .nv-return{position:absolute;z-index:2;top:0;right:3%;display:flex;overflow:hidden;border-radius:0 0 10px 10px;background:rgb(16 20 28/.94);color:#fff;transition:background .4s,color .4s}
+.nv .nv-return[hidden]{display:none}
+.nv .nv-return button{height:36px;padding:0 12px;font-size:14px;font-weight:700}
+.nv .nv-return .nv-home::before{content:"\21A9\FE0E  "}
+.nv .nv-return .nv-stay{padding:0 12px 0 6px;font-size:18px;font-weight:500;opacity:.8}
+.nv .nv-return button:hover{text-decoration:underline;text-underline-offset:3px}
+.nv .nv-return.nv-told{background:var(--hi);color:var(--on)}
+@media (pointer:coarse){.nv .nv-slip{min-height:36px}}
+@container (max-width:560px){
+.nv:not(.nv-tall) .nv-slip.nv-on{top:-1px;left:0;display:flex;align-items:center;gap:8px;width:100%;height:auto;min-height:34px;padding:6px 12px 6px 0;border-radius:0;background:#10141C;color:#fff;font-size:14px;font-weight:600;line-height:1.25;text-align:left}
+.nv:not(.nv-tall) .nv-slip::before{content:"\24D8  " attr(data-when);align-self:stretch;display:flex;align-items:center;margin:-6px 0;padding:0 10px 0 12px;background:var(--hi);color:var(--on);font-weight:700;white-space:nowrap}
+.nv:not(.nv-tall) .nv-slip::after{content:attr(data-what) " \203A"}
+}
+.nv-later{margin:4px 0;padding-left:1.5em;color:var(--dim);font-size:.93em;text-indent:-1.5em}
+.nv-later::before{content:"\24D8";display:inline-block;width:1.5em;text-indent:0}
+.nv .nv-later button{display:inline;padding:0;color:var(--ink);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 /* a film that waits while somebody does it, too: over the controls, so that all of the picture can be looked at */
 .nv .nv-step{position:absolute;inset:0 0 auto;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-height:100%;padding:6px 14px;border-radius:14px;background:var(--ink);color:var(--plain)}
 .nv .nv-step[hidden]{display:none}
@@ -96,6 +116,13 @@
 .nv-speed{display:flex}
 .nv-speed button{height:var(--tap);padding:0 8px;border-radius:10px;font-size:14px;font-weight:600;color:var(--dim)}
 .nv-speed button[aria-pressed=true]{color:var(--ink);background:var(--soft);box-shadow:inset 0 -3px var(--hi)}
+/* what a film can be heard without */
+.nv-mixes{display:flex;gap:2px}
+.nv .nv-mixes button{height:var(--tap);padding:0 8px;border-radius:10px;font-size:14px;font-weight:600;color:var(--ink);white-space:nowrap}
+.nv .nv-mixes button::before{content:"\266A";margin-right:5px}
+.nv .nv-mixes [data-what=laughs]::before{content:"\263A"}
+.nv .nv-mixes button:hover{background:var(--soft)}
+.nv .nv-mixes [aria-pressed=false]{color:var(--dim);text-decoration:line-through}
 .nv .nv-text{display:none}
 .nv-full .nv-text{display:grid}
 .nv-text[aria-pressed=false]{color:var(--dim)}
@@ -153,6 +180,8 @@
 .nv-watched[aria-pressed=true]::before{content:"\2713";background:var(--hi);color:var(--on);box-shadow:none}
 .nv-idea{margin:10px 0 0;font-size:17px;line-height:1.45;text-wrap:pretty}
 .nv-idea b{margin-right:6px;color:var(--dim);font-size:15px}
+.nv-credit{margin:10px 0 0;color:var(--dim);font-size:14px}
+.nv-credit a{color:inherit;text-underline-offset:3px}
 .nv-links{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 0;font-size:15px}
 .nv-links b{margin-right:4px;white-space:nowrap}
 .nv-links a{max-width:100%;padding:7px 14px;border-radius:20px;background:var(--soft);color:inherit;font-weight:600;text-decoration:none;overflow-wrap:anywhere;transition:background .25s,color .25s}
@@ -160,7 +189,7 @@
 .nv-links a:hover{text-decoration:underline}
 .nv-links a.nv-on{background:var(--hi);color:var(--on)}
 .nv-links a.nv-on::after{color:inherit}
-@container nv-bar (max-width:640px){.nv-speed{order:9;flex:1 0 100%}.nv-speed button{flex:1;padding:0}.nv-steps{order:8}.nv-steps+.nv-speed{flex:1 0 200px}}
+@container nv-bar (max-width:640px){.nv-speed{order:9;flex:1 0 100%}.nv-speed button{flex:1;padding:0}:is(.nv-steps,.nv-mixes){order:8}:is(.nv-steps,.nv-mixes)+.nv-speed{flex:1 0 200px}}
 @container (max-width:560px){.nv-pill{display:none}.nv .nv-big{width:52px;height:52px}.nv :is(.nv-waits,.nv-over){height:38px;padding:0 14px;font-size:14px}.nv-foot .nv-before{flex:1 0 100%;order:-1;max-width:none;padding:7px 14px;font-size:14px;line-height:19px}
 .nv-said li{grid-template-columns:84px minmax(0,1fr);gap:2px 12px}}
 /* where the controls are narrow, as on a phone, the next film takes the place of the speeds and hides nothing of the picture */
@@ -191,6 +220,7 @@
 .nv-full .nv-said h3{font-size:inherit;line-height:inherit}
 .nv-full .nv-said p{max-width:none}
 .nv-full:not(.nv-side) .nv-said :is(h3,p,.nv-clip){display:inline}
+.nv-full:not(.nv-side) .nv-later{display:none}
 .nv-full:not(.nv-side) .nv-clip{margin:0 .3em}
 .nv-full:not(.nv-side) .nv-said p{margin-right:.3em}
 .nv-full:not(.nv-side) .nv-said h3{margin-right:8px}
@@ -200,7 +230,7 @@
 .nv-full.nv-side .nv-said li{padding:7px 0}
 .nv-full.nv-bare .nv-said{display:none}
 .nv-full.nv-bare .nv-view{margin:auto;width:min(100cqw,(100cqh - var(--bar))*var(--ratio))}
-.nv-full .nv-idea,.nv-full .nv-links{display:none}
+.nv-full :is(.nv-idea,.nv-links,.nv-credit){display:none}
 @container (max-width:560px){.nv-full .nv-links{display:flex;flex:none;flex-wrap:nowrap;overflow-x:auto;margin:0;padding:8px 12px}.nv-full .nv-links a{flex:none;max-width:none;white-space:nowrap}}
 .nv-filled{overflow:hidden}
 /* sections to read and to listen to */

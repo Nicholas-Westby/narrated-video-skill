@@ -54,6 +54,8 @@ export function counting(written: string, p: number): string {
 /** 16400 is read as 16,400, once a number has that many digits. */
 export const grouped = (text: string, digits: number): string => text.replace(new RegExp(`(?<![\\d.,])\\d{${digits},}(?!,\\d)`), (number) => number.replace(/\B(?=(\d{3})+(?!\d))/g, ","));
 
+/** 65.2 seconds as 1:05 */
+export const minutes = (t: number): string => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 /** 65.2 seconds as 1:05.2 */
 export const clock = (t: number): string => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
 

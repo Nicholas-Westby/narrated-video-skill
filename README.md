@@ -162,7 +162,8 @@ local-tts answers in a way that this skill does not understand, the bundled copy
 
 Several people can talk in one video: `voices: Ana = af_bella, Ben = bm_george` at the top, then `Ana: ...` in the
 narration. Captions show who speaks, and on a stage that figure moves. `{sound: drum}` plays one of the built-in sounds
-or a file of yours, and `music: song.mp3` steps back whenever somebody speaks.
+or a file of yours. `music: calm` fetches a free recording that fits (or `music: song.mp3` takes yours), and it steps back
+whenever somebody speaks. Viewers can switch music and laughter off, on the page and in the sound menu of their player.
 
 ## Working on the skill
 

@@ -96,13 +96,27 @@ describe("a clip", tools, () => {
       assert.deepEqual(told, []);
     });
     it("takes a comma where no sentence begins, and says so when that takes long", () => {
-      const { at, gap, parts: [, two], told } = timed("First of all {play to 2.5} a form opens, and lights up {play to 4} one part.");
+      const { at, gap, parts: [, two], told } = timed("First of all {play to 2.9} a form opens, and lights up {play to 4} one part.");
       assert.ok(gap("and") > 0.6 && gap("a") < natural && gap("one") < natural, `${gap("and")} s after the comma`);
       assert.ok(Math.abs(two[0] - at("one")) < 0.05);
       assert.match(told.join("\n"), /^the voice stops for [\d.]+ s in the middle of a sentence, before "and".*\. move the \{play\} from before "one" to where a sentence begins/);
     });
+    it("does not take the breath of a slow voice after a comma for a pause", () => {
+      for (const voice of ["warm-storyteller", "patient-teacher", "curious-host", "calm-narrator"]) {
+        const waiting = (words: string) => {
+          const { plan, problems } = planned(`---\nvoice: ${voice}\n---\n${scene("sound: off", words)}`);
+          const n = plan.words.findIndex(({ w }) => w === "and");
+          return { gap: plan.words[n].s - plan.words[n - 1].e, told: problems.filter(({ code }) => code === "clip").map(({ message }) => message).join("\n") };
+        };
+        const breath = waiting("{play to 1} A form opens, and it lights up one part at a time.").gap;
+        assert.ok(breath > 0.28 && breath < 0.7, `${voice} rests ${breath} s`);
+        assert.ok(Math.abs(waiting("{play to 4} A form opens, and it lights up {play to 5} one part at a time.").gap - breath) < 0.05, `${voice} waits before the sentence`);
+        assert.match(waiting("First of all {play to 4} a form opens, and lights up {play to 5} one part.").told, /^the voice stops for [\d.]+ s in the middle of a sentence, before "and"/);
+        assert.equal(waiting("First of all {play to 3.5} a form opens, {pause 0.8} and lights up {play to 4.5} one part.").told, "", `${voice} may wait in a pause`);
+      }
+    });
     it("comes a little late rather than stop the voice between any two words", () => {
-      const few = timed("First of all {play to 1.2} a form lights up {play to 2.5} one part.");
+      const few = timed("First of all {play to 1.4} a form lights up {play to 2.7} one part.");
       const late = few.parts[1][0] - few.at("one");
       assert.ok(few.gap("one") < natural && late > 0.1 && late < 0.35, `${late} s late`);
       assert.deepEqual(few.told, []);

@@ -103,8 +103,13 @@ export function moveFolder(from: string, to: string): void {
 export function writeWhole(path: string, data: string | Uint8Array): void {
   const part = `${path}.${process.pid}.part`;
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(part, data);
-  moveFile(part, path);
+  try {
+    writeFileSync(part, data);
+    moveFile(part, path);
+  } catch (error) {
+    rmSync(part, { force: true });
+    throw error;
+  }
 }
 
 const requireFromHome = createRequire(join(HOME, "package.json"));

@@ -91,27 +91,36 @@ try {
 /** Hums instead of speaking, but tells when it would say each word, and writes down who has said what. */
 const HUM = `import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { writeWav } from ${JSON.stringify(pathToFileURL(join(SKILL, "scripts/lib/audio.ts")).href)};
-// it knows --persona --voice --cast --lexicon --speed --threads
+// it knows --cast --paragraph-gap --lexicon --speed --threads
 const given = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : "");
+const cast: Record<string, { voice?: string; persona?: string }> = JSON.parse(readFileSync(given("--cast"), "utf8"));
+const nameOf = (paragraph: string) => Object.keys(cast).find((x) => paragraph.startsWith(\`\${x}: \`));
+const paragraphs = readFileSync(given("--script"), "utf8").split("\\n\\n").map((paragraph) => {
+  const name = nameOf(paragraph);
+  if (!name) throw new Error(\`nobody says: \${paragraph}\`);
+  return { name, voice: cast[name].voice ?? cast[name].persona, text: paragraph.slice(name.length + 2) };
+});
 if (process.argv.includes("--phonemes")) {
   // a name that begins with Z is in no dictionary, one with N in the careless one, and nothing is guessed where the script has signs
-  for (const [, linked, as, word] of readFileSync(given("--script"), "utf8").replace(/\\{[^}]*\\}/g, " ").replace(/\\[[^\\]]+\\]\\(\\/[^)]+\\)/g, " ").matchAll(/\\[([^\\]]+)\\]\\(=([^)]+)\\)|([\\p{L}'’]+)/gu)) console.log(\`\${linked ?? word}   /\${(linked ? as : word).toLowerCase()}/\${linked ? \`   read as: \${as}\` : word[0] === "Z" ? "   guessed: not in the dictionary" : word[0] === "N" ? "   second dictionary: check a name that matters" : ""}\`);
+  for (const [, linked, as, word] of paragraphs.map(({ text }) => text).join("\\n\\n").replace(/\\{[^}]*\\}/g, " ").replace(/\\[[^\\]]+\\]\\(\\/[^)]+\\)/g, " ").matchAll(/\\[([^\\]]+)\\]\\(=([^)]+)\\)|([\\p{L}'’]+)/gu)) console.log(\`\${linked ?? word}   /\${(linked ? as : word).toLowerCase()}/\${linked ? \`   read as: \${as}\` : word[0] === "Z" ? "   guessed: not in the dictionary" : word[0] === "N" ? "   second dictionary: check a name that matters" : ""}\`);
   process.exit();
 }
-${HOLD}const cast: Record<string, { voice?: string; persona?: string }> = given("--cast") ? JSON.parse(readFileSync(given("--cast"), "utf8")) : {};
-const [words, cues]: [{ w: string; s: number; e: number }[], object[]] = [[], []];
+${HOLD}const [words, cues]: [{ w: string; s: number; e: number }[], object[]] = [[], []];
 let t = 0.1;
-for (const paragraph of readFileSync(given("--script"), "utf8").split("\\n\\n")) {
-  const name = Object.keys(cast).find((x) => paragraph.startsWith(\`\${x}: \`));
-  if (given("--cast") && !name) throw new Error(\`nobody says: \${paragraph}\`);
-  const [voice, text] = name ? [cast[name].voice ?? cast[name].persona, paragraph.slice(name.length + 2)] : [given("--voice") || given("--persona"), paragraph];
+const sizeOf = ({ text }: { text: string }) => text.replace(/\\{[^}]*\\}/g, " ").trim().split(/\\s+/).length;
+for (const [i, { name, voice, text }] of paragraphs.entries()) {
+  // as the real one: what one person says without a break is one call, and the more that is, the faster it is said
+  let [from, to] = [i, i + 1];
+  while (from > 0 && paragraphs[from - 1].name === name) from--;
+  while (to < paragraphs.length && paragraphs[to].name === name) to++;
+  const pace = 0.42 - 0.12 * Math.min(1, paragraphs.slice(from, to).reduce((sum, x) => sum + sizeOf(x), 0) / 90);
   appendFileSync(new URL("said.txt", import.meta.url), \`\${voice}: \${text.replace(/\\{[^}]*\\}\\s*/g, "")}\\n\`);
   for (const [, cue, pause, w] of text.matchAll(/\\{cue:(\\w+)\\}|\\{pause:([\\d.]+)\\}|\\{[^}]*\\}|([^\\s{}]+)/g)) {
     if (cue) cues.push({ name: cue, t, word: words.length });
     else if (pause) t += Number(pause);
     else if (w) {
-      words.push({ w, s: t, e: t + 0.3 });
-      t += 0.4;
+      words.push({ w, s: t, e: t + 0.75 * pace });
+      t += pace;
     }
   }
 }

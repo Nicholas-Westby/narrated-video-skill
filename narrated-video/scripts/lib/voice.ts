@@ -18,7 +18,7 @@ import { type Rare, correct, rareIn, respell } from "./say.ts";
 import { readOut } from "./sections.ts";
 import { APPROACHES, voiceBehind } from "./styles.ts";
 import { untar } from "./tar.ts";
-import { type Pace, estimate, pauses, silently } from "./timeline.ts";
+import { type Pace, betweenParagraphs, estimate, pauses, silently } from "./timeline.ts";
 import type { Scene, Track, Video } from "./types.ts";
 
 const GITHUB = "https://codeload.github.com/Nicholas-Westby/local-tts-skill/tar.gz/HEAD";
@@ -34,7 +34,7 @@ function fits(dir: string): boolean {
   const say = join(dir, "scripts", "say.ts");
   if (!existsSync(say)) return false;
   const source = readFileSync(say, "utf8");
-  return ["--script", "--persona", "--voice", "--cast", "--lexicon", "--speed", "--threads", "--out", "--phonemes"].every((option) => source.includes(option));
+  return ["--script", "--cast", "--paragraph-gap", "--lexicon", "--speed", "--threads", "--out", "--phonemes"].every((option) => source.includes(option));
 }
 
 /** Every usable local-tts, best first. */
@@ -191,32 +191,35 @@ function keyOf(video: Video, scene: Scene): string {
 /** Whether a voice is given by its name or by sliders, and not as a persona. */
 const isVoice = (voice: string) => /^[a-z]{2}_|[=*+]/.test(voice);
 
-/** What a lane says, as local-tts reads it. With several speakers every paragraph begins with a name from the cast. */
-function linesOf(video: Video, scenes: Scene[]): { text: string; cast?: Record<string, { voice: string } | { persona: string }> } {
-  const several = scenes.some((scene) => scene.who.some(Boolean));
-  const narrator = ["Narrator", "The narrator", "Storyteller"].find((name) => !video.cast.some((x) => x.name.toLowerCase() === name.toLowerCase()))!;
-  const text = scenes.flatMap((scene) => {
+/** What a lane says, as local-tts reads it: every paragraph begins with the name of who says it. The model takes what one speaker says without a break
+ *  in one call, and the longer that is, the faster it speaks: by up to a third. So everybody has two names that take turns from scene to scene. Then a
+ *  scene sounds the same whatever else its lane says: on every computer, and when it is the only one that was changed. */
+function linesOf(video: Video, scenes: Scene[]): { text: string; cast: Record<string, { voice: string } | { persona: string }> } {
+  const taken = new Set(video.cast.map(({ name }) => name.toLowerCase()));
+  const free = (name: string, more: string): string => (taken.has(name.toLowerCase()) ? free(name + more, more) : name);
+  const narrator = free("Narrator", "'");
+  const again = new Map([narrator, ...video.cast.map(({ name }) => name)].map((name) => [name, free(`${name} again`, "'")]));
+  const text = scenes.flatMap((scene, turn) => {
     const paragraphs = textOf(video, scene).said.split("\n\n").map((words, i) => ({ words, who: scene.who[i] || narrator })).filter(({ words }) => words);
-    return paragraphs.map(({ words, who }, i) => `${several ? `${who}: ` : ""}${i ? "" : `{cue:s${scene.index}}`}${words}`);
+    return paragraphs.map(({ words, who }, i) => `${turn % 2 ? again.get(who) : who}: ${i ? "" : `{cue:s${scene.index}}`}${words}`);
   }).join("\n\n");
-  const sound = (voice: string) => (isVoice(voice) ? { voice } : { persona: voice });
-  return { text, ...(several && { cast: Object.fromEntries([[narrator, sound(video.settings.voice)], ...video.cast.map(({ name, voice }) => [name, sound(voice)])]) }) };
+  const sounds = [[narrator, video.settings.voice], ...video.cast.map(({ name, voice }) => [name, voice])];
+  return { text, cast: Object.fromEntries(sounds.flatMap(([name, voice]) => [name, again.get(name)!].map((x) => [x, isVoice(voice) ? { voice } : { persona: voice }]))) };
 }
 
-/** How the voices speak when nobody asks them to hurry, for drafts that nobody has read aloud. Measured on 365 scenes. */
+/** How the voices speak when nobody asks them to hurry, for drafts that nobody has read aloud. Measured on 370 scenes of up to 70 words, each
+ *  spoken by itself; longer ones are said up to a tenth faster. A film then takes as long as was guessed, give or take 5%. */
 const PACE: Record<string, Pace> = {
-  "patient-teacher": [220, 0.67, 0.35], "curious-host": [205, 0.39, 0.25], "documentary-guide": [226, 0.64, 0.16], "confident-presenter": [228, 0.39, 0.13],
-  "confident-presenter-sarah": [244, 0.53, 0.14], "excited-explainer": [236, 0.3, 0.08], "excited-explainer-michael": [265, 0.32, 0.06], "calm-narrator": [240, 1, 0.33],
-  "warm-storyteller": [235, 0.87, 0.43], "warm-storyteller-kore": [212, 0.77, 0.17], "brisk-announcer": [256, 0.36, 0.09],
-  af_heart: [252, 0.38, 0.14], af_bella: [245, 0.4, 0.12], af_sarah: [255, 0.5, 0.12], af_kore: [262, 0.32, 0.07], af_nova: [286, 0.37, 0.06], bf_emma: [265, 0.48, 0.09], bf_isabella: [264, 0.46, 0.1],
-  am_michael: [235, 0.5, 0.14], am_fenrir: [260, 0.32, 0.06], am_puck: [265, 0.32, 0.07], am_onyx: [275, 0.33, 0.06], bm_george: [215, 0.36, 0.19], bm_fable: [278, 0.32, 0.08],
+  "patient-teacher": [217, 0.68, 0.34], "curious-host": [202, 0.4, 0.32], "documentary-guide": [238, 0.64, 0.17], "confident-presenter": [250, 0.39, 0.15],
+  "confident-presenter-sarah": [260, 0.44, 0.15], "excited-explainer": [230, 0.3, 0.08], "excited-explainer-michael": [238, 0.31, 0.07], "calm-narrator": [205, 1.02, 0.3],
+  "warm-storyteller": [210, 0.87, 0.38], "warm-storyteller-kore": [183, 0.77, 0.2], "brisk-announcer": [298, 0.34, 0.11],
+  af_heart: [256, 0.45, 0.19], af_bella: [253, 0.46, 0.15], af_sarah: [276, 0.44, 0.12], af_kore: [238, 0.3, 0.08], af_nova: [285, 0.31, 0.07], bf_emma: [282, 0.38, 0.06], bf_isabella: [271, 0.38, 0.1],
+  am_michael: [221, 0.45, 0.15], am_fenrir: [238, 0.31, 0.08], am_puck: [259, 0.3, 0.09], am_onyx: [273, 0.32, 0.09], bm_george: [237, 0.38, 0.19], bm_fable: [293, 0.32, 0.14],
 };
-const OTHERS: Pace = [255, 0.38, 0.1];
+const OTHERS: Pace = [260, 0.36, 0.11];
+const paceOf = (voice: string): Pace => PACE[voice] ?? PACE[/timbre=(\w+)/.exec(voice)?.[1] ?? ""] ?? OTHERS;
 /** The pace of each paragraph, by who speaks in it. */
-const pacesOf = (video: Video, scene: Scene): Pace[] => scene.who.map((who) => {
-  const own = voiceOf(video, who);
-  return PACE[own] ?? PACE[/timbre=(\w+)/.exec(own)?.[1] ?? ""] ?? OTHERS;
-});
+const pacesOf = (video: Video, scene: Scene): Pace[] => scene.who.map((who) => paceOf(voiceOf(video, who)));
 
 /** `notes` are about the scenes in `fresh` only: what was said before has been reported before. */
 export interface Narration { track: Track; notes: string[]; from: string; /** Scenes whose times are only estimated. */ guessed: number; files: string[]; sound?: Sound }
@@ -370,13 +373,12 @@ export async function speak(video: Video, log: Log, fresh = false): Promise<{ sp
 
 /** Writes down what some scenes say, and returns how `say.ts` is told to say it. */
 function lines(video: Video, log: Log, name: string, scenes: Scene[]): string[] {
-  const { voice } = video.settings;
   const script = log.work(`${name}.txt`);
   const { text, cast } = linesOf(video, scenes);
   writeFileSync(script, text);
   const speakers = log.work(`${name}.cast.json`);
-  if (cast) writeFileSync(speakers, JSON.stringify(cast));
-  return ["--script", script, ...(cast ? ["--cast", speakers] : [isVoice(voice) ? "--voice" : "--persona", voice]), ...(lexiconPath(video) ? ["--lexicon", lexiconPath(video)] : [])];
+  writeFileSync(speakers, JSON.stringify(cast));
+  return ["--script", script, "--cast", speakers, "--paragraph-gap", String(betweenParagraphs(paceOf(video.settings.voice))), ...(lexiconPath(video) ? ["--lexicon", lexiconPath(video)] : [])];
 }
 
 /** What is known of names and rare words: how each one is said, and which text was looked through last. */
@@ -530,7 +532,9 @@ async function listen(log: Log, dir: string, wav: string, starts: { t: number; k
     const [, level, name, detail] = /^\s*(WARN|FAIL)\s+(\S+(?: \S+)*?)\s{2,}(.*)$/.exec(line) ?? [];
     // two of three words that begin a little late say nothing about the times; two of thirty would
     if (!level || (name === "word times" && Number(/of (\d+)/.exec(detail)?.[1]) < 10)) continue;
-    for (const part of name === "words" ? detail.replace(/^\d+ differences? in \d+ words: /, "").split("; ").filter((part) => telling(part) && !spoken(wav, part)) : [detail]) {
+    // the name in front of a word tells who says it, and here that may be the second name of somebody
+    const differences = detail.replace(/^\d+ differences? in \d+ words: /, "").split("; ").map((part) => part.replace(/^[^"]+: (?=(?:missing |extra )?")/, ""));
+    for (const part of name === "words" ? differences.filter((part) => telling(part) && !spoken(wav, part)) : [detail]) {
       const t = Number(/at ([\d.]+) s/.exec(part)?.[1] ?? 0);
       const { key } = starts.findLast((x) => x.t <= t) ?? starts[0];
       const file = log.shared(`_voice/${key}`);

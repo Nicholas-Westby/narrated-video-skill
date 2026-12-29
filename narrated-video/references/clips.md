@@ -98,3 +98,20 @@ somebody presses snooze.
 - Captions for speech in a clip are for everybody without sound. You cannot hear the file, so take the words from the page,
   a transcript or the user; do not guess them.
 - Films, music and voices belong to somebody. Use what the user may use, and name the source with `link:`.
+
+## Music
+
+`music: calm` takes one of the free pieces that the skill knows (`nv help music`). For anything else, look here first. The
+work **and** the recording must be free: Bach is, last year's concert is not.
+
+where | what | free because
+---|---|---
+[Musopen on the Internet Archive](https://archive.org/details/MusopenCollectionAsFlac) | symphonies, overtures, quartets, Schubert's sonatas | public domain, made to be given away
+[all of Chopin](https://archive.org/details/musopen-chopin), [Bach's Goldberg Variations](https://archive.org/details/OpenGoldbergVariations), [Well-Tempered Clavier](https://archive.org/details/bach-well-tempered-clavier-book-1) | piano | CC0, public domain
+[marches of the US Navy Band](https://archive.org/details/WorldClassMarches), [Richard Strauss by the US Marine Band](https://archive.org/details/MusicOfRichardStrauss); search for more by `creator:"United States Marine Band"` | marches, waltzes, folk tunes | the bands record for the US government. Their old records on commercial labels are something else
+[Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Audio_files_of_classical_music) | single pieces | it stands on the page of each file
+
+- An address: `https://archive.org/download/ITEM/FILE.mp3`. Save it next to the script, and check with `nv look FILE.mp3`.
+- Read the licence on the page of the recording itself. CC0 and public domain need nothing, CC BY needs the name (`note:` or
+  `link:`), and with NC or ND leave it. Not every "CC0" is true: nobody gives a famous record of 1950 away.
+- A piece with a steady pace lies best under a voice: a piano, a small ensemble, no singing.

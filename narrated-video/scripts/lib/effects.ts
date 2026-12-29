@@ -16,6 +16,13 @@ import type { Direction, Scene, Video } from "./types.ts";
 
 export interface Effect { /** Decibels, on top of how loud it is anyway. */ db?: number; t: number; name: keyof typeof SOUNDS | "file"; /** A sound that the script brings along, and how many seconds of it. */ path?: string; seconds?: number; /** Hertz, where it has a pitch. Of an audience: how often it was heard before. */ pitch: number; /** Lets a louder event win when two fall together. */ weight: number }
 
+/** What somebody may want to do without: the laughs of an audience, and music. */
+export type Layer = "laughs" | "music";
+/** The sounds that belong to one of them, or to none. */
+export const layer = (effects: Effect[], which?: Layer): Effect[] => effects.filter(({ name }) => (Object.hasOwn(AUDIENCE, name) ? "laughs" : Object.hasOwn(STINGS, name) ? "music" : undefined) === which);
+/** For how long one of them is heard. */
+export const lasts = ({ name, seconds }: Effect): number => (name === "file" ? (seconds ?? MOST) : SOUNDS[name].seconds);
+
 const TAU = 2 * Math.PI;
 
 /** The same hiss every time, or a second build would differ from the first. */
@@ -159,7 +166,7 @@ export function effectsOf(video: Video): Effect[] {
   const all: Effect[] = [];
   const add = (t: number, name: Effect["name"], pitch = 0, weight = 1) => all.push({ t, name, pitch, weight });
   // what the script asks for by name is heard in any case
-  const asked = video.scenes.flatMap(({ sounds }) => sounds.map(({ name, seconds, db, t }): Effect => (Object.hasOwn(SOUNDS, name) ? { t, name: name as "pop", seconds, db, pitch: 520, weight: 9 } : { t, name: "file", path: name, seconds, db, pitch: 0, weight: 9 })));
+  const asked = video.scenes.flatMap(({ sounds }) => sounds.filter(({ name }) => video.settings.laughs !== "off" || !Object.hasOwn(AUDIENCE, name)).map(({ name, seconds, db, t }): Effect => (Object.hasOwn(SOUNDS, name) ? { t, name: name as "pop", seconds, db, pitch: 520, weight: 9 } : { t, name: "file", path: name, seconds, db, pitch: 0, weight: 9 })));
   const before: Record<string, number> = {};
   for (const one of asked) if (Object.hasOwn(AUDIENCE, one.name)) one.pitch = before[one.name] = (before[one.name] ?? -1) + 1;
   const across = video.width > video.height;

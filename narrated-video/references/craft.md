@@ -231,6 +231,12 @@ the same name glide from scene to scene, and keeps the last item until it can be
 - **One new thing at a time.** Name it, show it, use it. Three new terms in one scene are lost.
 - **One of them first.** Before forty-four of a kind appear, take one out: large, what it is made of, where it goes. Then the others
   can come all at once.
+- **Answer the question they have now.** A film tells things in its order, and viewers think in theirs. It shows how a file of
+  orders works, and somebody has been waiting since the first sentence for the database; or they object: "we have tried that".
+  From there on they listen with one ear. `{later: Moving to SQL Server | moving from CSV to SQL Server}` at that word lets them
+  sit back, for it says when their answer comes. `{aside: Excel can read it, too}` settles in eight words what needs no scene.
+  Read your narration once as a beginner and once as somebody who disagrees, and take the one or two places where that hurts most.
+  If there are more, the order is wrong.
 - **Say when the case changes.** Another message, another person, new numbers: clear away the old one and say "This is a new
   message." Else viewers go on comparing with what they have just seen.
 - **Keep places.** Before is left and after is right, all the way through. The same thing keeps its icon and its name.

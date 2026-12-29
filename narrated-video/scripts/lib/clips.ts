@@ -187,9 +187,9 @@ function loudness(path: string, seconds: number): number[] {
   return levels.map((level) => level / most);
 }
 
-/** How loud something is for the ear, in LUFS, silence left out; -70 is silence. */
-export function loud(path: string, from = 0, seconds = 1e5): number {
-  return Number([...ask(["-ss", String(from), "-t", String(seconds), "-i", path, "-vn", "-af", "ebur128=framelog=verbose", "-f", "null", "-"]).matchAll(/\bI:\s+(-?[\d.]+) LUFS/g)].at(-1)?.[1] ?? -70);
+/** How loud something is for the ear, in LUFS, silence left out; -70 is silence. `first` are filters that it goes through before. */
+export function loud(path: string, from = 0, seconds = 1e5, first = ""): number {
+  return Number([...ask(["-ss", String(from), "-t", String(seconds), "-i", path, "-vn", "-af", `${first}ebur128=framelog=verbose`, "-f", "null", "-"]).matchAll(/\bI:\s+(-?[\d.]+) LUFS/g)].at(-1)?.[1] ?? -70);
 }
 
 /** The sound of a file as plain numbers, one channel, `seconds` of it at most. */

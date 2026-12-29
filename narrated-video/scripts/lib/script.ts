@@ -38,11 +38,13 @@ import { raceOf } from "./scenes/race.ts";
 import { columnsOf } from "./scenes/table.ts";
 import { cutIn } from "./camera.ts";
 import { readDirection, shoot } from "./cinema.ts";
+import { leadOn } from "./later.ts";
 import { sendCard } from "./postcard.ts";
 import { HOMES, comeBack, homeIn, homeOf, settleBack, visitBefore } from "./home.ts";
 import { type ShotInfo, findAll, findTarget, readInfo } from "./shotinfo.ts";
 import { APPROACHES, BACKDROPS, FORMATS, LOOK_NAMES, TYPES, formatOf, freeVoices, placeOf, voiceBehind } from "./styles.ts";
 import { termsIn } from "./tex.ts";
+import { fileOf, moodLike, moodsOf, tuneFor } from "./tunes.ts";
 import { ASIDES, newScene, nothing, readAside } from "./sections.ts";
 import { Marks, SIGNS, lettersIn, readSource, settleSources } from "./sources.ts";
 import type { Item, Mark, Scene, Source, Video } from "./types.ts";
@@ -385,7 +387,7 @@ export function parse(file: string, source: string, problems: Problems, given: {
   for (const name of fontFiles(kept.font)) if (!existsSync(resolve(dir, name))) problems.error("file", 1, `font: ${absent(dir, name)}`, "give a .ttf, .otf or .woff2 file, or one of Figtree, Fredoka, Fraunces, Oswald, JetBrains Mono");
   const lexicon = kept.lexicon && resolve(dir, kept.lexicon);
   if (lexicon && !readJson(lexicon)) problems.error("file", 1, `lexicon: ${existsSync(lexicon) ? `${kept.lexicon} is no JSON` : absent(dir, kept.lexicon)}`, 'write such a file like this: {"Novalume": "Nova Loom", "Kalman": "/kˈælmən/"}');
-  const tunes = readMusic(kept.music, scenes, dir, problems);
+  const tunes = readMusic(kept.music, scenes, dir, basename(file).replace(/\.\w+$/, ""), problems);
   // whoever comes back wears what they wore before
   const people = new Map<string, number>();
   for (const s of scenes) for (const item of s.kind === "stage" ? s.items : []) if (alive(item.icon)) {
@@ -401,6 +403,7 @@ export function parse(file: string, source: string, problems: Problems, given: {
   if (running) for (const s of scenes) if (!s.opts.world || s.opts.world === "none") s.runs = { icon: running.icon, label: running.label, rate: running.rate! };
   for (const s of scenes) if (s.postcard) sendCard(s, (item) => readItem(s, item, s.line, problems, scenes));
   shoot(scenes, kept, findItem, problems);
+  leadOn(scenes, marks, problems);
   const [width, height] = sizeOf(kept.size) ?? SIZES["1080p"];
   for (const s of scenes) {
     readViews(s, problems);
@@ -433,18 +436,29 @@ function soundAt(dir: string, what: string, line: number, problems: Problems): s
   }
 }
 
-/** `music: song.mp3 from 0:49`, for the whole video or from a scene on; `music: off` ends it. */
-function readMusic(whole: string, scenes: Scene[], dir: string, problems: Problems): Video["tunes"] {
+/** `music: song.mp3 from 0:49, -6dB, in pauses`, or the name or the mood of a piece that the skill knows; for the whole video or from a scene
+ *  on. `music: off` ends it. */
+function readMusic(whole: string, scenes: Scene[], dir: string, film: string, problems: Problems): Video["tunes"] {
   const tunes: Video["tunes"] = [];
   const read = (text: string, line: number) => {
-    const [, name, from] = /^(.*?)(?:\s+(?:from|at)\s+([\d:.]+s?))?$/i.exec(text.trim())!;
+    let [name, from, softer, pauses] = [text.trim(), undefined as string | undefined, undefined as string | undefined, false];
+    for (let more; (more = /^(.*?)[\s,]+(?:(?:from|at)\s+([\d:.]+s?)|([-−+]?\d+(?:\.\d+)?) ?dB|(?:only )?(in (?:the )?pauses))$/i.exec(name)); ) {
+      name = more[1];
+      from ??= more[2];
+      softer ??= more[3];
+      pauses ||= Boolean(more[4]);
+    }
     if (!name || /^(off|none|no|stop|silence)$/i.test(name)) return undefined;
-    const path = resolve(dir, located(dir, name));
-    if (!existsSync(path)) return void problems.error("file", line, absent(dir, name));
-    const media = probe(path);
-    if (!media?.sound) return void problems.error("file", line, `${name} has no sound`);
-    if (seconds(from ?? "0") < media.seconds) return { path, at: seconds(from ?? "0"), jump: from !== undefined };
-    return void problems.error("option", line, `music: ${name} has no second ${from}`, `it is ${media.seconds.toFixed(0)} s long`);
+    let path = resolve(dir, located(dir, name));
+    const known = existsSync(path) ? undefined : tuneFor(name, film);
+    if (!known && !existsSync(path)) return void problems.error("file", line, /\.\w+$/.test(name) ? absent(dir, name) : `music: there is no piece and no mood called ${name}, and no such file`, /\.\w+$/.test(name) ? "" : `${moodLike(name) ? `music: ${moodLike(name)}? ` : ""}Moods: ${moodsOf().join(", ")}; or a file next to the script. All pieces: nv help music`);
+    if (known) path = fileOf(known.name, known.tune);
+    const at = from === undefined ? (known?.tune.from ?? 0) : seconds(from);
+    // a piece that has not been fetched yet is known to have a sound
+    const media = known && !existsSync(path) ? undefined : probe(path);
+    if (!known && !media?.sound) return void problems.error("file", line, `${name} has no sound`);
+    if (media && at >= media.seconds) return void problems.error("option", line, `music: ${name} has no second ${from}`, `it is ${media.seconds.toFixed(0)} s long`);
+    return { path, at, jump: from !== undefined, db: levelOf(softer, line, problems), pauses, tune: known?.name };
   };
   let now = whole ? read(whole, 1) : undefined;
   let fresh = true;
@@ -455,10 +469,10 @@ function readMusic(whole: string, scenes: Scene[], dir: string, problems: Proble
     if (music !== undefined) {
       const next = read(music, scene.line);
       // the same piece goes on, unless it is told to jump
-      fresh = !next || next.path !== now?.path || next.jump;
+      fresh = !next || next.path !== now?.path || next.jump || next.db !== now.db || next.pauses !== now.pauses;
       if (fresh) now = next;
     }
-    if (now && fresh) tunes.push({ path: now.path, at: now.at, first: scene.index, last: scene.index });
+    if (now && fresh) tunes.push({ path: now.path, at: now.at, first: scene.index, last: scene.index, db: now.db, pauses: now.pauses, tune: now.tune });
     else if (now) tunes.at(-1)!.last = scene.index;
     fresh = false;
   }
@@ -1427,6 +1441,7 @@ function check(given: Record<string, string>, problems: Problems): Video["settin
   if (!given.size || !sizeOf(given.size)) choose("size", [...Object.keys(SIZES), "or WIDTHxHEIGHT like 1080x1350 (sides of 320 to 3840)"]);
   choose("captions", ["on", "off", "file"]);
   choose("sounds", ["on", "off"]);
+  choose("laughs", ["on", "off"]);
   if (given.length && !lengthOf(given.length)) problems.error("setting", 1, `length: ${given.length} is no length`, "write it like 90 s, 2 min, 1-2 min or under 2 min");
   const type = TYPES[given.type];
   const approach = APPROACHES[given.approach || type?.approach || "engaging"];

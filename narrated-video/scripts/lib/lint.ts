@@ -27,6 +27,7 @@ import { texOf } from "./scenes/formula.ts";
 import { thinkOf } from "./scenes/question.ts";
 import { finishes, runOf } from "./scenes/race.ts";
 import { TYPES } from "./styles.ts";
+import { lintLater } from "./later.ts";
 import { rerun } from "./tv.ts";
 import type { Item, Rect, Scene, Video, Word } from "./types.ts";
 import type { Plan } from "./timeline.ts";
@@ -82,6 +83,7 @@ export const LINTS: Record<string, string> = {
   choose: "an offer that is the best in every case, so that there is nothing to choose",
   source: "a fact and nobody knows where it is from: name the source behind it, [^name]",
   hedge: "something that was worked out, [^?], and is said as if it were known: probably, it seems",
+  later: "a slip about something that comes later is not worth the look: its answer comes soon anyway, there is one after the other, or it is too long",
   sum: "the voice has worked out something else than the picture: another winner, another amount, another outcome",
 };
 
@@ -101,6 +103,7 @@ const talks = ({ spoken: [from, to], clip, prose }: Scene) => to - from - [...pr
 export function lintStory(video: Video, plan: Plan, problems: Problems, leeway = 1): void {
   lintSources(video, problems);
   lintSettled(video, plan.duration, leeway, problems);
+  lintLater(video, problems, leeway);
   const { scenes, settings } = video;
   const { duration } = plan;
   const range = TYPES[settings.type]?.seconds;
@@ -108,7 +111,7 @@ export function lintStory(video: Video, plan: Plan, problems: Problems, leeway =
   if (goal) {
     // in words, because that is what can be changed
     const said = plan.words.filter(({ w }) => w).length;
-    const middle = goal[0] ? (goal[0] + goal[1]) / 2 : goal[1] * 0.9;
+    const middle = goal[0] ? (goal[0] + goal[1]) / 2 : goal[1] * 0.96;
     const off = Math.max(5, Math.round((Math.abs(duration - middle) * said) / duration / 5) * 5);
     if (duration > goal[1] * leeway) problems.warn("len", 1, `${Math.round(duration)} s, and it should be ${settings.length}`, said ? `cut about ${off} words: first what the viewer knows, or sees anyway` : "leave out a scene, or make some shorter with hold:");
     else if (duration * leeway < goal[0]) problems.warn("len", 1, `only ${Math.round(duration)} s, and it should be ${settings.length}`, said ? `there is room for about ${off} words: what would the viewer ask next?` : "add a scene, or make some longer with hold:");

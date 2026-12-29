@@ -2,6 +2,7 @@
 // scene, and {focus Cook}, {shake}, {night} or {rain} at a word. Here these are read; camera.ts, air.ts and cuts.ts do what they say.
 import { readCamera, suits, wayOf } from "./camera.ts";
 import type { Problems } from "./problems.ts";
+import { slipIn } from "./later.ts";
 import { writtenBy } from "./tv.ts";
 import type { Direction, Item, Light, Overlay, Scene, Turn } from "./types.ts";
 
@@ -95,7 +96,7 @@ export function readDirection(scene: Scene, mark: string, find: Find): Omit<Dire
     const items = whole ? [whole] : whom.split(/\s*(?:,|&|\+|\band\b)\s*/i).filter(Boolean).map((name) => find(scene, name));
     return items.includes(undefined) || !items.length ? { wrong: `nothing is called "${whom}"`, fix: `items here: ${namesIn(scene)}` } : { verb: "focus", items: items as Item[] };
   }
-  const written = writtenBy(scene, mark, find, namesIn(scene));
+  const written = slipIn(mark) ?? writtenBy(scene, mark, find, namesIn(scene));
   if (written) return written;
   const [, beside] = /^(?:split(?:[- ]?screen)?|side by side)\b\s*:?\s*(.*)$/i.exec(mark) ?? [];
   if (beside !== undefined) {

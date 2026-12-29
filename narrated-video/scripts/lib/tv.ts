@@ -34,7 +34,7 @@ export function lasts(one: Direction, start: number): number {
   const { verb, says = [], seconds } = one;
   const letters = says.join(" ").length;
   if (seconds === 0) return 0;
-  return verb === "replay" ? rerun(one, start) + 0.4 : verb === "place" ? letters / TYPED + 1.4 : verb === "message" || verb === "name" || (verb === "freeze" && letters) ? 1.4 + letters * 0.05 : verb === "score" || verb === "flash" ? 1.2 : 0;
+  return verb === "replay" ? rerun(one, start) + 0.4 : verb === "place" ? letters / TYPED + 1.4 : verb === "message" || verb === "name" || (verb === "freeze" && letters) ? 1.4 + letters * 0.05 : verb === "score" || verb === "flash" ? 1.2 : verb === "later" ? 1.4 + letters * 0.045 : 0;
 }
 
 /** What is asked for, by the words that people use for it. */

@@ -34,9 +34,11 @@ let cast: string[] = [];
 const PEOPLE = ["Ana", "Ben", "Ana Maria", "José", "Dr. Lee", "O'Neil", "R2-D2", "The Fox", "42"];
 const TURNS = [(who: string) => `${who}: `, (who: string) => `**${who}:** `, (who: string) => `${who} (quietly): `, (who: string) => `🙂 ${who}: `, (who: string) => `[${who}] `, (who: string) => `${who}:\n`, (who: string) => `${who} — `, (who: string) => `${who} and ${cast[0]}: `];
 const turn = () => (cast.length ? maybe(0.4, () => `\n\n${pick(TURNS)(pick([...cast, "Narrator", "Remember", "One more thing"]))}`) : "");
-/** What television does at a word, in any scene. */
-const show = () => pick(["flash", "replay 2", "replay", "freeze", `freeze | ${words(1, 5)}`, "freeze off", `name: ${words(1, 3)} | ${words(1, 5)}`, `place: ${words(1, 4)}${detail()}`, `message: Ana | ${words(1, 12)}`, `message: me | ${words(1, 5)}`, "message off", "timer 5", "timer 2 min", "timer off", "score: Ana 2, Ben 1", "glamour", "glamour off", "grade: noir",
-  "grade: none", "overlay: vhs", "overlay: rec", "overlay: off", "laugh", "applause", "sting: doom", "news", "light: night", "weather: snow"]);
+/** Whether the film has a last scene to which a slip can lead. */
+let ahead = false;
+/** What television does at a word, in any scene, and what a slip says. */
+const show = () => (ahead && random() < 0.2 ? `later: Much later${detail()}` : pick([`aside: ${words(1, 12)}`, "flash", "replay 2", "replay", "freeze", `freeze | ${words(1, 5)}`, "freeze off", `name: ${words(1, 3)} | ${words(1, 5)}`, `place: ${words(1, 4)}${detail()}`, `message: Ana | ${words(1, 12)}`, `message: me | ${words(1, 5)}`, "message off", "timer 5", "timer 2 min", "timer off", "score: Ana 2, Ben 1", "glamour", "glamour off", "grade: noir",
+  "grade: none", "overlay: vhs", "overlay: rec", "overlay: off", "laugh", "applause", "sting: doom", "news", "light: night", "weather: snow"]));
 const said = (mark = () => "next", tv = show) => many(1, 5, () => `${turn()}${maybe(0.5, () => `{${mark()}} `)}${maybe(0.12, () => `{${tv()}} `)}${maybe(0.1, () => `{sound: ${pick(SOUND_NAMES)}} `)}${words(2, 12)}.`).join(" ");
 const PHOTOS = { "wide.png": [90, 60], "tall.png": [30, 90], "strip.png": [200, 11], "dot.png": [1, 1] };
 const points = (most: number, line = () => `${icon()}${name()}${detail()}`) => many(1, most, () => `- ${line()}\n`).join("");
@@ -172,8 +174,9 @@ it("whatever the reader accepts can be drawn", drawing, async () => {
   for (let i = 0; i < 340; i++) {
     const kinds = [Object.keys(BODY)[i % Object.keys(BODY).length], ...many(0, 1, () => pick(Object.keys(BODY)))];
     cast = random() < 0.3 ? [...new Set([pick(PEOPLE), pick(PEOPLE)])] : [];
+    ahead = random() < 0.3;
     const back = /^(?:stage|flow|board|atlas|drawing)$/.test(kinds[0]) && random() < 0.5;
-    const source = `---\nvoice: none\n${cast.length ? `voices: ${cast.map((who, k) => `${who} = ${["af_bella", "am_fenrir"][k]}`).join(", ")}\n` : ""}size: ${pick([...Object.keys(SIZES), "1920x640", "640x1920", "320x320"])}\nlook: ${pick(LOOK_NAMES)}\nmotion: ${pick(["calm", "lively", "bouncy"])}\ncaptions: ${pick(["on", "off"])}\nfps: 10\n${back ? `home: ${kinds[0]}\n` : ""}---\n${back ? visits(kinds[0]) : kinds.map(scene).join("")}`;
+    const source = `---\nvoice: none\n${cast.length ? `voices: ${cast.map((who, k) => `${who} = ${["af_bella", "am_fenrir"][k]}`).join(", ")}\n` : ""}size: ${pick([...Object.keys(SIZES), "1920x640", "640x1920", "320x320"])}\nlook: ${pick(LOOK_NAMES)}\nmotion: ${pick(["calm", "lively", "bouncy"])}\ncaptions: ${pick(["on", "off"])}\nfps: 10\n${back ? `home: ${kinds[0]}\n` : ""}---\n${back ? visits(kinds[0]) : kinds.map(scene).join("")}${ahead ? "\n## words: Much later\n\nThat is all.\n" : ""}`;
     if (errors(source, file).length) continue;
     drawn++;
     try {

@@ -7,8 +7,11 @@ import { basename, join, resolve } from "node:path";
 import { createSurface } from "./canvas.ts";
 import { Composer, lookOf } from "./compose.ts";
 import { goalOf, rests } from "./dial.ts";
-import { pageMayGo, signed } from "./keep.ts";
+import type { Layer } from "./effects.ts";
+import { run } from "./ffmpeg.ts";
+import { MADE, pageMayGo, signed } from "./keep.ts";
 import { moments } from "./lint.ts";
+import { TRACKS, tracksIn } from "./music.ts";
 import { clean } from "./script.ts";
 import { turns } from "./scenes/race.ts";
 import { type Listed, lettersIn, listSources, marksBehind, numberOf } from "./sources.ts";
@@ -16,6 +19,9 @@ import { type Given, type Part, type Place, type Shown as Picture, clock, esc, e
 import type { Reading, Recital } from "./recite.ts";
 import { historyOf, spoken } from "./sections.ts";
 import type { Plan } from "./timeline.ts";
+import { slipsOf } from "./later.ts";
+import { stays } from "./overlay.ts";
+import { TUNES } from "./tunes.ts";
 import type { Rect, Scene, Term, Video } from "./types.ts";
 import { type Look, looksOf } from "./views.ts";
 
@@ -114,6 +120,25 @@ async function placeLinks({ video, plan }: Made): Promise<Shown[]> {
   return links;
 }
 
+/** A button exactly over each slip that says when an answer comes. The film shows the slip itself, so the button has no words of its own, but on a telephone,
+ *  where those in the film are too small. */
+async function placeSlips({ video, plan }: Made): Promise<string> {
+  const all = slipsOf(video).filter(({ leads }) => leads.t !== undefined);
+  if (!all.length) return "";
+  const composer = await Composer.open(video, plan, Math.round(video.width / 4), Math.round(video.height / 4));
+  const share = (part: number, whole: number) => `${((part / whole) * 100).toFixed(2)}%`;
+  const buttons = all.map(({ t, says: [text, time] = [], leads, scene }) => {
+    composer.draw(Math.min(t + 0.5, scene.end - 0.4));
+    const { W, H, drawn } = composer.pen;
+    const boxes = drawn.filter(({ layer }) => layer === "slip");
+    const [x, y, right, bottom] = [Math.min(...boxes.map(({ x }) => x)), Math.max(0, Math.min(...boxes.map(({ y }) => y))), Math.max(...boxes.map(({ x, w }) => x + w)), Math.max(...boxes.map(({ y, h }) => y + h))];
+    const to = Math.min(t + stays({ says: [text, time] }), all.find((next) => next.t > t)?.t ?? Infinity, scene.end);
+    return `<button type="button" class="nv-slip" data-from="${(t + 0.1).toFixed(2)}" data-to="${(to - 0.1).toFixed(2)}" data-go="${leads.t!.toFixed(2)}" style="--x:${share(x, W)};--y:${share(y, H)};--wide:${share(right - x, W)};--high:${share(bottom - y, H)}" data-when="at ${time}" data-what="${esc(text!)}" aria-label="${esc(`At ${time}: ${text}. Go there`)}" title="Go there. A button leads back"></button>`;
+  });
+  composer.close();
+  return `${buttons.join("")}<div class="nv-return" hidden><button type="button" class="nv-home"></button><button type="button" class="nv-stay" aria-label="Stay here" title="Stay here">×</button></div>`;
+}
+
 /** What viewers can turn in a scene: every stop is a moment of the film. Its words are drawn by the style sheet, so that turning
  *  it changes nothing in the text that people comment on. */
 function dial(scene: Scene, fps: number): string {
@@ -152,10 +177,16 @@ function transcript({ video, plan }: Made, { list, terms, news }: Known = { list
     let [html, text] = ["", ""];
     let until = -1;
     let speaker: string | undefined = "";
-    const close = () => {
+    // what a slip says is not spoken: it stands below the words with which it comes
+    const slips = slipsOf(video).filter((slip) => slip.scene === scene);
+    const close = (t = Infinity) => {
       // the player leaves the name out when it counts the words
       if (text) html += `<p>${speaker ? `<b>${esc(speaker)}:</b> ` : ""}${text}</p>`;
       text = "";
+      while (slips.length && slips[0].t < t - 0.2) {
+        const { says: [what, time] = [], leads } = slips.shift()!;
+        html += `<div class="nv-later">${time ? `<button type="button" data-go="${leads.t!.toFixed(2)}">at ${time}</button> ` : ""}${esc(what)}</div>`;
+      }
     };
     // what is heard in a recording is not in <p>: only the narrator's words are counted and lit up there
     const { clip } = scene;
@@ -167,10 +198,10 @@ function transcript({ video, plan }: Made, { list, terms, news }: Known = { list
     const heard = !clip || clip.sound === "off" ? [] : clip.sound === "on" ? clip.parts.map((part) => ({ start: part.start, html: told([part]) })) : [{ start: Infinity, html: told(clip.parts) }];
     for (const { w, s, i, who } of said) {
       while (heard.length && s >= heard[0].start) {
-        close();
+        close(s);
         html += heard.shift()!.html;
       }
-      if (who !== speaker) close();
+      if (who !== speaker) close(s);
       speaker = who;
       const link = scene.links.find((x) => x.word === i);
       starts.push(+s.toFixed(2));
@@ -212,10 +243,11 @@ const speeds = `<div class="nv-speed" role="group" aria-label="Speed">${SPEEDS.m
 const bar = (seconds: number) => `<div class="nv-bar" hidden><button type="button" class="nv-round nv-play" aria-label="Play">${ICONS.play}${ICONS.pause}</button><input class="nv-seek" type="range" min="0" max="${seconds.toFixed(2)}" step="0.05" value="0" aria-label="Position"><span class="nv-time">0:00 / ${clock(seconds)}</span>${speeds}</div>`;
 
 /** One video with its controls, links and transcript. It needs STYLE and SCRIPT once per page, and nothing else. */
-async function player(made: Made, heading: "h1" | "h2" | "", { note = "", nth = "", next, script = "", since = 1, ...known }: Known & { note?: string; nth?: string; next?: Onward; script?: string; since?: number }): Promise<{ html: string; seconds: number }> {
+async function player(made: Made, heading: "h1" | "h2" | "", { note = "", nth = "", next, script = "", since = 1, mixes = [], ...known }: Known & { note?: string; nth?: string; next?: Onward; script?: string; since?: number; mixes?: Mix[] }): Promise<{ html: string; seconds: number }> {
   const { video, plan, file } = made;
   const { hi, hiInk } = lookOf(video);
   const links = await placeLinks(made);
+  const slips = await placeSlips(made);
   const { html, starts, scenes } = transcript(made, known);
   const times = ({ from, to }: Shown) => `data-from="${from.toFixed(2)}" data-to="${to.toFixed(2)}"`;
   const unique = links.filter((link, i) => links.findIndex((x) => x.url === link.url) === i);
@@ -227,14 +259,14 @@ async function player(made: Made, heading: "h1" | "h2" | "", { note = "", nth = 
   return { seconds: plan.duration, html: `<section class="nv${video.height > video.width ? " nv-tall" : ""}" id="${file}" data-changed="${since}" style="--w:${video.width};--h:${video.height};--hi:${hi};--on:${hiInk};--n:${scenes.length};--scenes:url('${file}-scenes.jpg')">
 ${nth && `<div class="nv-nth">${nth}</div>\n`}${heading && `<${heading}>${esc(title)}</${heading}>${known.news()}`}${note}${before ? `\n<p class="nv-before">${rich(before)}</p>` : ""}
 <div class="nv-box">
-<div class="nv-view"><video src="${file}.mp4" poster="${file}.jpg" playsinline preload="metadata" aria-label="${esc(title)}"></video><div class="nv-foot"><button type="button" class="nv-big" aria-label="Play">${ICONS.play}${ICONS.again}</button>${before ? `<p class="nv-before">${rich(before)}</p>` : ""}${waits ? '<button type="button" class="nv-waits">Step by step: waits while you do it</button>' : ""}<button type="button" class="nv-over">Start over</button>${next ? onward(next) : ""}</div>${links.filter((x) => x.corner).map((x) => `<a class="nv-pill nv-${x.corner}" ${times(x)} href="${esc(x.url)}">${esc(x.label)}</a>`).join("")}</div>
-<div class="nv-bar">${waits ? steps.map(turn).join("") : ""}${next ? onward(next) : ""}<button type="button" class="nv-round nv-play" aria-label="Play">${ICONS.play}${ICONS.pause}</button><input class="nv-seek" type="range" min="0" max="${plan.duration.toFixed(2)}" step="0.05" value="0" aria-label="Position"><span class="nv-time">0:00 / ${clock(plan.duration)}</span>${waits ? '<button type="button" class="nv-steps" aria-pressed="false" title="The film waits after each step until you have done it">Step by step</button>' : ""}${speeds}<button type="button" class="nv-round nv-text" aria-label="Text beside the video" title="Text beside the video" aria-pressed="true">${ICONS.text}</button><button type="button" class="nv-round nv-grow" aria-label="Fill the window" title="Fill the window">${ICONS.grow}${ICONS.shrink}</button>${looks.map(views).join("")}</div>
+<div class="nv-view"><video src="${file}.mp4" poster="${file}.jpg" playsinline preload="metadata" aria-label="${esc(title)}"></video>${mixes.length ? '<audio class="nv-apart" preload="none"></audio>' : ""}${slips}<div class="nv-foot"><button type="button" class="nv-big" aria-label="Play">${ICONS.play}${ICONS.again}</button>${before ? `<p class="nv-before">${rich(before)}</p>` : ""}${waits ? '<button type="button" class="nv-waits">Step by step: waits while you do it</button>' : ""}<button type="button" class="nv-over">Start over</button>${next ? onward(next) : ""}</div>${links.filter((x) => x.corner).map((x) => `<a class="nv-pill nv-${x.corner}" ${times(x)} href="${esc(x.url)}">${esc(x.label)}</a>`).join("")}</div>
+<div class="nv-bar">${waits ? steps.map(turn).join("") : ""}${next ? onward(next) : ""}<button type="button" class="nv-round nv-play" aria-label="Play">${ICONS.play}${ICONS.pause}</button><input class="nv-seek" type="range" min="0" max="${plan.duration.toFixed(2)}" step="0.05" value="0" aria-label="Position"><span class="nv-time">0:00 / ${clock(plan.duration)}</span>${waits ? '<button type="button" class="nv-steps" aria-pressed="false" title="The film waits after each step until you have done it">Step by step</button>' : ""}${choices(mixes)}${speeds}<button type="button" class="nv-round nv-text" aria-label="Text beside the video" title="Text beside the video" aria-pressed="true">${ICONS.text}</button><button type="button" class="nv-round nv-grow" aria-label="Fill the window" title="Fill the window">${ICONS.grow}${ICONS.shrink}</button>${looks.map(views).join("")}</div>
 <ol class="nv-said" tabindex="0" aria-label="What is said">
 ${html}
 </ol>
 <button type="button" class="nv-all" aria-expanded="false">Show all of the text</button>
 <button type="button" class="nv-watched" aria-pressed="false">Watched</button>
-${idea ? `<p class="nv-idea"><b>In one sentence</b> ${rich(idea)}</p>\n` : ""}${unique.length ? `<p class="nv-links"><b>Pages in this video</b> ${unique.map((x) => `<a data-from="${links.filter((y) => y.url === x.url).map((y) => y.from.toFixed(2)).join()}" data-to="${links.filter((y) => y.url === x.url).map((y) => y.to.toFixed(2)).join()}" href="${esc(x.url)}">${esc(x.label)}</a>`).join(" ")}</p>\n` : ""}</div>${below ? `\n<p class="nv-note">${rich(below)}</p>` : ""}${script}
+${idea ? `<p class="nv-idea"><b>In one sentence</b> ${rich(idea)}</p>\n` : ""}${unique.length ? `<p class="nv-links"><b>Pages in this video</b> ${unique.map((x) => `<a data-from="${links.filter((y) => y.url === x.url).map((y) => y.from.toFixed(2)).join()}" data-to="${links.filter((y) => y.url === x.url).map((y) => y.to.toFixed(2)).join()}" href="${esc(x.url)}">${esc(x.label)}</a>`).join(" ")}</p>\n` : ""}${creditsOf(video)}</div>${below ? `\n<p class="nv-note">${rich(below)}</p>` : ""}${script}
 <script type="application/json">${JSON.stringify(starts)}</script>
 </section>` };
 }
@@ -267,6 +299,34 @@ function whenSaid({ words }: Plan, scene: Scene, letter: number): number {
 
 /** Something that is on the page, to go there: a moment of a film plays, a section is shown. */
 const leadTo = (place: Place, names: string[]) => ("section" in place ? `<a class="nv-at" href="#${place.section}">${esc(place.title)}</a>` : `<button type="button" class="nv-at" data-film="${names[place.film]}" data-t="${Math.max(0, place.t - 0.3).toFixed(2)}" aria-label="Play from ${clock(place.t)}">${clock(place.t)}</button>`);
+
+/** A sound that a film can be heard with in place of its own. */
+interface Mix { without: Layer[]; path: string }
+const CHOICES: Record<Layer, [name: string, about: string]> = { music: ["Music", "The music of this film"], laughs: ["Laughs", "The laughs of the audience"] };
+/** The buttons for what a film can be heard without. */
+const choices = (mixes: Mix[]) => (mixes.length ? `<span class="nv-mixes" data-files="${esc(JSON.stringify(Object.fromEntries(mixes.map(({ without, path }) => [without.join(" "), basename(path)]))))}">${(Object.keys(CHOICES) as Layer[]).filter((what) => mixes.some(({ without }) => without.includes(what))).map((what) => `<button type="button" data-what="${what}" aria-pressed="true" title="${CHOICES[what][1]}">${CHOICES[what][0]}</button>`).join("")}</span>` : "");
+/** The file of such a sound beside the film. */
+const mixFile = (to: (suffix: string) => string, without: Layer[]) => to(`-${without.map((what) => `no-${what}`).join("-")}.mp3`);
+/** The film for the page, with the sound that is heard at first. No browser can choose between the tracks of a film, so the others go into
+ *  files of their own, which are only fetched when somebody asks for them. They are MP3s, because hosts that look into every file before a page may
+ *  be shared cannot do that with M4A, and all at one rate, so that a place in them is found exactly. Edge (159) plays one only when all of it has
+ *  come: about a second on a usual line, and up to nine on a very slow one. What was heard before goes on until then. */
+async function bring(file: string, to: (suffix: string) => string): Promise<Mix[]> {
+  const tracks = tracksIn(file);
+  const mixes = TRACKS.filter(({ name, without }) => without.length && tracks.includes(name)).map(({ name, without }) => ({ without, path: mixFile(to, without), nth: tracks.indexOf(name) }));
+  if (resolve(file) !== resolve(to(".mp4"))) {
+    if (mixes.length) await run(["-i", file, "-map", "0:v", "-map", "0:a:0", "-c", "copy", "-metadata", `comment=${MADE}`, "-movflags", "+faststart", to(".mp4")]);
+    else copyFileSync(file, to(".mp4"));
+  }
+  if (mixes.length) await run(["-i", file, ...mixes.flatMap(({ path, nth }) => ["-map", `0:a:${nth}`, "-c:a", "libmp3lame", "-b:a", "112k", "-metadata", `comment=${MADE}`, path])]);
+  return mixes;
+}
+
+/** Who wrote and who plays the music, where it is a piece that the skill knows. Nobody has to say so, but those who gave it away like it. */
+export function creditsOf({ tunes }: Video): string {
+  const names = [...new Set(tunes.flatMap(({ tune }) => tune ?? []))];
+  return names.length ? `<p class="nv-credit"><b>Music</b> ${names.map((name) => TUNES[name]).map(({ piece, by, played, free, page }) => `<a href="${esc(page)}">${esc(piece)}</a>, ${esc(by)}. Recording: ${esc(played)} (${free})`).join("; ")}</p>\n` : "";
+}
 
 /** What the page in a folder was told when it was made. Whoever only changes its film need not know of it. */
 export function givenTo(folder: string): Given {
@@ -303,7 +363,7 @@ export async function writePage(made: Made[], folder: string, title: string, { g
   }));
   if (list.length || guesses.length) beside.push(sourcesPart(list, guesses, go));
   const voice = join(folder, "listen.mp3");
-  pageMayGo(folder, [...names.flatMap((name) => [".mp4", ".jpg", "-scenes.jpg"].map((suffix) => join(folder, `${name}${suffix}`))).filter((path) => !own(path)), ...pictures.map(({ name }) => join(folder, name))]);
+  pageMayGo(folder, [...names.flatMap((name) => [...[".mp4", ".jpg", "-scenes.jpg"].map((suffix) => join(folder, `${name}${suffix}`)), ...TRACKS.slice(1).map(({ without }) => mixFile((suffix) => join(folder, `${name}${suffix}`), without))]).filter((path) => !own(path)), ...pictures.map(({ name }) => join(folder, name))]);
   mkdirSync(folder, { recursive: true });
   const aloud = beside.filter(({ film }) => videos[film].settings.voice !== "none");
   const recitals = read && aloud.length ? await read(aloud.map(({ film, texts }) => ({ video: videos[film], texts: spoken(texts) })), voice) : [];
@@ -352,7 +412,7 @@ export async function writePage(made: Made[], folder: string, title: string, { g
     const name = names[i];
     const { scenes } = transcript(one);
     const to = (suffix: string) => join(folder, `${name}${suffix}`);
-    if (resolve(file) !== resolve(to(".mp4"))) copyFileSync(file, to(".mp4"));
+    const mixes = await bring(file, to);
     const at = (index: number) => Math.min(plan.duration - 0.1, stillOf(video.scenes[index]));
     // without captions: the play button stands where they begin, and nobody can read them in a thumbnail
     const [W, H] = [Math.min(1280, video.width), Math.round((Math.min(1280, video.width) * video.height) / video.width)];
@@ -370,10 +430,10 @@ export async function writePage(made: Made[], folder: string, title: string, { g
     }
     composer.close();
     writeFileSync(to("-scenes.jpg"), signed(await strip.encode("jpeg", 80)));
-    files.push(to(".mp4"), to(".jpg"), to("-scenes.jpg"));
+    files.push(to(".mp4"), to(".jpg"), to("-scenes.jpg"), ...mixes.map(({ path }) => path));
     const { since, whole } = filmNews[i];
     const news = (scene?: Scene) => newsHtml(scene ? (whole ? 1 : sinceOf(named.get(`${i} ${scene.index}`))) : whole ? since : 1, version);
-    const { html, seconds: length } = await player({ ...one, file: name }, !headed ? "h1" : made.length > 1 || titleOf(video) !== title ? "h2" : "", { list, terms, news, since, note: headed ? "" : below, nth: made.length > 2 ? `${i + 1} of ${made.length}` : "", next: after(i), script: scripts ? scriptOf(video) : "" });
+    const { html, seconds: length } = await player({ ...one, file: name }, !headed ? "h1" : made.length > 1 || titleOf(video) !== title ? "h2" : "", { list, terms, news, since, mixes, note: headed ? "" : below, nth: made.length > 2 ? `${i + 1} of ${made.length}` : "", next: after(i), script: scripts ? scriptOf(video) : "" });
     parts.push(...beside.filter(({ film, above }) => film === i && above).map(show), html, ...beside.filter(({ id, film, above }) => film === i && !above && !/^(?:terms|sources)$/.test(id)).map(show));
     seconds += length;
     const { type } = video.settings;

@@ -4,19 +4,21 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { basename, dirname } from "node:path";
+import { nameTracks } from "./boxes.ts";
 import { SAME, blend, heard, loud } from "./clips.ts";
-import { inputs, stretches, under } from "./music.ts";
-import { MADE } from "./keep.ts";
 import { Composer } from "./compose.ts";
+import { type Layer, effectsOf } from "./effects.ts";
 import { run, start } from "./ffmpeg.ts";
+import { MADE } from "./keep.ts";
 import type { Log } from "./log.ts";
 import { freeMemory } from "./memory.ts";
+import { inputs, mixes, pausesOf, stretches, tracksOf } from "./music.ts";
 import { NV, UserError, moveFile } from "./paths.ts";
 import type { Piece } from "./pieces.ts";
 import { Problems } from "./problems.ts";
 import { parse } from "./script.ts";
 import { type Plan, schedule } from "./timeline.ts";
-import type { Track, Video } from "./types.ts";
+import type { Track, Video, Word } from "./types.ts";
 
 /** Everything another process needs to arrive at the same frames. */
 export interface Job { file: string; source: string; size?: string; fps?: number; track: Track }
@@ -100,8 +102,11 @@ export async function drawPieces(job: Job, pieces: Piece[], threads: number): Pr
   return drawn;
 }
 
-/** Draws the pieces that are missing and joins all of them to `out`, with the sound in `wav`. */
-export async function render(job: Job, video: Video, pieces: Piece[], wav: string, out: string, log: Log, room?: Room): Promise<{ frames: number; drawn: number; jobs: number }> {
+/** What is heard: what is said, with all sounds that belong to it; what the film can be heard without, in files of its own; and the words. */
+export interface Heard { wav: string; others: Partial<Record<Layer, string>>; words: Word[] }
+
+/** Draws the pieces that are missing and joins all of them to `out`, with their sound. */
+export async function render(job: Job, video: Video, pieces: Piece[], { wav, others, words }: Heard, out: string, log: Log, room?: Room): Promise<{ frames: number; drawn: number; jobs: number }> {
   const { title, fps, voice } = video.settings;
   const missing = pieces.filter((piece) => !piece.ready);
   const frames = missing.reduce((n, piece) => n + piece.to - piece.from, 0);
@@ -146,13 +151,21 @@ export async function render(job: Job, video: Video, pieces: Piece[], wav: strin
   const clips = heard(video).filter(({ start }) => start >= from && start < from + length);
   const music = stretches(video, from, length);
   const level = loud(wav);
-  const extra = [...inputs(music), ...clips.flatMap((clip) => ["-ss", clip.from.toFixed(4), "-t", clip.seconds.toFixed(4), "-i", clip.path])];
+  // what is said comes first, then what a film can be heard without
+  const layers = Object.keys(others) as Layer[];
+  const before = 2 + layers.length;
+  const extra = [...layers.flatMap((what) => ["-ss", from.toFixed(4), "-i", others[what]!]), ...inputs(music), ...clips.flatMap((clip) => ["-ss", clip.from.toFixed(4), "-t", clip.seconds.toFixed(4), "-i", clip.path])];
+  const effects = effectsOf(video);
+  const tracks = tracksOf(video, effects);
+  const pauses = pausesOf(video, words, effects).map(([a, b]): [number, number] => [a - from, b - from]);
   const filters = [
-    ...(clips.length ? [blend(clips, level, 2 + music.length, from)] : music.length ? [`[1:a]${SAME}[talk]`] : []),
-    ...(music.length ? [under(music, voice === "none" && !clips.length ? undefined : level > -50 ? level : -18, 2, length)] : []),
+    ...(clips.length ? [blend(clips, level, before + music.length, from)] : tracks.length > 1 ? [`[1:a]${SAME}[talk]`] : []),
+    ...(tracks.length > 1 ? [mixes(tracks, Object.fromEntries(layers.map((what, i) => [what, 2 + i])), music, pauses, voice === "none" && !clips.length ? undefined : level > -50 ? level : -18, before, length)] : []),
   ];
-  const mix = filters.length ? ["-filter_complex", filters.join(";"), "-map", "0:v", "-map", music.length ? "[all]" : "[talk]"] : ["-map", "0:v", "-map", "1:a"];
-  await run(["-f", "concat", "-safe", "0", "-i", list, "-ss", from.toFixed(4), "-i", wav, ...extra, ...mix, "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2", "-t", String(length), "-metadata", `title=${title}`, "-metadata", `comment=${MADE}`, "-movflags", "+faststart", log.work("film.mp4")]);
+  const mix = [...(filters.length ? ["-filter_complex", filters.join(";")] : []), "-map", "0:v", ...(tracks.length > 1 ? tracks.flatMap((_, i) => ["-map", `[a${i}]`]) : ["-map", clips.length ? "[talk]" : "1:a"])];
+  const named = tracks.flatMap(({ name }, i) => [`-metadata:s:a:${i}`, `handler_name=${name}`, `-metadata:s:a:${i}`, `title=${name}`, `-metadata:s:a:${i}`, "language=eng", `-disposition:a:${i}`, i ? "0" : "default", `-b:a:${i}`, i ? "96k" : "128k"]);
+  await run(["-f", "concat", "-safe", "0", "-i", list, "-ss", from.toFixed(4), "-i", wav, ...extra, ...mix, "-c:v", "copy", "-c:a", "aac", ...named, "-ar", "48000", "-ac", "2", "-t", String(length), "-metadata", `title=${title}`, "-metadata", `comment=${MADE}`, "-movflags", "+faststart", log.work("film.mp4")]);
+  if (tracks.length > 1) nameTracks(log.work("film.mp4"), tracks.map(({ name }) => name));
   log.goOn();
   mkdirSync(dirname(out), { recursive: true });
   try {

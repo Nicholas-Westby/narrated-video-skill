@@ -5,13 +5,14 @@ import { createHash } from "node:crypto";
 import { constants, setPriority, tmpdir } from "node:os";
 import { parseArgs } from "node:util";
 import { splice, writeWav } from "./lib/audio.ts";
-import { effectsOf, mix } from "./lib/effects.ts";
+import { effectsOf, layer, mix } from "./lib/effects.ts";
 import { signIn } from "./lib/browser.ts";
 import { capture } from "./lib/capture.ts";
 import { isPicture } from "./lib/canvas.ts";
 import { Reel, decode, probe, soundsIn } from "./lib/clips.ts";
 import { Composer } from "./lib/compose.ts";
 import { lookUp } from "./lib/facts.ts";
+import { mightAsk } from "./lib/later.ts";
 import { ask } from "./lib/ffmpeg.ts";
 import { infoPath, readInfo } from "./lib/shotinfo.ts";
 import { help } from "./lib/help.ts";
@@ -19,6 +20,7 @@ import { captionsMayGo, videoMayGo } from "./lib/keep.ts";
 import { KINDS } from "./lib/kinds.ts";
 import { lintPicture, lintStory, understood } from "./lib/lint.ts";
 import { Log } from "./lib/log.ts";
+import { tracksIn } from "./lib/music.ts";
 import { clock } from "./lib/numbers.ts";
 import { freeMemory } from "./lib/memory.ts";
 import { UserError, readJson, writeWhole } from "./lib/paths.ts";
@@ -36,6 +38,7 @@ import { lintAsides } from "./lib/sections.ts";
 import { doctor, needSetup, setup } from "./lib/setup.ts";
 import { Overview, lacking, pick, taken, writeAlbum, writeSheet } from "./lib/sheet.ts";
 import { partOf, toSrt, toVtt } from "./lib/subtitles.ts";
+import { fetchTunes, missingTunes } from "./lib/tunes.ts";
 import type { Video, Word } from "./lib/types.ts";
 import { looksOf } from "./lib/views.ts";
 import { type Narration, asOne, assemble, names, speak } from "./lib/voice.ts";
@@ -220,20 +223,25 @@ async function check({ file, source, video: first }: Script, options: Options, a
   const job: Job = { file, source, size: options.size, fps: options.fps ? Number(options.fps) : undefined, track: said.track };
   const problems = new Problems();
   const { video, plan: made } = plan(job, problems);
-  lintStory(video, made, problems);
+  // a length that is only guessed may be off by as much
+  lintStory(video, made, problems, said.guessed ? 1.05 : 1);
   const composer = await Composer.open(video, made, Math.round(video.width * 0.45), Math.round(video.height * 0.45));
   lintPicture(composer, problems);
   const sheet = log.path("draft.jpg");
   if (among) await among.seen(composer, video);
   else if (options.sheet) await writeSheet(composer, video, sheet, pick(video, await looksOf(video, made)));
   composer.close();
+  const earlier = readJson<{ asked?: string }>(log.path("draft.json"))?.asked;
+  const asked = mightAsk(video, made);
   const { told, wrong } = await rare;
   if (wrong) problems.warn("voice", 1, wrong);
-  writeFileSync(log.path("draft.json"), JSON.stringify({ source, duration: made.duration, scenes: outline(video), problems: problems.list }, null, 1));
+  writeFileSync(log.path("draft.json"), JSON.stringify({ source, duration: made.duration, scenes: outline(video), problems: problems.list, asked }, null, 1));
   report(file, problems, { tell });
   if (told) tell(`N names sound like this: ${told}. ${SAY}`);
   const facts = lookUp(video, source);
   if (facts) tell(facts);
+  // once is enough: whoever has read it and changed nothing has decided
+  if (asked && !earlier) tell(asked);
   tell(`${problems.warnings.length ? "" : "ok  "}${among ? `${shown(file)}  ` : ""}${video.scenes.length} scenes, ${made.words.length} words, ${said.guessed ? "about " : ""}${made.duration.toFixed(1)} s${options.sheet && !among ? `, draft sheet ${shown(sheet)}${lacking(video, pick(video))}` : ""}`);
   if (options.sheet && !among) for (const line of video.scenes.map((scene) => understood(scene, made.words)).filter(Boolean)) tell(`  ${line}`);
   // here nothing but the words on screen decides how long it gets
@@ -272,6 +280,7 @@ async function make({ file, source, video: first }: Script, options: Options, lo
   const out = goal(file, first, options, log);
   log.begin(out);
   log.event("build", { file: resolve(file), out, node: process.version, platform: process.platform, freeMB: Math.round(freeMemory() / 1e6) });
+  if (missingTunes(first.tunes).length) await log.step("music", () => fetchTunes(first.tunes, tell));
   // told by the check already, unless nobody has made one
   const { told } = among ? { told: "" } : await names(first, log);
   const { spoken, listen } = among || first.settings.voice === "none" ? { spoken: among?.spoken ?? new Set<string>(), listen: async () => {} } : await log.step("voice", () => speak(first, log, options.fresh));
@@ -286,12 +295,18 @@ async function make({ file, source, video: first }: Script, options: Options, lo
   lintStory(video, made, problems, 1.12);
   const wav = log.work("track.wav");
   const voice = splice(said.sound!, made.cuts, made.duration);
-  writeWav(wav, mix(voice, effectsOf(video)));
+  const effects = effectsOf(video);
+  writeWav(wav, mix(voice, layer(effects)));
+  // laughs and music in files of their own: a film can be heard without them
+  const apart = Object.fromEntries((["laughs", "music"] as const).map((what) => [what, layer(effects, what)] as const).filter(([, all]) => all.length).map(([what, all]) => {
+    writeWav(log.work(`${what}.wav`), mix({ rate: voice.rate, samples: new Float32Array(voice.samples.length) }, all));
+    return [what, log.work(`${what}.wav`)];
+  }));
   const check = () => log.step("voice check", listen).catch((error: Error) => problems.warn("voice", 1, `the voice check did not run: ${error.message}`));
   const wanted = options.only ? pieces.slice(+a - 1, +b) : pieces;
   log.claim([...pieces.map((piece) => piece.file), ...said.files]);
   if (options.fresh) for (const piece of wanted) piece.ready = false;
-  const drawn = await log.step("render", () => render(job, video, wanted, wav, out, log, among?.room));
+  const drawn = await log.step("render", () => render(job, video, wanted, { wav, others: apart, words: made.words }, out, log, among?.room));
   await check();
   log.goOn();
   said = assemble(first, log, false, spoken);
@@ -316,8 +331,11 @@ async function make({ file, source, video: first }: Script, options: Options, lo
   report(file, problems, { source, log, tell });
   if (told) tell(`N names sound like this: ${told}. ${SAY}`);
   // which reading was chosen is right nearly always, so the other one stays in the report
-  const [words, others] = [said.notes.filter((note) => !note.startsWith("voice ")), said.notes.filter((note) => note.startsWith("voice "))];
-  if (words.length) tell(`N voice: ${words.slice(0, 10).map((note) => note.replace(/ \(else .*\)$/, "")).join("; ")}${words.length > 10 ? `; ${words.length - 10} more in report.json` : ""}. Wrong? Write [word](=as it sounds)`);
+  const OF_IT = / by the recogniser$/;
+  const [words, misheard, others] = [(note: string) => !note.startsWith("voice ") && !OF_IT.test(note), (note: string) => OF_IT.test(note), (note: string) => note.startsWith("voice ")].map((of) => said.notes.filter(of));
+  const list = (notes: string[]) => `${notes.slice(0, 10).map((note) => note.replace(/ \(else .*\)$/, "").replace(OF_IT, "")).join("; ")}${notes.length > 10 ? `; ${notes.length - 10} more in report.json` : ""}`;
+  if (words.length) tell(`N voice: ${list(words)}. Wrong? Write [word](=as it sounds)`);
+  if (misheard.length) tell(`N voice: a speech recogniser has listened: ${list(misheard)}. Everyday words are nearly always said right all the same: go on. A name: [name](=as it sounds)`);
   for (const note of others.slice(0, 3)) tell(`N ${note}`);
   keep(log, source);
   prune(log);
@@ -466,6 +484,8 @@ async function look(files: string[]): Promise<void> {
   console.log(`${file}  ${media.seconds.toFixed(1)} s${media.picture ? `  ${media.width}x${media.height}` : ""}  ${media.sound ? "with sound" : "without sound"}`);
   const sounds = media.sound && soundsIn(path, media.seconds, from, to);
   if (media.sound) console.log(sounds ? `  sound from ${sounds}` : `  nothing to hear${part ? ` between ${from} and ${to}` : " in it"}`);
+  const tracks = media.sound ? tracksIn(path) : [];
+  if (tracks.length > 1) console.log(`  ${tracks.length} sound tracks: ${tracks.map((name) => name || "without a name").join("; ")}`);
   const { steps = [] } = existsSync(infoPath(path)) ? readInfo(path, media.width, media.height) : {};
   if (steps.length) console.log(`  in it: ${steps.map(({ t, step }) => `${t.toFixed(1)} ${step}`).join(", ")}`);
   if (!media.picture) return;

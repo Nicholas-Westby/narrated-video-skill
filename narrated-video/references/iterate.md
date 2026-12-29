@@ -12,7 +12,7 @@ time, nothing else). A copy of the script under another name in the same folder 
 | a mark, icon, item, option, screenshot or recording of a scene | the picture of that scene and the next; no voice, and every word stays where it was |
 | the order of scenes, one scene more or less | the pictures around the change |
 | look, motion, accent, size, captions | all pictures; no voice |
-| `sounds:`, `music:`, `{sound: ...}` | only the sound |
+| `sounds:`, `music:`, `laughs:`, `{sound: ...}` | only the sound |
 | the voice of one speaker in `voices:` | the scenes in which they speak |
 | voice, speed, approach | everything |
 | `[^sources]`, links, on words or as `link:` lines, `title:`, `note:`, `before:`, `next:`, `{poster}`, `facts:`, `artifact:`, `## terms`, `## versions` | nothing: only `nv page` |

@@ -2,13 +2,14 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
+import { minutes } from "./numbers.ts";
 import type { Recital } from "./recite.ts";
 import { aloud, findTerm, heard, markup, startsOf, wordsOf } from "./sections.ts";
 import type { Listed } from "./sources.ts";
 import type { Scene, Term, Video } from "./types.ts";
 
 export const esc = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-export const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+export const clock = minutes;
 const slug = (text: string) => text.toLowerCase().replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "part";
 
 /** A part of the page. `texts`: what is read out, in the order in which it stands in `html`, where each has the attribute data-read. */

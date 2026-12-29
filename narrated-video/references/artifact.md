@@ -65,6 +65,8 @@ The page has:
 - **its sources**: a number behind each fact in the transcript, and a list of all of them, each with the moments that rest on it (a click
   plays that moment); then what was worked out and is from no source. Of a file, the page shows the name and the line, never the
   text. `nv help sources`;
+- **slips that lead ahead:** where the film says "at 2:45 moving from CSV to SQL Server" (`{later: ...}`), the slip is a button. It leads
+  there, and "Back to 0:14" (or the key B) leads back to the words before the click;
 - **links** that appear on the video while they matter, in a corner where nothing is drawn at that moment, and stay in a
   row under the text.
 

@@ -34,6 +34,15 @@
   const quiet = (but: HTMLMediaElement) => {
     for (const each of voices) if (each !== but) each.pause();
   };
+  /** What this viewer would rather not hear, in every film: "music", "laughs". */
+  const unwanted = new Set(["music", "laughs"].filter((what) => recall(`nv-${what}`) === "off"));
+  const chosen: (() => void)[] = [];
+  for (const button of document.querySelectorAll<HTMLElement>(".nv-mixes button")) button.addEventListener("click", () => {
+    const what = button.dataset.what!;
+    if (!unwanted.delete(what)) unwanted.add(what);
+    remember(`nv-${what}`, unwanted.has(what) ? "off" : "on");
+    for (const choose of chosen) choose();
+  });
   /** One range per word, over text that is on the page anyway. A word may begin in bold and end behind it. */
   const wordsIn = (texts: HTMLElement[]): Range[] => texts.flatMap((text) => {
     const walk = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
@@ -122,6 +131,93 @@
       const top = line.bottom - scene.top + before < room.height - 18 ? scene.top - before : line.top - (pitch - line.height) / 2 - pitch;
       said.scrollBy({ top: Math.round(top - room.top), behavior: anew || calm.matches || video.paused ? "auto" : "smooth" });
     };
+
+    /** The film without its music or its laughs: its own sound is off then, and that of a file goes along with the picture. Two decks take turns:
+     *  what was heard goes on until another file is just where the film is, so that nobody misses a word. */
+    const decks = [...root.querySelectorAll<HTMLAudioElement>(".nv-apart")].flatMap((deck) => [deck, deck.cloneNode() as HTMLAudioElement]);
+    const files = JSON.parse(root.querySelector<HTMLElement>(".nv-mixes")?.dataset.files ?? "{}") as Record<string, string>;
+    /** Which file is wanted, who plays what is heard if that is not the film itself, and who is on the way. */
+    let tune = "";
+    let [heard, next]: (HTMLAudioElement | undefined)[] = [];
+    /** How a file is brought back into step, and since when it has not been heard. */
+    let [nudge, astray] = [0, 0];
+    /** Where the one on the way has begun, how often it has jumped, and how long a jump takes here. */
+    let [began, leaps, lead] = [0, 0, 0.06];
+    /** Lets a player play on unheard, or be heard. One that is muted has no sound device, and its clock jumps when it gets one: so it is turned down
+     *  until nobody can hear it. On some phones only their owner can do that; there it is muted. */
+    const hush = (one: HTMLMediaElement, on: boolean) => {
+      one.volume = on ? 0.0001 : 1;
+      one.muted = on && one.volume > 0.5;
+    };
+    const lateOf = (deck: HTMLAudioElement) => video.currentTime - deck.currentTime;
+    const plays = (deck: HTMLAudioElement) => !deck.paused && !deck.seeking && deck.readyState > 2;
+    const begin = () => [heard, next].forEach((deck) => deck?.play().catch(() => {}));
+    const inStep = () => {
+      const rate = video.playbackRate;
+      if (next) next.playbackRate = rate;
+      // it is always late at first, and before it has played for a moment it does not know by how much
+      if (next && plays(next) && next.currentTime - began > 0.12 * rate) {
+        const late = lateOf(next) / rate;
+        if (Math.abs(late) > 0.02 && leaps < 3) {
+          if (leaps++) lead = Math.max(0, Math.min(0.4, lead + late));
+          began = next.currentTime = video.currentTime + lead * rate;
+        } else {
+          hush(video, true);
+          hush(next, false);
+          heard?.pause();
+          [heard, next, nudge, astray] = [next, undefined, 0, 0];
+        }
+      }
+      if (!heard) return;
+      const late = lateOf(heard);
+      if (plays(heard) && Math.abs(late) < 0.3) {
+        hush(video, true);
+        astray = 0;
+        // a little faster or slower for a moment: a jump could be heard, and this cannot
+        if (Math.abs(late) > 0.05) nudge = Math.sign(late);
+        else if (Math.abs(late) < 0.012 || Math.sign(late) !== nudge) nudge = 0;
+        const pace = rate * (1 + 0.04 * nudge);
+        if (heard.playbackRate !== pace) heard.playbackRate = pace;
+        return;
+      }
+      if (plays(heard)) heard.currentTime = video.currentTime + lead * rate;
+      // rather with all of its sound than without any
+      astray ||= performance.now();
+      if (performance.now() - astray > 900) hush(video, false);
+    };
+    const choose = () => {
+      const buttons = all(".nv-mixes button");
+      for (const button of buttons) button.setAttribute("aria-pressed", String(!unwanted.has(button.dataset.what!)));
+      const file = files[buttons.map((button) => button.dataset.what!).filter((what) => unwanted.has(what)).join(" ")] ?? "";
+      if (!decks.length || file === tune) return;
+      tune = file;
+      next?.pause();
+      next = undefined;
+      if (!tune) {
+        hush(video, false);
+        heard?.pause();
+        heard = undefined;
+        return;
+      }
+      const deck = decks.find((one) => one !== heard)!;
+      // it is fetched when it is needed, and its beginning before that, so that the film can begin with it
+      deck.preload = "metadata";
+      deck.src = tune;
+      began = deck.currentTime = video.currentTime;
+      hush(deck, !video.paused);
+      if (video.paused) return void (heard = deck);
+      [next, leaps] = [deck, 0];
+      begin();
+    };
+    if (decks.length) {
+      decks[0].after(decks[1]);
+      chosen.push(choose);
+      choose();
+      for (const event of ["pause", "waiting", "ended"]) video.addEventListener(event, () => decks.forEach((deck) => deck.pause()));
+      video.addEventListener("playing", begin);
+      // one whose file has not come yet begins there, too
+      video.addEventListener("seeking", () => [heard, next].forEach((deck) => deck && (began = deck.currentTime = video.currentTime)));
+    }
 
     /** The step at which the film waits, for those who do it at the same time. */
     let doing: (typeof steps)[number] | undefined;
@@ -290,6 +386,37 @@
       return { panel, turn, back, stops, at };
     });
 
+    /** Where this viewer was when they followed a slip to an answer that comes later, and when that answer is over. The way back stays until they take
+     *  it, or have clearly gone on from there. */
+    let came: { t: number; to: number; over: number } | undefined;
+    const way = root.querySelector<HTMLElement>(".nv-return");
+    const settled = () => {
+      came = undefined;
+      if (way) way.hidden = true;
+    };
+    const back = () => {
+      const { t } = came!;
+      settled();
+      // the last words before they left, once more
+      cross(Math.max(0, t - 2));
+      play(true);
+    };
+    for (const button of all(".nv-slip, .nv-later button")) button.addEventListener("click", () => {
+      const [t, to] = [left?.t ?? video.currentTime, Number(button.dataset.go)];
+      if (doing) done();
+      if (way && !came && t > 1 && !video.ended) {
+        came = { t, to, over: scenes.map((scene) => Number(scene.querySelector("button")!.dataset.t)).find((start) => start > to + 0.5) ?? length };
+        way.querySelector(".nv-home")!.textContent = `Back to ${clock(t)}`;
+        way.hidden = false;
+      }
+      // the slip is gone in a moment, and keys still belong to the film
+      if (document.activeElement === button) one(".nv-play").focus({ preventScroll: true });
+      cross(to);
+      play(true);
+    });
+    way?.querySelector(".nv-home")!.addEventListener("click", back);
+    way?.querySelector(".nv-stay")!.addEventListener("click", settled);
+
     /** Where this viewer is in the film, and whether they have seen it to its end. By name alone, so that both outlast an update of
      *  the page: only a film that is another one now has not been seen. */
     const visit = `nv-at-${here}${root.id}`;
@@ -321,8 +448,8 @@
     const worth = (t: number) => (t < 3 || t > length * 0.95 ? 0 : t);
     const keep = () => {
       if (resumed) return;
-      // before a step that is still to be done; and not where a dial has led
-      const now = worth(left?.t ?? (doing ? doing.stop - 0.5 : video.currentTime));
+      // before a step that is still to be done; and not where a dial or a slip has led
+      const now = worth(left?.t ?? came?.t ?? (doing ? doing.stop - 0.5 : video.currentTime));
       if (Math.abs(now - place) < (video.paused || !now ? 0.1 : 2)) return;
       place = Math.round(now * 10) / 10;
       save();
@@ -330,6 +457,8 @@
 
     const show = () => {
       const t = video.currentTime;
+      if (came && !video.seeking && (t > came.over + 30 || (came.to > came.t ? t < came.t + 0.5 : t < came.to - 3 || t > came.t))) settled();
+      way?.classList.toggle("nv-told", Boolean(came && t > came.over - 0.3));
       keep();
       // a dial goes along with the film
       if (!video.paused) for (const { turn, stops, at } of dials) {
@@ -360,7 +489,7 @@
     const step = () => {
       if (video.paused || video.seeking) return;
       const due = waits ? steps.find(({ stop }) => passed(stop)) : undefined;
-      if (!watched && passed(length * 0.95)) finish();
+      if (!watched && !came && passed(length * 0.95)) finish();
       last = video.currentTime;
       if (due) {
         // in a tab that nobody looks at, this comes late
@@ -371,6 +500,7 @@
     const follow = () => {
       step();
       show();
+      inStep();
       if (!video.paused) requestAnimationFrame(follow);
     };
     const play = (on = video.paused) => {
@@ -380,8 +510,14 @@
         done();
         if (go) cross(go);
       }
-      if (on) video.play().catch(() => {});
-      else video.pause();
+      if (!on) return video.pause();
+      // both here, where somebody has just clicked: a browser plays nothing else
+      if (heard) {
+        hush(video, true);
+        astray = performance.now();
+      }
+      begin();
+      video.play().catch(() => {});
     };
     const jump = (t: number) => {
       busy = 0;
@@ -523,7 +659,7 @@
     });
     seek.addEventListener("input", () => jump(Number(seek.value)));
     for (const button of speeds) button.addEventListener("click", () => setSpeed(Number(button.dataset.speed)));
-    for (const button of all(".nv-said button")) button.addEventListener("click", () => from[root.id](Number(button.dataset.t)));
+    for (const button of all(".nv-said button[data-t]")) button.addEventListener("click", () => from[root.id](Number(button.dataset.t)));
     // whoever selects words wants to copy or comment on them, and not to be talked to meanwhile
     document.addEventListener("selectionchange", () => {
       const chosen = getSelection();
@@ -557,6 +693,7 @@
           now?.settle();
         },
         "<": () => other(-1), ">": () => other(1),
+        b: () => came && back(),
       };
       if (!Object.hasOwn(actions, event.key)) return;
       event.preventDefault();

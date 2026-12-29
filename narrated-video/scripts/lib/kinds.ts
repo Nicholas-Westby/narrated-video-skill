@@ -76,7 +76,7 @@ export const ACTS: Record<string, string> = {
 };
 
 export const SETTINGS: Record<string, string> = {
-  title: "", idea: "", format: "", home: "", type: "", approach: "", look: "", voice: "", voices: "", speed: "", length: "", size: "1080p", fps: "30", captions: "on", motion: "", camera: "", grade: "", enter: "", overlay: "", ticker: "", metaphor: "", accent: "", font: "", say: "", lexicon: "", music: "", facts: "", sounds: "", before: "", note: "", next: "", artifact: "",
+  title: "", idea: "", format: "", home: "", type: "", approach: "", look: "", voice: "", voices: "", speed: "", length: "", size: "1080p", fps: "30", captions: "on", motion: "", camera: "", grade: "", enter: "", overlay: "", ticker: "", metaphor: "", accent: "", font: "", say: "", lexicon: "", music: "", facts: "", sounds: "", laughs: "", before: "", note: "", next: "", artifact: "",
 };
 
 /** Other words for the same. */

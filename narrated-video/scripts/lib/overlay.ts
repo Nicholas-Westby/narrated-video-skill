@@ -5,9 +5,10 @@
 import { type Surface, createSurface } from "./canvas.ts";
 import { inOutCubic, inOutSine, linear, outBack } from "./clock.ts";
 import type { Pen, TextStyle } from "./pen.ts";
+import { minutes } from "./numbers.ts";
 import { captionY, floorOf, lots, safeArea, upright } from "./scenes/common.ts";
 import { TYPED } from "./tv.ts";
-import type { Rect } from "./types.ts";
+import type { Direction, Rect } from "./types.ts";
 
 const MONO = "JetBrains Mono";
 const RED = "#D7263D";
@@ -21,7 +22,8 @@ const elapsed = (seconds: number): string => {
   const all = Math.max(0, Math.floor(seconds + 1e-6));
   return `${Math.floor(all / 3600)}:${String(Math.floor(all / 60) % 60).padStart(2, "0")}:${String(all % 60).padStart(2, "0")}`;
 };
-const minutes = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+/** For how long a slip about something later is there: to be read, and to be clicked. */
+export const stays = ({ says = [] }: Pick<Direction, "says">): number => Math.max(5, Math.min(8, 2.4 + says.join(" ").length * 0.08));
 
 export class Overlays {
   private kept = new Map<string, Surface>();
@@ -338,6 +340,58 @@ export class Overlays {
       pen.text(below.lines[0], x + dx + size * 0.45, y + a.h + b.h / 2, { size: below.size, weight: 600, color: "#FFFFFF" });
     });
     return high;
+  }
+
+  /** Where a slip is: it hangs from the upper edge, above all that a scene may use. `plate`: that of a title, which reaches up there; `corner`: the
+   *  room of what else stands in the line of the title. */
+  private slipAt(pen: Pen, [text, time]: string[], plate: Rect | undefined, corner: number) {
+    const tall = upright(pen);
+    const { x, y } = safeArea(pen, true);
+    const lay = (h: number, size: number) => {
+      const when = time ? `at ${time}` : "";
+      const left = h * 0.5 + size * 0.9 + (when ? pen.width(when, { size, weight: 800 }) + 20 : size * 0.12);
+      const after = when ? size * 1.5 : 22;
+      const what = pen.fit(text, { w: pen.W * (tall ? 0.86 : 0.7) - left - 22 - after, h }, { size, weight: 600, min: 26, lines: 1 });
+      return { r: { x, y: tall ? y - h - 14 : 0, w: left + 22 + what.width + after, h }, left, when, what, size };
+    };
+    const usual = lay(tall ? 70 : 60, tall ? 38 : 32);
+    if (tall || !plate?.w) return usual;
+    const beside = plate.x + plate.w + 28;
+    // next to it, or else over nothing but its upper rim
+    return beside + usual.r.w < pen.W - corner - 76 ? { ...usual, r: { ...usual.r, x: beside } } : lay(Math.min(60, plate.y + 8), 30);
+  }
+
+  /** When an answer comes, for those who would ask for it now. */
+  slip(pen: Pen, says: string[], from: number, until: number, plate: Rect | undefined, corner: number): void {
+    const { g, look } = pen;
+    const { r, left, when, what, size } = this.slipAt(pen, says, plate, corner);
+    const p = pen.p(from, 0.35, inOutCubic) * (1 - pen.p(until - 0.3, 0.3, inOutCubic));
+    if (p <= 0) return;
+    pen.layer = "slip";
+    const tall = upright(pen);
+    pen.put(0, (p - 1) * (tall ? 30 : r.h), tall ? { a: p } : {}, () => {
+      // at the edge, its upper corners are out of the picture
+      const all = tall ? r : { ...r, y: r.y - 30, h: r.h + 30 };
+      pen.box(all, 16, "#10141C");
+      pen.clip({ ...all, w: left }, () => pen.box(all, 16, look.hi));
+      const [cx, cy, d] = [r.x + r.h * 0.5, r.y + r.h / 2, size * 0.5];
+      pen.disc(cx, cy, d, { fill: look.hiInk });
+      [g.strokeStyle, g.lineWidth, g.lineCap] = [look.hi, d * 0.26, "round"];
+      g.beginPath();
+      g.moveTo(cx, cy - d * 0.06);
+      g.lineTo(cx, cy + d * 0.48);
+      g.moveTo(cx, cy - d * 0.48);
+      g.lineTo(cx, cy - d * 0.47);
+      g.stroke();
+      if (when) pen.text(when, cx + size * 0.9, cy + 1, { size, weight: 800, color: look.hiInk });
+      pen.text(what.lines[0], r.x + left + 22, cy + 1, { size: what.size, weight: 600, color: "#FFFFFF" });
+      if (!when) return;
+      const [tip, high] = [r.x + r.w - size * 0.55, size * 0.24];
+      [g.strokeStyle, g.lineWidth, g.lineJoin] = ["#FFFFFF", size * 0.12, "round"];
+      g.beginPath();
+      for (const [x, y] of [[tip - high, cy - high], [tip, cy], [tip - high, cy + high]]) g.lineTo(x, y);
+      g.stroke();
+    });
   }
 
   /** Where and when, letter by letter. */

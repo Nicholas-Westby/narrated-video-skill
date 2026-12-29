@@ -45,7 +45,7 @@ export function engineKey(): string {
 }
 
 /** What does not change the picture, or is in the key in a form of its own. */
-const APART = new Set(["index", "line", "drawing", "n", "prose", "who", "links", "cites", "sounds", "poster", "rests", "dial", "views", "clip", "earlier", "behind", "echo"]);
+const APART = new Set(["index", "line", "drawing", "n", "prose", "who", "links", "cites", "sounds", "poster", "rests", "dial", "views", "clip", "earlier", "behind", "echo", "leads"]);
 /** Seconds of the video. They count from the start of the scene: one that only comes later stays as it is. */
 const TIMES = new Set(["t", "start", "end", "spoken", "turns", "cue", "heard", "noted", "counted", "until", "limit", "answer", "read", "told", "shown", "lit", "picked", "asked", "replay", "cover", "open", "come", "sides", "after", "since"]);
 
