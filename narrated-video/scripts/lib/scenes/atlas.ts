@@ -3,6 +3,7 @@
 // is fitted into the room between them.
 import { type Aim, EARTH, type Shape, type Vector, apart, between, country, countryCalled, fit, flat, landsOf, mainland, onSphere, onTheWay, partOfWorld, wholeEarth } from "../atlas.ts";
 import { type Ctx, type Surface, brightness, createSurface, mix } from "../canvas.ts";
+import { comesWhole } from "../cinema.ts";
 import { inOutSine, linear } from "../clock.ts";
 import type { Pen, Point } from "../pen.ts";
 import { timesFor } from "../rate.ts";
@@ -83,7 +84,7 @@ function stopsOf(pen: Pen, scene: Scene, box: Rect, view: View): Stop[] {
   const list: Stop[] = [{ t: -Infinity, aim: aim(), takes: 0 }];
   // a map after a map goes on from where that one was
   const before = view.video.scenes[scene.index - 1];
-  if (before?.kind === "atlas" && scene.opts.enter !== "cut") list.unshift({ t: -Infinity, aim: stopsOf(pen, before, box, view).at(-1)!.aim, takes: 0 });
+  if (before?.kind === "atlas" && !comesWhole(scene)) list.unshift({ t: -Infinity, aim: stopsOf(pen, before, box, view).at(-1)!.aim, takes: 0 });
   if (list.length > 1) list[1].t = scene.start + 0.15;
   for (const { item, t, view: text } of scene.camera) list.push({ t: Math.max(scene.start + 0.1, t - 0.25), aim: aim(text, item), takes: 0 });
   list.forEach((stop, i) => {

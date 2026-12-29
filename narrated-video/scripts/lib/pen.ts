@@ -5,7 +5,7 @@ import { HANDS, type Hand } from "./art.ts";
 import { type Ctx, type Picture, type Surface, createSurface, font } from "./canvas.ts";
 import { type Clock, type Ease, type EaseName, inOutCubic, linear, outBack, outCubic } from "./clock.ts";
 import { moveTo } from "./dial.ts";
-import { EMOJI, icon, iconOn } from "./icons.ts";
+import { EMOJI, icon, iconOn, windows } from "./icons.ts";
 import { UserError } from "./paths.ts";
 import type { Look } from "./styles.ts";
 import type { Dial, Item, Rect } from "./types.ts";
@@ -29,7 +29,8 @@ export interface Drawn extends Rect {
   after: number;
   window?: Rect;
 }
-export interface TextStyle { size: number; weight?: number; family?: string; color?: string; align?: "left" | "center" | "right"; alpha?: number }
+/** `apart`: how much farther its letters stand from each other, in shares of the size. */
+export interface TextStyle { size: number; weight?: number; family?: string; color?: string; align?: "left" | "center" | "right"; alpha?: number; apart?: number }
 export type Point = [x: number, y: number];
 export type Fill = string | CanvasGradient;
 export type Spot = [x: number, y: number, z: number];
@@ -70,6 +71,16 @@ export class Pen {
   headed: "comes" | "stays" | "goes" | "gone" = "comes";
   /** A picture that lies behind words has none of its own. */
   wordless = false;
+  /** Somebody else writes who is who, as below the parts of a split screen. */
+  nameless = false;
+  /** Somebody is cut out of a scene: nothing but this item is drawn, and what it wears. */
+  only?: object;
+  /** How much light there is behind the windows of a house, as at night. */
+  lamps = 0;
+  /** How near the camera is, 0 to 1. */
+  near = 0;
+  /** How much larger all of it will be seen than it is drawn: pictures are as sharp as that. */
+  zoom = 1;
   /** When the items come whose names a custom drawing may use: those of its scene and of all others that it draws. */
   cues = new Map<string, number>();
   /** The stops of the scene's `dial:`. */
@@ -233,7 +244,7 @@ export class Pen {
       width = this.g.measureText(text).width / 100;
       widths.set(key, width);
     }
-    return width * style.size;
+    return (width + (style.apart ? style.apart * ([...text].length - 1) : 0)) * style.size;
   }
 
   /** One line. `y` is the middle of the letters. Returns the width. */
@@ -242,12 +253,19 @@ export class Pen {
     const { size, align = "left", weight = 600, alpha = 1 } = style;
     const width = this.width(text, style);
     const left = align === "left" ? x : align === "center" ? x - width / 2 : x - width;
+    // to measure a letter is to choose a font, so all of that comes first
+    const letters = style.apart ? [...text].map((letter) => ({ letter, w: this.width(letter, { ...style, apart: 0 }) + style.apart! * size })) : [];
     g.font = font(style.family ?? this.look.body, size, weight);
     g.fillStyle = style.color ?? this.look.ink;
     g.textBaseline = "alphabetic";
     g.globalAlpha = this.alpha * alpha;
     this.writes = true;
-    g.fillText(text, left, y + size * 0.35);
+    if (!style.apart) g.fillText(text, left, y + size * 0.35);
+    let at = left;
+    for (const { letter, w } of letters) {
+      g.fillText(letter, at, y + size * 0.35);
+      at += w;
+    }
     this.writes = false;
     g.globalAlpha = this.alpha;
     if (text.trim()) this.note("text", text, { x: left, y: y - size * 0.5, w: width, h: size }, size, cut, style.color ?? this.look.ink, alpha);
@@ -305,7 +323,7 @@ export class Pen {
   /** The largest size, from `size` down to `min`, at which the text fits the box. */
   fit(text: string, box: { w: number; h: number }, style: BlockStyle): Fitted {
     const { size: largest, min = Math.min(style.size, 26), lines: most = 99, lh = 1.18, balance = style.align === "center" } = style;
-    const key = [text, box.w, box.h, largest, min, most, lh, style.weight, style.family ?? this.look.body, balance].join("|");
+    const key = [text, box.w, box.h, largest, min, most, lh, style.weight, style.family ?? this.look.body, balance, style.apart].join("|");
     const known = fits.get(key);
     if (known) return known;
     let size = largest;
@@ -414,9 +432,18 @@ export class Pen {
       if (name && !quiet) this.note("icon", as, { x: x - size * 0.42, y: y - size * 0.42, w: size * 0.84, h: size * 0.84 }, size);
       return;
     }
-    const picture = rim ? iconOn(this.look, name, size * this.S) : icon(name, size * this.S);
-    if (picture) this.g.drawImage(picture, x - size / 2, y - size / 2, size, size);
-    else if (name) {
+    // a few sizes are enough, so that a slow zoom does not ask for a new one in every frame
+    const px = size * this.S * (this.zoom > 1.01 ? 1.3 ** Math.ceil(Math.log(this.zoom) / Math.log(1.3) - 0.01) : 1);
+    const picture = rim ? iconOn(this.look, name, px) : icon(name, px);
+    if (picture) {
+      this.g.drawImage(picture, x - size / 2, y - size / 2, size, size);
+      const rooms = this.lamps > 0.01 ? windows(name) : undefined;
+      if (rooms) {
+        this.g.globalAlpha = this.alpha * this.lamps;
+        this.g.drawImage(rooms as unknown as CanvasImageSource, x - size / 2, y - size / 2, size, size);
+        this.g.globalAlpha = this.alpha;
+      }
+    } else if (name) {
       this.g.font = `${size * 0.8}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
       this.g.textAlign = "center";
       this.writes = true;

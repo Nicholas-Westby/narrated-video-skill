@@ -117,9 +117,13 @@ export const signAt = (pen: Pen) => (upright(pen) ? { right: pen.W - 64, y: safe
 
 /** How the scene's title appears and leaves, for `put`. */
 export function heads(pen: Pen, scene: Scene): { dy?: number; k?: number; a?: number } {
-  if (pen.headed === "gone") return { a: 0 };
-  if (pen.headed === "goes") return { a: 1 - pen.p(scene.end, 0.16, linear) };
-  return pen.headed === "stays" || !scene.index ? {} : pen.enter(scene.start + 0.14);
+  // it makes room when the camera comes near
+  const a = 1 - pen.near;
+  if (pen.headed === "gone" || !a) return { a: 0 };
+  if (pen.headed === "goes") return { a: a * (1 - pen.p(scene.end, 0.16, linear)) };
+  if (pen.headed === "stays" || !scene.index) return { a };
+  const come = pen.enter(scene.start + 0.14);
+  return { ...come, a: come.a * a };
 }
 
 /** How wide what stands in the upper right corner of a scene is: the sign that says "metaphor" or "for real", or a running number. */

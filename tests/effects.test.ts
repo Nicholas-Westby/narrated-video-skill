@@ -75,6 +75,14 @@ describe("sound effects", () => {
       assert.ok(samples.every(Number.isFinite), name);
     }
   });
+  it("have overtones by which one knows them: a horn is no busy signal", () => {
+    /** How bright it is: high tones change faster from one moment to the next than low ones. */
+    const bright = (name: Effect["name"]) => {
+      const { samples } = mix({ rate, samples: new Float32Array(rate * 2) }, [{ t: 0, name, pitch: 0, weight: 1 }]);
+      return samples.reduce((sum, x, i) => sum + (x - (samples[i - 1] ?? 0)) ** 2, 0) / samples.reduce((sum, x) => sum + x * x, 0);
+    };
+    assert.ok(bright("horn") > 0.15, `${bright("horn")}`);
+  });
   it("are as loud where nobody speaks, or hardly ever", () => {
     const bell = ({ samples }: Sound) => mix({ rate, samples }, [{ t: 3, name: "bell", pitch: 880, weight: 1 }]).samples.subarray(rate * 3, rate * 4);
     const [talk, silence] = [voice(), { rate, samples: new Float32Array(rate * 60) }];

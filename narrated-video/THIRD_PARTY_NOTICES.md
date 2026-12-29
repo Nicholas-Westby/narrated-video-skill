@@ -5,6 +5,8 @@
 | what | by | licence |
 |---|---|---|
 | `backup/local-tts.tgz`, a copy of the skill [local-tts](https://github.com/Nicholas-Westby/local-tts-skill) | Nicholas Westby | MIT; its own notices are in the archive |
+| `sounds/audience.mp3`, laughs, cheers, boos and gasps | from the [sound collection of the USC film school](https://archive.org/details/GOLD_TAPE_28_29_30_Crowds) and Sunset Editorial | CC0 |
+| `sounds/audience.mp3`, applause | [Sandermotions](https://commons.wikimedia.org/wiki/File:277021_sandermotions_applause-2.wav), in a concert hall in Rotterdam | CC0 |
 
 **Not in this folder.** `nv setup` downloads these from the npm registry into the user's cache folder:
 

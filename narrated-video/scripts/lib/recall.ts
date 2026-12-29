@@ -2,6 +2,7 @@
 // a recap brings back the moment that it is about, and a map shows whom it means where they were last seen.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { comesWhole } from "./cinema.ts";
 import { takeIcon } from "./loose.ts";
 import { kinship, listen, places, says } from "./match.ts";
 import type { Echo, Item, Scene, Video, Word } from "./types.ts";
@@ -29,7 +30,7 @@ export function announce(video: Video): void {
     const next = scenes[scene.index + 1];
     // "Which country is this?" does not lie over its map
     const asks = /\?["”’)]*\s*$/.test(scene.title) || /\?["”’)]*\s*$/.test(scene.sub);
-    if (next && (!OPENS.test(next.kind) || next.opts.enter === "cut" || (asks && next.kind !== "stage"))) continue;
+    if (next && (!OPENS.test(next.kind) || comesWhole(next) || (asks && next.kind !== "stage"))) continue;
     const seen = next ?? scenes.findLast((other) => ENDS.test(other.kind) && free(video, other));
     if (!seen) continue;
     scene.behind = { of: seen.index, from: 0, t: 0 };

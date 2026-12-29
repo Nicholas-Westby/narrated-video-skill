@@ -3,6 +3,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { brightness, createSurface } from "./canvas.ts";
+import { happens } from "./camera.ts";
 import { type Composer, captioned, iconsIn } from "./compose.ts";
 import { rests } from "./dial.ts";
 import { hasIcon, iconLike } from "./icons.ts";
@@ -26,6 +27,7 @@ import { texOf } from "./scenes/formula.ts";
 import { thinkOf } from "./scenes/question.ts";
 import { finishes, runOf } from "./scenes/race.ts";
 import { TYPES } from "./styles.ts";
+import { rerun } from "./tv.ts";
 import type { Item, Rect, Scene, Video, Word } from "./types.ts";
 import type { Plan } from "./timeline.ts";
 import { sharesOf } from "./scenes/dots.ts";
@@ -62,6 +64,8 @@ export const LINTS: Record<string, string> = {
   pace: "the voice is too fast or too slow to follow",
   speaker: "a line begins with a name that has no voice, so the name is read aloud; or somebody has a voice and says nothing",
   overlap: "two things are drawn on top of each other",
+  unseen: "something comes or happens while the picture is frozen, or is seen a second time",
+  camera: "something comes or happens outside of what the camera looks at",
   crossed: "a line runs through a word",
   spill: "words stand out of the box or the shape that they are written on",
   faint: "words that can hardly be told from what is behind them",
@@ -156,7 +160,7 @@ export function lintStory(video: Video, plan: Plan, problems: Problems, leeway =
       if (early) problems.warn("ground", early.line, `${quote(early.label)} is a real name in the middle of the story`, "call it what it is there (a door, a shelf); the map gives the real name");
     }
   }
-  const mute = settings.voice === "none" ? [] : scenes.filter((scene) => scene.items.length && !scene.prose.length && !scene.clip);
+  const mute = settings.voice === "none" ? [] : scenes.filter((scene) => scene.items.length && !scene.prose.length && !scene.clip && !scene.postcard);
   if (mute.length) problems.warn("mute", mute[0].line, `nobody speaks in scene ${mute.map((scene) => `${scene.index + 1} (${scene.kind})`).join(", ")}`, "write the narration after the items, with an empty line before it");
   const lost = settings.voice === "none" && settings.captions === "off" ? scenes.filter((s) => plan.words.some(({ s: t }) => t >= s.start && t < s.end)) : [];
   if (lost.length) problems.warn("silent", lost[0].line, `voice: none and captions: off, so nobody hears or reads the narration of scene ${lost.map((s) => s.index + 1).join(", ")}`, "delete it: a scene then lasts as long as reading it takes. For a stage, {marks} and {pause 1} are enough");
@@ -221,13 +225,14 @@ function lintScene(scene: Scene, plan: Plan, longest: number, problems: Problems
   // while a recording plays, a clock runs, somebody travels at the speed of the number in the corner or has time to think, something changes
   // all the time, and whose turn it is looks at their own hands
   const busy = [...plays, ...(scene.yours ?? []).map(({ t, end }) => ({ from: t, long: end - t })), ...(scene.kind === "atlas" ? items.filter(({ to }) => to).flatMap((route) => timesFor(scene, route.label).slice(0, 1).map((t) => ({ from: route.cue, long: Math.min(t, scene.end) - route.cue })).filter(({ long }) => long > 0)) : []), ...(scene.kind === "race" ? runOf(scene) : []), ...(scene.answer ? [{ from: scene.answer - thinkOf(scene), long: thinkOf(scene) }] : []), ...running(scene)];
-  const times = [scene.start, ...stirs(scene), ...turns, ...(scene.drawing ? scene.items.map(({ heard }) => heard) : []), ...busy.flatMap(({ from, long }) => Array.from({ length: Math.ceil(long) + 1 }, (_, i) => from + Math.min(i, long))), ...items.map((x) => x.cue), ...scene.items.flatMap((x) => x.acts.map((act) => act.t)), ...scene.camera.map((x) => x.t), ...(scene.kind === "dots" ? sharesOf(scene, plan.words).map((x) => x.t) : []), ...(scene.dial?.stops.map(({ t }) => t) ?? []), ...(scene.edit ? [scene.edit.t, scene.edit.read] : []), ...(scene.verses ?? []).flatMap((verse) => verse.words.map(({ t }) => t)), scene.end].filter((t) => Number.isFinite(t) && t >= scene.start).sort((a, b) => a - b);
+  const times = [scene.start, ...stirs(scene), ...turns, ...(scene.drawing ? scene.items.map(({ heard }) => heard) : []), ...busy.flatMap(({ from, long }) => Array.from({ length: Math.ceil(long) + 1 }, (_, i) => from + Math.min(i, long))), ...items.map((x) => x.cue), ...scene.items.flatMap((x) => x.acts.map((act) => act.t)), ...[...scene.camera, ...scene.directions].map((x) => x.t), ...(scene.kind === "dots" ? sharesOf(scene, plan.words).map((x) => x.t) : []), ...(scene.dial?.stops.map(({ t }) => t) ?? []), ...(scene.edit ? [scene.edit.t, scene.edit.read] : []), ...(scene.verses ?? []).flatMap((verse) => verse.words.map(({ t }) => t)), scene.end].filter((t) => Number.isFinite(t) && t >= scene.start).sort((a, b) => a - b);
   const quick = scene.dial?.stops.find(({ t }) => scene.dial!.stops.some((other) => other.t > t && other.t - t < 0.45));
   if (quick) problems.warn("rush", scene.line, `the dial hardly rests at ${quick.says}, so viewers cannot turn it to that`, "fewer stops, or more words or a {pause 1} between them");
   for (let i = 1; i < times.length; i++) {
     const [from, to] = [times[i - 1], times[i]];
-    // a photo moves by itself, and so does a number that runs
-    if (to - from <= (longest + (scene.kind === "photos" || scene.items.some(({ rate }) => rate) ? 3 : 0)) * leeway) continue;
+    // a photo moves by itself, and so do a number that runs, the rain, and a camera that goes slowly
+    const alive = scene.kind === "photos" || scene.items.some(({ rate }) => rate) || scene.weather || scene.directions.some(({ weather, t }) => weather && t <= from) || (scene.drift && !/^(?:follow|cuts)$/.test(scene.drift.way));
+    if (to - from <= (longest + (alive ? 3 : 0)) * leeway) continue;
     // in a drawing of one's own, things may move that no item names
     if (scene.kind === "custom") doubts.set(scene, [...(doubts.get(scene) ?? []), { from, to, longest: longest * leeway }]);
     else tellStill(scene, plan, from, to, problems);
@@ -321,7 +326,9 @@ export function moments(scene: Scene): number[] {
   const ends = scene.kind === "race" ? finishes(scene).map(({ t }) => t - 0.6) : scene.answer ? [scene.answer] : scene.edit ? [scene.edit.t - 1.2, scene.edit.read - 1.05] : [];
   // where viewers can turn a dial, all that they can turn it to
   const turned = scene.dial?.stops.length ? rests(scene).map(({ t }) => t - 0.95) : [];
-  const all = [...told, ...ends, ...turned, ...middles, ...quiet, ...played, ...photos, ...scene.items.flatMap((x) => x.acts.flatMap((act) => (act.verb === "to" ? [act.t, act.t + WALK] : act.verb === "becomes" ? [act.t - 0.35, act.t + 0.5] : scene.drawing && /^(?:along|draw)$/.test(act.verb) ? [act.t, act.t + WALK] : [act.t]))), ...scene.camera.map((x, i, all) => (scene.drawing ? x.t + 0.4 : scene.kind === "atlas" ? Math.min(x.t + 1.9, (all[i + 1]?.t ?? Infinity) - 1.4) : x.t)), ...(scene.kind === "stage" ? scene.turns : [])].filter(Number.isFinite).map((t) => t + 0.95);
+  // a blow is over in no time, and light takes its time
+  const filmed = scene.directions.map(({ verb, t }) => (verb === "shake" ? t - 0.85 : t + 0.5));
+  const all = [...told, ...filmed, ...ends, ...turned, ...middles, ...quiet, ...played, ...photos, ...scene.items.flatMap((x) => x.acts.flatMap((act) => (act.verb === "to" ? [act.t, act.t + WALK] : act.verb === "becomes" ? [act.t - 0.35, act.t + 0.5] : scene.drawing && /^(?:along|draw)$/.test(act.verb) ? [act.t, act.t + WALK] : [act.t]))), ...scene.camera.map((x, i, all) => (scene.drawing ? x.t + 0.4 : scene.kind === "atlas" ? Math.min(x.t + 1.9, (all[i + 1]?.t ?? Infinity) - 1.4) : x.t)), ...(scene.kind === "stage" ? scene.turns : [])].filter(Number.isFinite).map((t) => t + 0.95);
   return [...new Set([...all, ...(scene.kind === "photos" ? [] : [scene.end - 0.06])].filter((t) => t > scene.start + 0.55 && t < scene.end).map((t) => +t.toFixed(2)))].sort((a, b) => a - b);
 }
 
@@ -360,10 +367,51 @@ export function same(scene: Scene, a: number, b: number): boolean {
 /** Problems of the picture. The composer may be a small one: positions are the same at every size. */
 export function lintPicture(composer: Composer, problems: Problems): void {
   const watch = new Watch(composer.pen);
+  // whatever the camera looks at, each thing has a place of its own, and that is what can be wrong
+  composer.plain = true;
   try {
     lintScenes(composer, watch, problems);
   } finally {
     watch.end();
+    composer.plain = false;
+  }
+  lintCamera(composer, problems);
+  for (const scene of composer.view.video.scenes) lintStopped(scene, problems);
+}
+
+/** What comes or happens while the picture stands still, or while something else is shown again. */
+function lintStopped(scene: Scene, problems: Problems): void {
+  const { directions, start, end } = scene;
+  for (const one of directions) if (one.seconds !== 0 && /^(?:freeze|replay)$/.test(one.verb)) {
+    const frozen = one.verb === "freeze";
+    const next = directions.find(({ verb, t }) => verb === one.verb && t > one.t)?.t ?? end;
+    const until = frozen ? next : Math.min(next, one.t + rerun(one, start));
+    // what has just begun is seen when the picture goes on
+    const lost = happens(scene).find(({ t }) => t > one.t + 0.05 && t < until - (frozen ? 0.3 : 0.6));
+    if (lost) problems.warn("unseen", lost.item.line, `"${name(lost.item)}" ${lost.comes ? "comes" : "does something"} at ${clock(lost.t)}, and nobody sees it: the picture ${frozen ? "is frozen" : "goes back"} from ${clock(one.t)} to ${clock(until)}`, frozen ? "{freeze off} before that word" : "a shorter {replay 2}, or more words before it");
+  }
+}
+
+/** What comes or happens where the camera is not looking. */
+function lintCamera(composer: Composer, problems: Problems): void {
+  const { pen, view } = composer;
+  for (const scene of view.video.scenes) {
+    const looks = scene.camera.filter(({ item }) => item);
+    if (!looks.length || /^(?:shot|clip|dots|custom)$/.test(scene.kind)) continue;
+    let told = 0;
+    for (const { item, t, comes } of happens(scene)) {
+      const look = scene.camera.findLast((look) => look.t < t + 0.1);
+      const next = scene.camera.find((other) => other.t > t);
+      // on its way there it is seen, or the next look brings it in time
+      if (!look?.item || t < look.t + (look.how ? 0 : 0.5) || (next && next.t < t + 0.7) || look.item === item || look.also?.includes(item) || told > 1) continue;
+      const r = composer.seen(scene, item, Math.min(t + 0.7, scene.end - 0.05));
+      if (!r) continue;
+      const inside = Math.max(0, Math.min(r.x + r.w, pen.W) - Math.max(r.x, 0)) * Math.max(0, Math.min(r.y + r.h, pen.H) - Math.max(r.y, 0));
+      if (inside > r.w * r.h * 0.6) continue;
+      told++;
+      const [what, where] = [name(item), name(look.item)];
+      problems.warn("camera", item.line, `"${what}" ${comes ? "comes" : "does something"} at ${clock(t)}, and nobody sees it: the camera looks at ${where}`, `{zoom out} before that word, or {zoom ${what}}`);
+    }
   }
 }
 
@@ -547,6 +595,8 @@ function slips(composer: Composer, watch: Watch, scene: Scene, t: number, moving
       break;
     }
     if (d.color?.[0] !== "#" || d.shown < 0.45) continue;
+    // a name written over the night is looked at here in broad daylight
+    if (scene.postcard && scene.light && d.layer === "title") continue;
     // letter by letter: whether it stands out from what is behind it, and whether anything lies on it
     const ink = [1, 3, 5].map((i) => parseInt(d.color!.slice(i, i + 2), 16));
     const parts = Math.max(1, Math.floor(d.w / (d.h * 1.1)));

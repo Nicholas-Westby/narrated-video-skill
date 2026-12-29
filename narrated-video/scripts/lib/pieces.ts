@@ -33,7 +33,7 @@ const hash = (...parts: unknown[]) => createHash("sha256").update(JSON.stringify
 
 /** The code that a picture goes through once every time and place is known. What finds those is not here: its results
  *  are in the key of each scene. */
-const DRAWS = /^(scenes[\\/]\w+|art|atlas|change|choose|clips|compose|canvas|clock|day|dial|drawing|icons|know|numbers|pen|rate|render|shotinfo|own|styles|svg|tex|timeline)\.ts$/;
+const DRAWS = /^(scenes[\\/]\w+|air|art|atlas|camera|change|choose|clips|compose|canvas|clock|cuts|day|dial|drawing|icons|know|numbers|overlay|pen|postcard|rate|render|shotinfo|own|split|styles|svg|tex|timeline|tv)\.ts$/;
 let engine = "";
 /** Changes with a version of the skill that draws differently. */
 export function engineKey(): string {
@@ -47,7 +47,7 @@ export function engineKey(): string {
 /** What does not change the picture, or is in the key in a form of its own. */
 const APART = new Set(["index", "line", "drawing", "n", "prose", "who", "links", "cites", "sounds", "poster", "rests", "dial", "views", "clip", "earlier", "behind", "echo"]);
 /** Seconds of the video. They count from the start of the scene: one that only comes later stays as it is. */
-const TIMES = new Set(["t", "start", "end", "spoken", "turns", "cue", "heard", "noted", "counted", "until", "limit", "answer", "read", "told", "shown", "lit", "picked", "asked", "replay", "cover", "open", "come", "sides", "after"]);
+const TIMES = new Set(["t", "start", "end", "spoken", "turns", "cue", "heard", "noted", "counted", "until", "limit", "answer", "read", "told", "shown", "lit", "picked", "asked", "replay", "cover", "open", "come", "sides", "after", "since"]);
 
 /** All that decides what a scene looks like. Whatever a kind of scene keeps about itself counts without being named here:
  *  what is forgotten in a key shows an old picture. */
@@ -76,6 +76,8 @@ function ownKey(video: Video, plan: Plan, scene: Scene): string {
   const files = [image, image && infoPath(image), clip ? file! : "", clip ? infoPath(file!) : "", scene.drawing && file ? file : "", ...(scene.drawing ? picturesOf(scene.drawing.root) : []), ...own, bg && /\.\w+$/.test(bg) ? bg : "", module?.split("#")[0], ...photos, ...photos.map(infoPath)].filter(Boolean);
   return hash(
     scene.index === 0, known(scene), groundOf(video, lookOf(video), scene).replace(/^behind \d+/, "behind"),
+    // the news run on from scene to scene
+    video.settings.ticker ? [video.settings.ticker, scene.start] : "",
     // what runs at its true speed counts from the beginning of the film, on a plate that is wide enough for its end
     scene.runs || scene.items.some(({ rate }) => rate) ? [scene.start, scene.runs ? totalAt(scene.runs.rate, plan.duration).length : 0, pointedAt(scene, plan.words).map(from)] : "",
     scene.kind === "atlas" ? scene.earlier?.map(({ label, geo }) => [label, geo]) : "",

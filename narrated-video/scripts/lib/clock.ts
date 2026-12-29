@@ -24,6 +24,16 @@ export class Clock {
     this.next = Infinity;
   }
 
+  /** Runs `draw` at another moment. `seen` says when a later one of that is seen in the film, if ever. */
+  at(t: number, draw: () => void, seen: (t: number) => number): void {
+    const { t: now, next } = this;
+    this.set(t);
+    draw();
+    const then = this.next;
+    this.set(now);
+    this.next = Math.min(next, Math.max(now, seen(then)));
+  }
+
   /** Progress, 0 to 1, of something that starts at `start` and takes `dur` seconds. */
   p(start: number, dur = 0.4, ease: Ease | EaseName = outCubic): number {
     const curve = typeof ease === "string" ? EASES[ease] : ease;

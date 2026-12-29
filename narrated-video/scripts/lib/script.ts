@@ -11,6 +11,7 @@ import { factsOf } from "./facts.ts";
 import { ACTS, COMMON, KINDS, MOVES, SAME_SETTING, SAME_WORD, SETTINGS, SIZES, VALUES, VERBS, sizeOf } from "./kinds.ts";
 import { ARROW, IDLE, annotationOf, findIcon, inOrder, isCalled, isDeed, leftover, lengthOf, readDeed, soundOf, splitMark, takeArrows, takeCommands, takeCount, takeFigure, takeHost, takeIcon, takeLegs, takePair, takePlace, takeSides, takeTime, takeTurn, takeValue, unquote } from "./loose.ts";
 import { soundFile } from "./made.ts";
+import { playIn } from "./tv.ts";
 import { nameOf } from "./match.ts";
 import { grouped, inOneUnit, numberIn, onOneScale } from "./numbers.ts";
 import { lettered } from "./letter.ts";
@@ -35,9 +36,12 @@ import { gridOf, partsOf, readViews } from "./views.ts";
 import { texOf } from "./scenes/formula.ts";
 import { raceOf } from "./scenes/race.ts";
 import { columnsOf } from "./scenes/table.ts";
+import { cutIn } from "./camera.ts";
+import { readDirection, shoot } from "./cinema.ts";
+import { sendCard } from "./postcard.ts";
 import { HOMES, comeBack, homeIn, homeOf, settleBack, visitBefore } from "./home.ts";
 import { type ShotInfo, findAll, findTarget, readInfo } from "./shotinfo.ts";
-import { APPROACHES, BACKDROPS, LOOK_NAMES, TYPES, freeVoices, placeOf, voiceBehind } from "./styles.ts";
+import { APPROACHES, BACKDROPS, FORMATS, LOOK_NAMES, TYPES, formatOf, freeVoices, placeOf, voiceBehind } from "./styles.ts";
 import { termsIn } from "./tex.ts";
 import { ASIDES, newScene, nothing, readAside } from "./sections.ts";
 import { Marks, SIGNS, lettersIn, readSource, settleSources } from "./sources.ts";
@@ -193,6 +197,7 @@ export function parse(file: string, source: string, problems: Problems, given: {
       const [title = "", sub = ""] = pipes(rest ?? "").map(clean);
       scene = newScene(scenes.length, n, Object.hasOwn(KINDS, kind) ? kind : "title", title, sub);
       [scene.title, scene.sub] = [cited.give(scene, title), cited.give(scene, sub)];
+      if (kind === "postcard") [scene.kind, scene.postcard] = ["stage", true];
       if (back) {
         [scene.home, scene.opts] = [true, { ...back.opts }];
         const last = visitBefore(scene, scenes);
@@ -339,6 +344,9 @@ export function parse(file: string, source: string, problems: Problems, given: {
       s.who.push(who);
       s.prose.push(turn + readMarks(s, text, line, marks, problems, dir));
     }
+    // the voice comes in when the music has been heard
+    const sting = s.prose.length && s.opts.sting ? playIn(`sting: ${s.opts.sting}`) : undefined;
+    if (sting && "wait" in sting) s.prose[0] = `{pause:${sting.wait}} ${s.prose[0]}`;
     checkDial(s, raw.filter((r) => r.scene === s).map(({ text }) => text).join(" "), problems);
     if (s.kind === "question" && s.prose.length) toThink(s, marks);
     if (s.edit) toCorrect(s, marks);
@@ -391,6 +399,8 @@ export function parse(file: string, source: string, problems: Problems, given: {
   // what runs in the corner makes room for the sign that says which world this is
   const [running] = scenes.filter(({ opts }) => opts.live === "early").flatMap(({ items }) => items.filter(({ rate }) => rate));
   if (running) for (const s of scenes) if (!s.opts.world || s.opts.world === "none") s.runs = { icon: running.icon, label: running.label, rate: running.rate! };
+  for (const s of scenes) if (s.postcard) sendCard(s, (item) => readItem(s, item, s.line, problems, scenes));
+  shoot(scenes, kept, findItem, problems);
   const [width, height] = sizeOf(kept.size) ?? SIZES["1080p"];
   for (const s of scenes) {
     readViews(s, problems);
@@ -885,6 +895,11 @@ function finish(scene: Scene, problems: Problems, dir: string, all: Scene[]): vo
   }
   else if (last) settleBack(scene, last, problems);
   readDial(scene, problems);
+  if (scene.opts.sting) {
+    const sting = playIn(`sting: ${scene.opts.sting}`)!;
+    if ("wrong" in sting) problems.error("option", scene.line, sting.wrong, sting.fix);
+    else scene.sounds.push({ name: sting.name, db: 0, t: -Infinity });
+  }
   if (scene.opts.sound && scene.kind !== "clip") {
     // from the first picture of the scene on, all of it
     const [, name, long, softer] = /^(.*?)(?:\s+([\d.]+)\s*s?)?(?:\s+([-+−]?\d+(?:\.\d+)?)\s*dB)?$/i.exec(scene.opts.sound)!;
@@ -1022,7 +1037,7 @@ function finish(scene: Scene, problems: Problems, dir: string, all: Scene[]): vo
     const [, , where = ""] = /^(.+?)\s+(?:in|of)\s+(.+)$/i.exec(scene.opts.follow ?? "") ?? [];
     if (scene.opts.follow && !scene.items.some(({ label }) => where.toLowerCase().includes(label.toLowerCase()))) problems.warn("dots", scene.line, `follow: ${scene.opts.follow} does not say where`, `write it like: follow: You in ${groups[0].item?.label ?? "healthy"}${groups[0].parts[0] ? ` ${groups[0].parts[0].label}` : ""}`);
   }
-  if (kind.items !== "none" && !scene.items.length && !["shot", "clip", "code", "custom", "board", "formula", "edit", "words"].includes(scene.kind)) problems.error("item", scene.line, `this ${scene.kind} scene shows nothing`, `add lines such as: ${kind.example.split("\n").at(-1)}`);
+  if (kind.items !== "none" && !scene.items.length && !scene.postcard && !["shot", "clip", "code", "custom", "board", "formula", "edit", "words"].includes(scene.kind)) problems.error("item", scene.line, `this ${scene.kind} scene shows nothing`, `add lines such as: ${kind.example.split("\n").at(-1)}`);
   if (nodes.length > kind.max && kind.max) problems.warn("dense", scene.line, `${nodes.length} items; more than ${kind.max} are hard to follow`, "split the scene");
   // each file as it is found from here
   for (const item of scene.kind === "photos" ? scene.items : []) item.target = located(dir, item.target!);
@@ -1067,7 +1082,12 @@ function finish(scene: Scene, problems: Problems, dir: string, all: Scene[]): vo
     scene.plain = true;
   }
   const { bg } = scene.opts;
-  if (bg && placeOf(bg)) scene.opts.bg = placeOf(bg)!;
+  // two places at once, for those who are on the phone
+  const both = bg?.includes("|") && scene.kind === "stage" ? bg.split(/\s*\|\s*/).filter(Boolean) : [];
+  const nowhere = both.find((name) => !placeOf(name));
+  if (both.length === 2 && !nowhere) scene.opts.bg = both.map((name) => placeOf(name)!).join(" | ");
+  else if (both.length) problems.error("option", scene.line, nowhere ? `bg: ${nowhere} is no place` : `bg: ${bg} is more than two places`, `two of: ${Object.keys(BACKDROPS).join(", ")}`);
+  else if (bg && placeOf(bg)) scene.opts.bg = placeOf(bg)!;
   else if (bg && !/^#[\da-f]{6}$/i.test(bg) && !existsSync(resolve(dir, bg))) problems.error("option", scene.line, `bg: ${bg} is no place, #RRGGBB colour or image file`, `use one of: ${Object.keys(BACKDROPS).join(", ")}`);
   if (scene.kind === "clip" && scene.opts.file && existsSync(resolve(dir, scene.opts.file))) readClip(scene, resolve(dir, scene.opts.file), all, problems);
   const picture = scene.kind === "shot" && scene.opts.image ? resolve(dir, scene.opts.image) : "";
@@ -1164,7 +1184,7 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
     const diagram = KINDS[scene.kind].items === "diagram";
     let [name, action] = splitMark(mark, scene.items);
     if (diagram || scene.kind === "board") [name, action] = inOrder(name, action, scene.items, diagram ? (word) => Object.hasOwn(ACTS, word) || isDeed(word) : isBoardDeed);
-    const add = (item: Item | null, verb: string, arg: string, inside = false, side?: Item["side"]) => `{cue:m${marks.push({ scene: scene.index, item, verb, arg, line, inside, side }) - 1}}`;
+    const add = (item: Item | null, verb: string, arg: string, more?: Pick<Mark, "inside" | "side" | "also" | "how" | "direction">) => `{cue:m${marks.push({ scene: scene.index, item, verb, arg, line, ...more }) - 1}}`;
     // without its file the scene has an error already
     if (scene.kind === "clip" && !scene.clip && /^play\b/i.test(mark)) return "";
     const play = scene.clip && /^play\b\s*:?\s*(?:(?:from\s+)?([\d:.]+))?\s*(?:(?:-|–|to)\s*([\d:.]+))?$/i.exec(mark);
@@ -1182,9 +1202,17 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
       return "";
     }
     if (!called && /^(?:poster|thumbnail)$/i.test(mark)) return add(null, "poster", "");
+    const played = called || itemsCalled(scene, mark.split(/[\s:]/)[0]).length ? undefined : playIn(mark);
+    if (played && "wrong" in played) {
+      problems.error("mark", line, `{${mark}}: ${played.wrong}`, played.fix);
+      return "";
+    }
+    // while the audience laughs, nobody goes on
+    if (played) return `${add(null, "sound", JSON.stringify([played.name, null, 0]))} {pause:${played.wait}}`;
     // a stop of the dial
     if (stopOf(scene, mark) >= 0) return add(null, "dial", String(stopOf(scene, mark)));
-    const zoom = /^zoom\b\s*:?\s*(.*)$/i.exec(mark) ?? (/^zoom(?:\s+(?:in|on|to))?$/i.test(action) ? [mark, name] : null);
+    const shot = called ? undefined : cutIn(mark);
+    const zoom = shot ? [mark, shot.whom] : /^zoom\b\s*:?\s*(.*)$/i.exec(mark) ?? (/^zoom(?:\s+(?:in|on|to))?$/i.test(action) ? [mark, name] : null);
     if ((scene.kind === "question" || scene.choice) && /^(?:the\s+)?(?:answer|solution|reveal)\b/i.test(mark)) return add(null, "answer", "");
     if (scene.edit) {
       if (/^(?:edit|correct|correction|fix|strike|pen|pencil)$/i.test(mark)) return add(null, "edit", "");
@@ -1233,12 +1261,24 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
       return several.length > 1 ? `{${mark}} can mean ${several.map(nameOf).join(" or ")}` : `{${mark}} names no item`;
     };
     if (zoom) {
+      // {zoom Browser, Cache}: both of them, unless that is the name of one
+      const named = scene.items.some(({ label }) => label.toLowerCase() === zoom[1].trim().toLowerCase());
+      const all = named ? [] : zoom[1].split(/\s*(?:,|&|\+|->|\band\b)\s*/i).filter(Boolean).map((one) => findItem(scene, one));
       const item = /^(out)?$/i.test(zoom[1]) ? null : findItem(scene, zoom[1]);
+      const how = shot && { how: shot.how };
+      if (all.length > 1 && !all.includes(undefined)) return add(all[0]!, "zoom", "", { also: all.slice(1) as Item[], ...how });
       if (item === undefined && scene.kind === "atlas" && typeof wantedView(scene, zoom[1]) !== "string") return add(null, "zoom", zoom[1]);
       if (item === undefined) problems.error("mark", line, doubt(zoom[1]), known());
-      return add(item ?? null, "zoom", "");
+      return add(item ?? null, "zoom", "", how);
     }
     if (/^next$/i.test(mark)) return add(null, "next", "");
+    // whatever has the name of an item means that
+    const direction = called || itemsCalled(scene, mark.split(/[\s:]/)[0]).length ? undefined : readDirection(scene, mark, findItem);
+    if (direction && "wrong" in direction) {
+      problems.error("mark", line, `{${mark}}: ${direction.wrong}`, direction.fix);
+      return "";
+    }
+    if (direction) return add(null, direction.verb, "", { direction });
     if (scene.kind === "day" && /^(?:all|everything|(?:the\s+)?(?:whole\s+)?day)$/i.test(mark)) return add(null, "all", "");
     const free = scene.kind === "day" && /^(?:the\s+)?(?:gap|free time|time left)\b\s*:?\s*(?:(after|before)\s+(.+))?$/i.exec(mark);
     if (free) {
@@ -1330,7 +1370,7 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
     // from here on it can be called by both names
     if (verb === "becomes") (item.also ??= []).push(takeIcon(arg)[1]);
     // whoever has a body is met, not entered
-    return add(item, verb || "cue", unquote(arg), inside && !alive(findItem(scene, arg)?.icon ?? ""), side);
+    return add(item, verb || "cue", unquote(arg), { inside: inside && !alive(findItem(scene, arg)?.icon ?? ""), side });
   });
   return spoken.replace(/\*\*(\S.*?)\*\*/g, "$1").replace(/(^|\s)\*(\S.*?)\*(?=[\s.,;:!?]|$)/g, "$1$2").replace(/`([^`]+)`/g, "$1").replace(/\s+/g, " ").trim();
 }
@@ -1396,8 +1436,10 @@ function check(given: Record<string, string>, problems: Problems): Video["settin
     problems.error("setting", 1, `${key}: ${given[key]} is not a number from ${low} to ${high}`);
     return Number(SETTINGS[key]) || 1;
   };
+  const show = FORMATS[formatOf(given.format) ?? ""]?.tv;
   return {
     ...(given as unknown as Video["settings"]),
+    ...(show && Object.fromEntries(Object.entries(show).map(([key, value]) => [key, given[key] || value]))),
     approach: given.approach || type?.approach || "engaging",
     look: given.look || approach.look,
     voice: given.voice || (given.approach ? approach.voice : (type?.voice ?? approach.voice)),

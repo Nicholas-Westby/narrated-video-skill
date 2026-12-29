@@ -1,22 +1,22 @@
 // Small sounds for what happens on screen: a pop when something appears, a thud when a stamp comes down, steps when
-// somebody walks. All of them are computed here, so there is no file to ship and no licence to follow. They are
-// timed by the same plan as the pictures and stay far below the voice.
+// somebody walks. All of them are computed here, but for the people of an audience (studio.ts). They are timed by the
+// same plan as the pictures and stay far below the voice.
 import type { Sound } from "./audio.ts";
 import { decode, probe } from "./clips.ts";
 import { walks } from "./scenes/figure.ts";
+import { AUDIENCE, MACHINES, STINGS, type Shape, TADA, type Wave } from "./studio.ts";
 import { moversOf } from "./change.ts";
 import { WORKS } from "./scenes/edit.ts";
 import { leaves } from "./scenes/note.ts";
 import { thinkOf } from "./scenes/question.ts";
 import { finishes } from "./scenes/race.ts";
 import { printers, printing, rowsOf, slipsOf } from "./scenes/receipt.ts";
-import type { Scene, Video } from "./types.ts";
+import { rerun } from "./tv.ts";
+import type { Direction, Scene, Video } from "./types.ts";
 
-export interface Effect { /** Decibels, on top of how loud it is anyway. */ db?: number; t: number; name: keyof typeof SOUNDS | "file"; /** A sound that the script brings along, and how many seconds of it. */ path?: string; seconds?: number; /** Hertz, where it has a pitch. */ pitch: number; /** Lets a louder event win when two fall together. */ weight: number }
+export interface Effect { /** Decibels, on top of how loud it is anyway. */ db?: number; t: number; name: keyof typeof SOUNDS | "file"; /** A sound that the script brings along, and how many seconds of it. */ path?: string; seconds?: number; /** Hertz, where it has a pitch. Of an audience: how often it was heard before. */ pitch: number; /** Lets a louder event win when two fall together. */ weight: number }
 
 const TAU = 2 * Math.PI;
-type Wave = (t: number, rate: number) => number;
-interface Shape { seconds: number; /** Against the loudness of the voice. */ gain: number; wave: (pitch: number) => Wave }
 
 /** The same hiss every time, or a second build would differ from the first. */
 function hiss(): () => number {
@@ -50,6 +50,15 @@ const pluck = (t: number, fade: number) => Math.min(1, t / 0.003) * Math.exp(-t 
 const struck = (notes: [at: number, hertz: number, loud?: number][], fade: number): Wave => (t) => notes.reduce((sum, [at, hertz, loud = 1]) => sum + (t < at ? 0 : loud * (Math.sin(TAU * hertz * (t - at)) * pluck(t - at, fade) + 0.35 * Math.sin(TAU * hertz * 2.76 * (t - at)) * pluck(t - at, fade * 1.9))), 0);
 /** Notes that are blown, from one moment to another. */
 const blown = (notes: [from: number, to: number, hertz: number][]): Wave => (t) => notes.reduce((sum, [from, to, hertz]) => sum + (t < from || t > to ? 0 : Math.min(1, (t - from) / 0.025, (to - t) / 0.06) * [1, 2, 3, 4, 5].reduce((wave, n) => wave + Math.sin(TAU * hertz * n * (t - from)) / n ** 1.4, 0)), 0) * 0.4;
+/** The horn of a car: its plates swing against their stops, so there are overtones far up, and the loudest is not the first. */
+const honked = (tones: number[], times: [from: number, to: number][]): Wave => {
+  const noise = hiss();
+  const plate = (hertz: number, u: number) => Array.from({ length: 16 }, (_, i) => i + 1).reduce((sum, n) => sum + Math.sin(TAU * hertz * n * u + 0.7 * n * n) * n ** -0.2 * Math.exp(-(((hertz * n - 2200) / 2400) ** 2)), 0);
+  return (t) => {
+    const rough = 1 + 0.05 * noise();
+    return times.reduce((sum, [from, to]) => sum + (t < from || t > to ? 0 : rough * Math.min(1, (t - from) / 0.018, (to - t) / 0.05) * tones.reduce((all, hertz) => all + plate(hertz, t - from), 0)), 0);
+  };
+};
 
 const SOUNDS = {
   pop: { seconds: 0.16, gain: 0.5, wave: (pitch) => (t) => Math.sin(TAU * pitch * (t + 0.018 * (1 - Math.exp(-t * 55)))) * pluck(t, 34) },
@@ -81,14 +90,14 @@ const SOUNDS = {
     return (t, rate) => drawer(t, rate) + bells(t, rate);
   } },
   camera: { seconds: 0.25, gain: 0.7, wave: () => knocks([0, 0.09], (t, h) => h * Math.exp(-t * 190) + 0.5 * Math.sin(TAU * 310 * t) * pluck(t, 90)) },
-  horn: { seconds: 0.7, gain: 0.6, wave: () => blown([[0, 0.16, 349.2], [0, 0.16, 440], [0.24, 0.68, 349.2], [0.24, 0.68, 440]]) },
+  horn: { seconds: 0.7, gain: 0.13, wave: () => honked([420, 510], [[0, 0.16], [0.24, 0.68]]) },
   ring: { seconds: 1.1, gain: 0.32, wave: () => (t) => (Math.floor(t * 24) % 2 ? Math.sin(TAU * 1480 * t) : Math.sin(TAU * 1175 * t)) * Math.abs(Math.sin(Math.PI * t * 24)) ** 0.4 * Math.min(1, (1.1 - t) / 0.2) },
   drum: { seconds: 2, gain: 0.55, wave: () => {
     const roll = knocks(every(1 / 23, 33), (t, h) => h * Math.exp(-t * 75) + 0.5 * Math.sin(TAU * 185 * t) * pluck(t, 55));
     const hit = knocks([1.5], (t, h) => 1.5 * h * Math.exp(-t * 13) + 1.6 * Math.sin(TAU * 88 * t) * pluck(t, 9));
     return (t, rate) => roll(t, rate) * Math.min(1, 0.12 + (t / 1.45) ** 2 * 0.6) + hit(t, rate);
   } },
-  tada: { seconds: 1.35, gain: 0.5, wave: () => blown([[0, 0.13, 392], [0, 0.13, 493.9], [0, 0.13, 587.3], [0.17, 1.3, 523.3], [0.17, 1.3, 659.3], [0.17, 1.3, 784], [0.17, 1.3, 1046.5]]) },
+  tada: TADA,
   // one row at a pitch of 1, else a whole line
   print: { seconds: 0.4, gain: 0.26, wave: (pitch) => knocks(every(0.052, pitch === 1 ? 1 : 7), (t, h) => 0.8 * Math.sin(TAU * 330 * t) * pluck(t, 130) + 0.3 * Math.sin(TAU * 1470 * t) * pluck(t, 260) + 0.8 * h * Math.exp(-t * 240)) },
   tear: { seconds: 0.4, gain: 0.42, wave: () => {
@@ -104,6 +113,7 @@ const SOUNDS = {
   // one long stroke at a pitch of 1, else a few words in a hurry
   pencil: { seconds: 0.72, gain: 0.5, wave: (pitch) => air((t) => 2600 + 900 * Math.sin(TAU * (pitch === 1 ? 1.1 : 7) * t), (t) => (pitch === 1 ? Math.sin(Math.PI * Math.min(1, t / 0.55)) ** 0.5 : Math.abs(Math.sin(TAU * 4.6 * t + 0.7 * Math.sin(9 * t))) ** 0.7) * Math.min(1, t / 0.02)) },
   keys: { seconds: 0.85, gain: 0.32, wave: () => knocks([0, 0.09, 0.15, 0.26, 0.33, 0.41, 0.52, 0.58, 0.69, 0.75], (t, h) => 0.6 * Math.sin(TAU * 1250 * t) * pluck(t, 300) + 0.6 * h * Math.exp(-t * 330)) },
+  ...AUDIENCE, ...STINGS, ...MACHINES,
 } satisfies Record<string, Shape>;
 
 /** What `{sound: NAME}` may ask for. */
@@ -120,6 +130,24 @@ const ACTIONS: Record<string, [name: Effect["name"], pitch?: number]> = {
   set: ["plip"], strike: ["slide"], clear: ["puff"], off: ["thud"], on: ["pop", 330], again: ["pop", 520],
   draw: ["pencil", 1], along: ["slide"], by: ["slide"], turn: ["slide"], level: ["slide"], color: ["plip"],
 };
+/** What is heard when a mark writes on the picture, stops it or shows it again. */
+function heardOf(one: Direction, start: number): [t: number, name: Effect["name"], weight: number][] {
+  const { verb, t, seconds, says, items, grade, overlay } = one;
+  if (seconds === 0) return [];
+  if (verb === "shake") return [[t, "thud", 4]];
+  if (verb === "flash") return [[t, "camera", 4]];
+  if (verb === "freeze") return [[t, "scratch", 4]];
+  if (verb === "replay") return [[t - 0.3, "whoosh", 4], [t + rerun(one, start) - 0.3, "whoosh", 4]];
+  if (verb === "split") return items.length ? [[t, "slide", 3]] : [];
+  if (verb === "glamour") return grade === "own" ? [] : [[t, "chimes", 4]];
+  if (verb === "overlay") return /^(?:cctv|vhs|nightvision)$/.test(overlay!.what) ? [[t, "static", 3]] : overlay!.what === "off" ? [] : [[t, "plip", 2]];
+  if (verb === "name") return [[t, "slide", 2]];
+  if (verb === "place") return [[t, "keys", 3]];
+  if (verb === "message") return [[t, /^(?:me|i|you|us)$/i.test(says?.[0] ?? "") ? "whoosh" : "plip", 3]];
+  if (verb === "score") return [[t, "plip", 2]];
+  return verb === "timer" ? [[t + seconds!, "horn", 4], [t + seconds! - 3, "ticks", 3]] : [];
+}
+
 /** Things that arrive one after the other climb this scale, so a list sounds like it is getting somewhere. */
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16];
 
@@ -132,6 +160,8 @@ export function effectsOf(video: Video): Effect[] {
   const add = (t: number, name: Effect["name"], pitch = 0, weight = 1) => all.push({ t, name, pitch, weight });
   // what the script asks for by name is heard in any case
   const asked = video.scenes.flatMap(({ sounds }) => sounds.map(({ name, seconds, db, t }): Effect => (Object.hasOwn(SOUNDS, name) ? { t, name: name as "pop", seconds, db, pitch: 520, weight: 9 } : { t, name: "file", path: name, seconds, db, pitch: 0, weight: 9 })));
+  const before: Record<string, number> = {};
+  for (const one of asked) if (Object.hasOwn(AUDIENCE, one.name)) one.pitch = before[one.name] = (before[one.name] ?? -1) + 1;
   const across = video.width > video.height;
   // a printer knocks at every row, however many there are
   const printed = video.settings.sounds === "off" ? [] : video.scenes.filter(({ kind }) => kind === "receipt").flatMap((scene) => {
@@ -150,7 +180,11 @@ export function effectsOf(video: Video): Effect[] {
     // the same sound at every change is soon a nuisance: it is for a new world (from the story to the real thing) and a new chapter
     const now = worldOf(scene) || world;
     const chapter = scene.kind === "title" && scene.index > 0 && scene.index < video.scenes.length - 1;
-    if (chapter || (world && now !== world)) add(scene.start - 0.16, "whoosh", 0, 0);
+    const played = ({ whip: "whoosh", ripple: "harp", static: "static", star: "chimes" } as Record<string, Effect["name"]>)[scene.entry?.way ?? ""];
+    if (played) add(scene.start, played, 0, 3);
+    else if (/^(?:wipe|slide|clock)$/.test(scene.entry?.way ?? "")) add(scene.start + 0.05, "slide", 0, 2);
+    else if (chapter || (world && now !== world)) add(scene.start - 0.16, "whoosh", 0, 0);
+    for (const one of scene.directions) for (const [t, name, weight] of heardOf(one, scene.start)) if (t < scene.end) add(t, name, 0, weight);
     world = now;
     // what is there from the beginning comes with the scene
     const late = scene.items.filter((item) => Number.isFinite(item.cue) && item.cue > scene.start + 0.5).sort((a, b) => a.cue - b.cue);
@@ -191,7 +225,8 @@ export function effectsOf(video: Video): Effect[] {
       if (scene.choice.winners.length === 1) add(scene.choice.picked, "right", 0, 3);
     }
     if (scene.know) for (const t of [scene.know.replay, scene.know.cover, scene.know.open]) if (Number.isFinite(t)) add(t, "whoosh", 0, 3);
-    if (/^(?:dots|atlas|drawing)$/.test(scene.kind)) for (const { t } of scene.camera) if (t >= scene.start) add(t, "slide", 0, 2);
+    // a screen has its clicks
+    if (!/^(?:shot|clip)$/.test(scene.kind)) for (const { t, how } of scene.camera) if (t >= scene.start && how !== "cut") add(t, how === "whip" ? "whoosh" : "slide", 0, how === "whip" ? 3 : 2);
     // what happens only now and then is heard each time
     for (const { rate, cue } of scene.items) if (rate && !rate.places && rate.per < 4) for (let k = Math.ceil((cue + 0.3) * rate.per); k / rate.per < scene.end - 0.1; k++) all.push({ t: k / rate.per, name: "plip", pitch: 0, weight: 0, db: -7 });
     for (const item of scene.items) for (const { verb, arg, t } of item.acts) if (t >= scene.start) {

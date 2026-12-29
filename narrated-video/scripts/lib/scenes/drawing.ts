@@ -1,6 +1,7 @@
 // A drawing whose parts move by the words of the narration: they come, draw themselves, travel, fill up and light up, and the camera goes to
 // whatever the voice speaks of. What a part looks like is up to whoever draws it; everything about time is done here.
 import { type Picture, brightness, createSurface, mix } from "../canvas.ts";
+import { type Aim, type Stop, TRAVEL, aimAt, freeOf, held, thrown } from "../camera.ts";
 import { Clock, inOutCubic, inOutSine, linear, outBack } from "../clock.ts";
 import { comesAt, tracksOf } from "../drawing.ts";
 import { takeIcon } from "../loose.ts";
@@ -9,11 +10,9 @@ import { Pen, type Point } from "../pen.ts";
 import type { Look } from "../styles.ts";
 import { type Drawing, type Matrix, type Part, STILL, type Step, type Style, along, boxOf, flat, longOf, nearestOn, onto, times } from "../svg.ts";
 import type { Act, Item, Rect, Scene } from "../types.ts";
-import { type View, floorOf, heads, heading } from "./common.ts";
+import { type View, heads, heading } from "./common.ts";
 import { titlePlate } from "./stage.ts";
 
-/** How long the camera takes from one place to the next. */
-const TRAVEL = 1.25;
 /** How long a part stays lit when the voice names it. */
 const LIT = 1.7;
 
@@ -506,9 +505,6 @@ export function portrait({ drawing, part }: Own, look: Look, px: number, picture
   return surface as unknown as Picture;
 }
 
-/** What of the drawing is in the middle, where that is in the picture, and how large. */
-interface Aim { c: Point; s: Point; k: number }
-
 /** Where everything is while nothing is looked at closely: a drawing with the shape of the picture fills it, any other stands below the title. */
 function whole(pen: Pen, view: Rect, area: Rect): { aim: Aim; full: boolean } {
   const full = Math.abs(view.w / view.h / (pen.W / pen.H) - 1) < 0.04;
@@ -516,43 +512,19 @@ function whole(pen: Pen, view: Rect, area: Rect): { aim: Aim; full: boolean } {
   return { full, aim: { c: middle(view), s: middle(to), k: full ? Math.max(pen.W / view.w, pen.H / view.h) : Math.min(to.w / view.w, to.h / view.h) } };
 }
 
-/** What can be seen above the captions when the camera is near. */
-const freeOf = (pen: Pen): Rect => ({ x: 44, y: 44, w: pen.W - 88, h: floorOf(pen) - 84 });
-
 /** Where the camera rests, one place after the other, and since when. */
-function stops(pen: Pen, scene: Scene, scenery: Scenery, rest: { aim: Aim; full: boolean }): { t: number; aim: Aim; near: boolean }[] {
-  const { drawing } = scenery;
+function stops(pen: Pen, scene: Scene, scenery: Scenery, rest: { aim: Aim; full: boolean }): Stop[] {
   const free = freeOf(pen);
-  /** The edge of a drawing that fills the picture never comes into it. */
-  const held = ({ c, s, k }: Aim): Aim => {
-    if (!rest.full) return { c, s, k };
-    const { view } = drawing;
-    const hold = (c: number, s: number, from: number, long: number, size: number) => Math.max(from + s / k, Math.min(from + long - (size - s) / k, c));
-    return { c: [hold(c[0], s[0], view.x, view.w, pen.W), hold(c[1], s[1], view.y, view.h, pen.H)], s, k };
-  };
-  return [{ t: -Infinity, aim: rest.aim, near: false }, ...scene.camera.map(({ item, t }) => {
-    const box = item && scenery.plan.boxes.get(item.target!);
-    if (!box) return { t, aim: rest.aim, near: false };
+  return [{ t: -Infinity, aim: rest.aim, near: false }, ...scene.camera.map(({ item, t, also = [], how }) => {
+    const all = (item ? [item, ...also] : []).flatMap(({ target }) => scenery.plan.boxes.get(target!) ?? []);
+    if (!all.length) return { t, aim: rest.aim, near: false, how };
+    const [x, y] = [Math.min(...all.map((r) => r.x)), Math.min(...all.map((r) => r.y))];
+    const box = { x, y, w: Math.max(...all.map((r) => r.x + r.w)) - x, h: Math.max(...all.map((r) => r.y + r.h)) - y };
     const k = Math.max(rest.aim.k * 1.15, Math.min(rest.aim.k * 6, (free.w * 0.5) / box.w, (free.h * 0.52) / box.h));
-    return { t, aim: held({ c: scenery.spot(item.target!, t + 0.01), s: middle(free), k }), near: true };
+    // one that is on its way is met there
+    const aim = { c: also.length ? middle(box) : scenery.spot(item!.target!, t + 0.01), s: middle(free), k };
+    return { t, aim: rest.full ? held(aim, pen, scenery.drawing.view) : aim, near: true, how };
   })];
-}
-
-/** What the camera sees at a moment. */
-function aimAt(pen: Pen, all: ReturnType<typeof stops>): Aim & { near: number } {
-  let now = all[0].aim;
-  let near = 0;
-  for (const { t, aim, near: close } of all.slice(1)) {
-    const p = pen.p(t, TRAVEL, inOutCubic);
-    if (!p) break;
-    // a zoom looks even if the share of the size is, not the size
-    const k = Math.exp(between(Math.log(now.k), Math.log(aim.k), p));
-    // what is looked at stays in sight on the way: the middle moves with the size
-    const share = Math.abs(aim.k - now.k) < 1e-6 ? p : (1 / k - 1 / now.k) / (1 / aim.k - 1 / now.k);
-    now = { c: [between(now.c[0], aim.c[0], share), between(now.c[1], aim.c[1], share)], s: [between(now.s[0], aim.s[0], share), between(now.s[1], aim.s[1], share)], k };
-    near = between(near, +close, p);
-  }
-  return { ...now, near };
 }
 
 type Spot = { at: Point; side: string };
@@ -577,15 +549,34 @@ function placeLabel(size: { w: number; h: number }, box: Rect, free: Rect, other
   return (wanted.length ? wanted : spots).reduce((a, b) => (b.cost < a.cost ? b : a));
 }
 
+/** With a title, a drawing of another shape than the picture has the room below it. */
+const roomFor = (pen: Pen, scene: Scene, sheet: Rect, area: Rect): Rect => (Math.abs(sheet.w / sheet.h / (pen.W / pen.H) - 1) < 0.04 || !scene.title ? area : { ...area, y: area.y + 104, h: area.h - 104 });
+
+/** Where a part is in the picture right now. */
+export function partAt(pen: Pen, scene: Scene, area: Rect, item: Item): Rect | undefined {
+  if (!scene.drawing || !item.target) return undefined;
+  const scenery = new Scenery(pen, scene);
+  const box = scenery.plan.boxes.get(item.target);
+  if (!box) return undefined;
+  const { view } = scene.drawing;
+  const { c, s, k } = aimAt(pen, stops(pen, scene, scenery, whole(pen, view, roomFor(pen, scene, view, area))));
+  const [x, y] = scenery.spot(item.target, pen.clock.t);
+  return { x: s[0] + (x - c[0]) * k - (box.w * k) / 2, y: s[1] + (y - c[1]) * k - (box.h * k) / 2, w: box.w * k, h: box.h * k };
+}
+
+/** How the camera is thrown around in a drawing right now. */
+export function thrownAt(pen: Pen, scene: Scene, area: Rect): ReturnType<typeof thrown> {
+  return scene.drawing && thrown(pen, stops(pen, scene, new Scenery(pen, scene), whole(pen, scene.drawing.view, roomFor(pen, scene, scene.drawing.view, area))));
+}
+
 export function drawing(pen: Pen, scene: Scene, area: Rect, view: View): void {
   if (!scene.drawing) return;
   const { g, look } = pen;
   const scenery = new Scenery(pen, scene);
   scenery.pictures = view.pictures;
   const { view: sheet, root } = scene.drawing;
-  // with a title, a drawing of another shape than the picture has the room below it
   const plate = titlePlate(pen, scene);
-  const box = Math.abs(sheet.w / sheet.h / (pen.W / pen.H) - 1) < 0.04 || !scene.title ? area : { ...area, y: area.y + 104, h: area.h - 104 };
+  const box = roomFor(pen, scene, sheet, area);
   const rest = whole(pen, sheet, box);
   const places = stops(pen, scene, scenery, rest);
   const aim = aimAt(pen, places);

@@ -76,7 +76,7 @@ const pair = (text: string): [string, string] => {
 
 export const nothing = (): Aside => ({ sections: [], terms: [], versions: [] });
 /** A scene in which nothing is yet. */
-export const newScene = (index: number, line: number, kind: string, title = "", sub = ""): Scene => ({ index, line, kind, title, sub, opts: {}, items: [], code: { lang: "", lines: [] }, prose: [], who: [], turns: [], camera: [], pins: [], links: [], cites: [], sounds: [], rests: [], start: 0, end: 0, spoken: [0, 0] });
+export const newScene = (index: number, line: number, kind: string, title = "", sub = ""): Scene => ({ index, line, kind, title, sub, opts: {}, items: [], code: { lang: "", lines: [] }, prose: [], who: [], turns: [], camera: [], directions: [], pins: [], links: [], cites: [], sounds: [], rests: [], start: 0, end: 0, spoken: [0, 0] });
 
 /** A mark of a source; between backticks it is only quoted. */
 const CITED = /`[^`]+`|\s*\[\^(\?|[\w-][\w.-]*)\]/g;

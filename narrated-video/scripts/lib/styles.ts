@@ -38,7 +38,8 @@ export const TYPES: Record<string, Type> = {
   explainer: { approach: "entertaining", seconds: [50, 150], about: "how or why something works", beats: "a question over a picture > the thing itself at work, and what would happen without it (drawing, board, race, compare, chart, code) > the one thing to keep (title; a recap only from about 90 s). For what nobody can picture, first the metaphor at work (stage, with the question as its title) > trouble in it (stage) > what each part really is, and where the comparison breaks (becomes, or map, with limit) > then the real thing" },
 };
 
-export interface Format { about: string; home: string; beats: string }
+/** `tv`: a format of television, and what it sets where the top of a script says nothing else. */
+export interface Format { about: string; home: string; beats: string; tv?: Partial<Record<"camera" | "grade" | "enter" | "overlay", string>> }
 /** Ways to tell a film around one idea. Each says what its home is, the scene that it keeps coming back to, and what may be different there every time. */
 export const FORMATS: Record<string, Format> = {
   mystery: { about: "something does not add up, and clue by clue it does", home: "the scene of the case, with the thing that does not fit in plain sight", beats: "home: the odd thing happens > a clue, looked at closely > home: the clue lies there, and the odd thing is odder > the clue that turns it around > home: the same thing happens again, and now it makes sense" },
@@ -51,7 +52,28 @@ export const FORMATS: Record<string, Format> = {
   rescue: { about: "something breaks and is put right", home: "the place where it breaks", beats: "home: it runs, and it breaks > what the first look says, and why that is not it > home: the break again, slower, with the cause in sight > the repair > home: the same trouble comes, and nothing happens" },
   countdown: { about: "a deadline comes closer", home: "the clock, with all that has to be done before", beats: "home: the deadline, and what it is for > the thing that takes longest > home: what is left of the time > the thing that nobody thought of > home: done, with minutes to spare or not" },
   "before and after": { about: "the same place twice, and what made the difference", home: "that place", beats: "home: a day before > the one thing that changed > home: the same day after it > what it costs > home: both days at once" },
+  sitcom: { about: "one room, one misunderstanding, and an audience that sees it coming", home: "the room in which everybody comes and goes", tv: { camera: "cuts" }, beats: "## postcard: the house, sting: scene > home: somebody wants something small, and says it badly {laugh} > home, hours later: it has got worse, because nobody asks {cut Ana} {ooh} {cut Ben} > the two who should have talked, alone {pause 1} {crickets} > home: it is cleared up {aww}, and the last line turns it around {freeze Ana}" },
+  newscast: { about: "the news of one thing: a desk, a reporter on the spot, and what nobody knows yet", home: "the desk, with a ticker: at the top of the script", tv: { enter: "wipe" }, beats: "sting: news, and the headline in one sentence > home: what has happened {name: Ana Lee | News desk} > overlay: live | Harbour: who saw what {name: Ben Cole | Reporter} > the numbers (stat, chart) > home: what is certain, and what only probably > something light to end with" },
+  "crime series": { about: "a case, a wall full of clues, and a suspect who did not do it", home: "the wall, with the clues and the threads between them (flow, or a drawing)", tv: { grade: "cold" }, beats: "## postcard: the place at night, sting: suspense > home: what is known, and the one thing that does not fit > that clue, close {snap Key} {flash} {gasp} > home: the threads lead to the wrong one {doom} > enter: ripple, grade: faded: how it really was > home: one thread moves, and all of it fits" },
+  "nature film": { about: "a quiet voice watches somebody go about their life", home: "the place where they live, at another time of day whenever one sees it", tv: { camera: "drift" }, beats: "## postcard: the place, light: dawn > home: who lives here, and what they need today > overlay: binoculars: it begins, and the voice drops > what goes wrong {replay 3} > home, light: dusk: what has come of it > home, light: night: and tomorrow again" },
+  "game show": { about: "two players, three questions, and a score that turns in the last one", home: "the studio, with both at their desks {score: Ana 0, Ben 0}", tv: { camera: "cuts" }, beats: "sting: win {applause}: who plays {name: Ana | Baker} > home: the first question {timer 10} {suspense}, both answers {split Ana, Ben}, and which is true {sound: right} > the second one, which everybody gets wrong {fail} > home: the last one counts double {sound: drum} > {win} {cheer} {confetti}: its answer is the idea" },
+  "reality show": { about: "they tell the camera what they would never tell each other", home: "the room that they share", tv: { camera: "cuts" }, beats: "home: it happens, and nobody says a word {ooh} > one of them, alone with the camera, says what she thinks {name: Ana | Cleans the kitchen} > home, overlay: cctv | Kitchen, 23:14: what really happened {replay 3} > the other one, alone > home: all of them, and the one sentence that had to be said {freeze Ben}" },
+  "soap opera": { about: "everybody has a secret, and a look says more than a sentence", home: "the drawing room, with the fire on", tv: { grade: "glamour", enter: "dissolve" }, beats: "home: a letter comes {soap} > she knows, and says nothing {glamour Ana} > somewhere else: who wrote it > home: it comes out {zoom Ben} {gasp} {freeze Ben} > home: and one more thing that nobody asked about {doom}" },
+  infomercial: { about: "everybody fails at something simple, until there is a thing for it", home: "the kitchen table where it goes wrong", tv: { enter: "star" }, beats: "home, grade: noir: it goes wrong, and again {fail} > there must be a better way! {win}: the thing, in colour > how it works, in three steps > and that is not all: a second use {ooh} > before | after (compare) > home: the same table, and nobody fails {timer 1:00}" },
+  "sports broadcast": { about: "two commentators, a match, and the moment that decided it", home: "the field {score: Ana 0, Ben 0}", tv: { overlay: "live" }, beats: "## postcard: the stadium {cheer} > home: who plays, and what each of them wants > the first goal {cheer} {replay 3} > half time: why it went like that (flow, stat) > home: the last minute {timer 60} > the goal that counts, once more and slowly > home: what one learns from it" },
+  "talk show": { about: "a host, a sofa, and a guest who sees it differently", home: "the desk and the sofa", tv: { camera: "cuts" }, beats: "sting: win {applause}: the host says it as a joke {laugh} > home: the guest {name: Ben | Has counted bees for 30 years} > what the guest has brought (clip, or a drawing) > home: a second guest does not agree {ooh} {split Ana, Ben} > home: the last question, and an answer in one sentence {applause}" },
+  "cooking show": { about: "something is made on one counter, and a part of it was prepared earlier", home: "the counter, with all that is needed on it", tv: { camera: "follow" }, beats: "home: how it will look, and what it takes > the first step, close > home: and here is one that was prepared earlier {laugh} > the step where it goes wrong, and how one sees that > home: the last step {timer 20} > home: somebody tastes it {applause}" },
 };
+const CALLED: [RegExp, string][] = [
+  [/^(?:sit ?-?com(?:edy)?|situation comedy|comedy)$/, "sitcom"], [/^(?:(?:tv|evening) )?news(?: ?cast| show| ?reel| ?room| broadcast| report)?$/, "newscast"], [/^(?:true )?crime(?: (?:show|drama|film|story))?$|^(?:police|detective) (?:series|show|drama|story)$|^whodunn?it$/, "crime series"],
+  [/^(?:nature|wildlife|animal) (?:documentary|show|programme|program)$/, "nature film"], [/^(?:game|quiz) ?-?show$/, "game show"], [/^reality(?: ?tv)?$/, "reality show"], [/^(?:soap|telenovela|melodrama)$/, "soap opera"], [/^(?:tele ?-?shopping|shopping channel|commercial)$/, "infomercial"],
+  [/^sports?(?: show| cast| ?cast| match)?$/, "sports broadcast"], [/^(?:late[- ]?night(?: show)?|chat ?show|talk ?show)$/, "talk show"], [/^(?:cookery|baking|cooking)(?: ?show)?$/, "cooking show"], [/^before (?:&|\/|\+) after$/, "before and after"],
+];
+/** The format that somebody means, if it is one of these. */
+export function formatOf(text: string): string | undefined {
+  const plain = text.trim().toLowerCase().replace(/^(?:an?|the)\s+/, "");
+  return Object.hasOwn(FORMATS, plain) ? plain : CALLED.find(([test]) => test.test(plain))?.[1];
+}
 
 export interface Look {
   about: string;
@@ -136,6 +158,12 @@ export function placeOf(name: string): string | undefined {
   const plain = name.toLowerCase().replace(/^(the|a|an) /, "").replace(/[\s_-]/g, "");
   return Object.hasOwn(BACKDROPS, plain) ? plain : ALSO[plain];
 }
+
+/** The places that a stage is in: one, or two beside each other, as in `bg: kitchen | street`. */
+export const placesOf = (bg = ""): Backdrop[] => bg.split(" | ").flatMap((name) => BACKDROPS[name] ?? []);
+
+/** Whether one sees the sky from there. */
+export const outside = ({ props }: Backdrop): boolean => props.some(([name]) => /^(?:☁|☀|🌲|🌵)/u.test(name));
 
 export interface Backdrop { sky: [string, string]; ground: string; horizon: number; props: [icon: string, x: number, y: number, size: number][] }
 

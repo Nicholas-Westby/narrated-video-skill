@@ -4,22 +4,32 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type Picture, type Surface, brightness, contrast, createSurface, familyOf, loadPictureFile, mix, useFonts } from "./canvas.ts";
+import { Air, type Ground, type Lit, type Spot, isDim, weather } from "./air.ts";
+import { type Aim, QUICK, type Stop, TRAVEL, aimAt, closeUp, driftAt, behind as further, held, jolt, mostOf, nearTo, over, seenBy, thrown, whole } from "./camera.ts";
 import { Reel, moment, pixelate, probe, second } from "./clips.ts";
-import { Clock, inOutCubic, inOutSine, linear } from "./clock.ts";
-import { EMOJI, PICTURES, loadIcons, putIcon } from "./icons.ts";
+import { Clock, inOutCubic, inOutSine, linear, outBack } from "./clock.ts";
+import { EMOJI, PICTURES, loadIcons, putIcon, windows } from "./icons.ts";
+import { comesWhole, huesOf, sameAir } from "./cinema.ts";
+import { comesIn, smear, turn } from "./cuts.ts";
+import { Overlays, TICKER } from "./overlay.ts";
+import { freeIn, panelAim, panelsOf } from "./split.ts";
+import { placeOf, visitBefore } from "./home.ts";
+import { takeIcon } from "./loose.ts";
 import { ownPicture } from "./own.ts";
 import { loadFormulas } from "./tex.ts";
-import { faceOf } from "./scenes/figure.ts";
+import { alive, faceOf } from "./scenes/figure.ts";
 import { UserError, sameFile } from "./paths.ts";
+import { SLOW, TYPED, rerun } from "./tv.ts";
 import { Pen } from "./pen.ts";
 import { atlas } from "./scenes/atlas.ts";
 import { board } from "./scenes/board.ts";
 import { chart, timeline } from "./scenes/data.ts";
 import { code, terminal } from "./scenes/code.ts";
-import { type CustomModule, type DrawCustom, type Screen, type View, captionY, fieldOf, hueOf, inkOn, safeArea, signAt, upright, wide } from "./scenes/common.ts";
+import { type CustomModule, type DrawCustom, type Screen, type View, captionY, fieldOf, floorOf, hueOf, inkOn, lots, safeArea, signAt, upright, wide } from "./scenes/common.ts";
 import { day } from "./scenes/day.ts";
-import { diagram, handedOver } from "./scenes/diagram.ts";
-import { drawing, portrait } from "./scenes/drawing.ts";
+import { type Free, lettering } from "./scenes/postcard.ts";
+import { diagram, handedOver, present } from "./scenes/diagram.ts";
+import { drawing, partAt, thrownAt, portrait } from "./scenes/drawing.ts";
 import { dots } from "./scenes/dots.ts";
 import { bottomOf } from "./scenes/figure.ts";
 import { Album, photos, photosAt } from "./scenes/photos.ts";
@@ -41,10 +51,10 @@ import { title } from "./scenes/title.ts";
 import { compare, map } from "./scenes/twins.ts";
 import { words } from "./scenes/words.ts";
 import { type ShotInfo, aim, findAll, findTarget, follow, readInfo } from "./shotinfo.ts";
-import { BACKDROPS, CAPTION, LOOKS, type Look, MOODS, chosenFor } from "./styles.ts";
+import { BACKDROPS, CAPTION, LOOKS, type Look, MOODS, chosenFor, outside, placesOf } from "./styles.ts";
 import { type Plan, SWITCH } from "./timeline.ts";
 import type { Part } from "./svg.ts";
-import type { Echo, Item, Rect, Scene, Video } from "./types.ts";
+import type { Direction, Echo, Item, Light, Overlay, Rect, Scene, Turn, Video } from "./types.ts";
 
 const DRAW: Record<string, (pen: Pen, scene: Scene, area: Rect, view: View, leaving?: Set<Item>) => void> = { atlas, board, change, choose, know, day, drawing, edit, receipt, title, list, steps, recap, compare, map, formula, question, table, stat, chart, dots, race, timeline, code, terminal, shot, clip: shot, photos, words, flow: diagram, stage: diagram };
 /** Scenes that replace what a window shows: they change in place instead of leaving and arriving. */
@@ -75,17 +85,17 @@ export function lookOf(video: Video): Look {
 /** Which background a scene has, as a name that is equal when the pictures are. */
 export function groundOf(video: Video, look: Look, scene: Scene): string {
   const { bg } = scene.opts;
-  if (bg) return `${/^(?:stage|drawing)$/.test(scene.kind) ? "" : "dim "}${scene.kind === "stage" && scene.title ? "titled " : ""}${bg}`;
+  if (bg) return `${/^(?:stage|drawing)$/.test(scene.kind) ? "" : "dim "}${scene.kind === "stage" && scene.title && !scene.postcard ? "titled " : ""}${bg}`;
   // people stand on something, also where the script names no place
   const floor = scene.kind === "stage" && scene.items.some((item) => !item.near && !(item.at && Number.isFinite(item.at[1]))) ? "floor " : "";
   if (scene.behind) return `behind ${scene.index} ${fieldOf(video, look, scene)}`;
   // paper lies on something of another colour
   if (/^(title|words|edit)$/.test(scene.kind)) return fieldOf(video, look, scene);
-  return floor + (look.cycle ? look.cycle[scene.index % look.cycle.length] : "look");
+  return floor + (look.cycle ? look.cycle[placeOf(scene, video.scenes) % look.cycle.length] : "look");
 }
 
 /** Whether a scene has captions in the picture: where the narration is the picture, nobody needs them twice. */
-export const captioned = ({ settings }: Video, scene?: Scene): boolean => settings.captions === "on" && scene?.kind !== "words";
+export const captioned = ({ settings }: Video, scene?: Scene): boolean => settings.captions === "on" && scene?.kind !== "words" && (!scene?.postcard || scene.prose.some((text) => text.trim()));
 
 /** What is blurred in a picture or a recording: in every scene that shows it, whichever of them says so. */
 export function blurs(video: Video, file: string): string[] {
@@ -147,6 +157,40 @@ function clipped(video: Video, scene: Scene, width: number): { screen: Screen; r
   return { screen: { picture: reel.picture as unknown as Picture, info: { ...info, width: clip.width / scale, height: clip.height / scale }, places, path }, reel };
 }
 
+const DAY: Light = { tone: "day", on: [], lamps: [] };
+/** Kinds of scene that go to things in a way of their own, and those whose pictures move anyway. */
+const OWN_CAMERA = /^(?:drawing|shot|clip|atlas|dots|photos|custom)$/;
+/** The box around several others. */
+function around(all: (Rect | undefined)[]): Rect | undefined {
+  const there = all.filter((r) => r !== undefined);
+  if (!there.length) return undefined;
+  const [x, y] = [Math.min(...there.map((r) => r.x)), Math.min(...there.map((r) => r.y))];
+  return { x, y, w: Math.max(...there.map((r) => r.x + r.w)) - x, h: Math.max(...there.map((r) => r.y + r.h)) - y };
+}
+const spoken = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
+/** Where an item can be seen: its name, with all that belongs to it in the same part of the picture. */
+function shownAt({ drawn, areas }: Pen, { label, icon, detail }: Item): Rect | undefined {
+  const parts = Map.groupBy(drawn.filter(({ alpha, layer }) => alpha > 0.05 && layer !== "heading"), ({ layer }) => layer);
+  const name = spoken(label);
+  const found = [...parts].flatMap(([layer, list]) => {
+    const words = list.filter(({ kind }) => kind === "text");
+    const all = spoken(words.map(({ text }) => text).join(" "));
+    if (name ? !all.includes(name) : !list.some(({ text }) => text === icon)) return [];
+    // in a part with much more in it, only the lines with the name count
+    const own = all.length <= name.length * 3 + spoken(detail).length + 24 ? list : list.filter(({ kind, text }) => (kind === "text" ? name.includes(spoken(text)) || spoken(text).includes(name) : text === icon));
+    return own.length ? [{ all: [...own, own === list ? areas.get(layer) : undefined], more: all.length }] : [];
+  }).sort((a, b) => a.more - b.more)[0];
+  return found && around(found.all);
+}
+/** What something looks like and is called at a moment, and before that, the latest first: whoever becomes something else has another name from
+ *  then on. */
+const formsOf = (item: Item, t: number): Item[] => [item, ...item.acts.filter((act) => /^(?:becomes|swap)$/.test(act.verb) && act.t <= t).map(({ arg }) => {
+  const [icon, label] = takeIcon(arg);
+  return { ...item, icon: icon || item.icon, label: label || item.label };
+})].reverse();
+/** Where the upper left and the lower right end of a ground are. */
+const ends = ({ c, s, k }: Aim, { W, H }: Pen): number[] => [s[0] - c[0] * k, s[1] - c[1] * k, s[0] + (W - c[0]) * k, s[1] + (H - c[1]) * k];
+
 /** When the last actor of a stage has begun to become what it stands for; Infinity if nobody does. */
 const turnsAt = ({ items, opts }: Scene): number => {
   const all = opts.world === "metaphor" ? items.flatMap(({ acts }) => acts.filter(({ verb }) => verb === "becomes").map(({ t }) => t)) : [];
@@ -171,18 +215,30 @@ export class Composer {
   surface: Surface;
   /** Leaves the captions out, for a cover or a thumbnail. Everything else stays where it is. */
   bare = false;
-  private look: Look;
+  /** Everything as it stands, as if there were no camera: what the checks look at. */
+  plain = false;
+  /** How many pictures have been drawn for the camera to move over. */
+  plates = 0;
+  private colours: Look;
   private leaving?: { surface: Surface; pen: Pen };
   private painted = new Map<string, Surface>();
   private cues = new Map<Scene, Map<string, number>>();
   private stills = new Map<string, { surface: Surface; pen: Pen; clock: Clock; t: number }>();
+  /** For each pen the picture that a slow move goes over. Its clock says how long it stays as it is. */
+  private over = new Map<Pen, { surface: Surface; pen: Pen; key: string; t: number }>();
+  private scouts = new Map<Scene, { pen: Pen; t: number }>();
+  private air = new Air();
+  private overlays = new Overlays();
+  private paths = new Map<Scene, Stop[]>();
+  /** The clock of what is being drawn. */
+  private running = this.clock;
 
   private constructor(view: View, width: number, height: number) {
     this.view = view;
     view.still = (...how) => this.still(...how);
-    this.look = lookOf(view.video);
+    this.colours = lookOf(view.video);
     this.surface = createSurface(width, height);
-    this.pen = new Pen(this.surface.getContext("2d"), this.clock, this.look, width, height, view.video.settings.motion);
+    this.pen = new Pen(this.surface.getContext("2d"), this.clock, this.colours, width, height, view.video.settings.motion);
   }
 
   /** Loads what the scenes need. `width` and `height` may be smaller than the video's, for a quick look. */
@@ -195,7 +251,8 @@ export class Composer {
       const { opts } = scene;
       for (const { name } of iconsIn(scene)) icons.add(name);
       for (const line of scene.code.lines) for (const found of line.match(PICTURES) ?? []) icons.add(found);
-      for (const [name] of BACKDROPS[opts.bg]?.props ?? []) icons.add(name);
+      for (const [name] of placesOf(opts.bg).flatMap(({ props }) => props)) icons.add(name);
+      if (scene.light || scene.directions.some(({ light }) => light)) icons.add("🌕");
       if (opts.image) files.add(opts.image);
       if (scene.drawing) for (const file of picturesIn(scene.drawing.root)) files.add(file);
       if (/\.(png|jpe?g|webp)$/i.test(opts.bg ?? "")) files.add(opts.bg);
@@ -253,7 +310,7 @@ export class Composer {
     const known = this.painted.get(name);
     if (known) return known;
     const surface = createSurface(this.surface.width, this.surface.height);
-    const pen = new Pen(surface.getContext("2d"), this.clock, this.look, surface.width, surface.height, "calm");
+    const pen = new Pen(surface.getContext("2d"), this.clock, this.colours, surface.width, surface.height, "calm");
     const { g, W, H } = pen;
     pen.begin();
     const [, over, hue] = /^behind (\d+) (\S+)$/.exec(name) ?? [];
@@ -265,22 +322,57 @@ export class Composer {
       if (this.loaded(scene.behind!.of, scene.behind!.t)) this.painted.set(name, surface);
       return surface;
     }
+    // what shines at night, to lie over the place when that has got dark
+    const shines = /^(?:rooms|stars) /.exec(name)?.[0] ?? "";
     const dim = name.startsWith("dim ");
-    const titled = name.startsWith("titled ");
+    const titled = name.startsWith(`${shines}titled `);
     const floor = name.startsWith("floor ");
-    const bg = name.replace(/^(dim|titled|floor) /, "");
+    const bg = name.slice(shines.length).replace(/^(dim|titled|floor) /, "");
+    const places = bg.split(" | ");
+    if (places.length === 2) {
+      // each shows its side of the picture, and both have the floor of the first one
+      const [at, own] = placesOf(bg).map(({ horizon }) => horizon / 100);
+      places.forEach((half, i) => {
+        const picture = this.paint(name.replace(bg, half));
+        const k = i ? Math.max(at / own, (1 - at) / (1 - own)) : 1;
+        g.save();
+        g.beginPath();
+        g.rect((i * W) / 2, 0, W / 2, H);
+        g.clip();
+        g.drawImage(picture as unknown as CanvasImageSource, i * W * (1 - k), i * H * (at - own * k), W * k, H * k);
+        g.restore();
+      });
+      g.fillStyle = "#FFFFFF";
+      if (!shines) g.fillRect(W / 2 - 6, 0, 12, H);
+      this.painted.set(name, surface);
+      return surface;
+    }
     const picture = this.view.pictures.get(bg);
     const place = BACKDROPS[bg];
     const { hand } = pen;
     const field = bg.startsWith("#");
-    const line = field ? this.look.fieldInk : this.look.mark;
+    const line = field ? this.colours.fieldInk : this.colours.mark;
     if (picture) {
       const k = Math.max(W / picture.width, H / picture.height);
       g.drawImage(picture, (W - picture.width * k) / 2, (H - picture.height * k) / 2, picture.width * k, picture.height * k);
     } else if (place) {
       const horizon = (H * place.horizon) / 100;
+      const props = place.props.flatMap(([name, x, y, size]) => {
+        const px = 170 * size * (wide(pen) ? 1 : 0.8);
+        // what is near the ground stands on it, and nothing hangs where the title goes
+        const at = y > 45 && y < place.horizon ? horizon + 8 - (bottomOf(name) - 0.5) * px : (H * y) / 100;
+        return titled && x <= 42 && y <= 30 ? [] : { name, x: (W * x) / 100, y: at, px };
+      });
+      if (shines) {
+        if (shines === "rooms ") for (const { name, x, y, px } of props) {
+          const rooms = windows(name);
+          if (rooms) g.drawImage(rooms as unknown as CanvasImageSource, x - px / 2, y - px / 2, px, px);
+        } else if (outside(place)) this.sky(pen, horizon, props.find(({ name }) => name === "☀️"));
+        this.painted.set(name, surface);
+        return surface;
+      }
       const sky = g.createLinearGradient(0, 0, 0, horizon);
-      const tone = (color: string) => (hand ? mix(color, this.look.bg[0], hand.tint) : color);
+      const tone = (color: string) => (hand ? mix(color, this.colours.bg[0], hand.tint) : color);
       sky.addColorStop(0, tone(place.sky[0]));
       sky.addColorStop(1, tone(place.sky[1]));
       g.fillStyle = sky;
@@ -294,16 +386,9 @@ export class Composer {
         g.fillStyle = "rgba(255,255,255,0.16)";
         g.fillRect(0, horizon, W, 10);
       }
-      for (const [name, x, y, size] of place.props) {
-        // nothing hangs where the title goes
-        if (titled && x <= 42 && y <= 30) continue;
-        const px = 170 * size * (wide(pen) ? 1 : 0.8);
-        // what is near the ground stands on it
-        const at = y > 45 && y < place.horizon ? horizon + 8 - (bottomOf(name) - 0.5) * px : (H * y) / 100;
-        pen.put((W * x) / 100, at, { a: 0.8 }, () => pen.icon(name, (W * x) / 100, at, px, true, false));
-      }
+      for (const { name, x, y, px } of props) pen.put(x, y, { a: 0.8 }, () => pen.icon(name, x, y, px, true, false));
     } else {
-      const flat = /^#[\da-f]{6}$/i.test(bg) ? [bg] : this.look.bg;
+      const flat = /^#[\da-f]{6}$/i.test(bg) ? [bg] : this.colours.bg;
       const fill = g.createLinearGradient(0, 0, W * 0.4, H);
       flat.forEach((color, i) => fill.addColorStop(flat.length > 1 ? i / (flat.length - 1) : 0, color));
       g.fillStyle = flat.length > 1 ? fill : flat[0];
@@ -312,13 +397,13 @@ export class Composer {
       if (floor && hand) hand.floor(pen, H * 0.7, line);
       else if (floor) {
         const horizon = H * 0.7;
-        g.fillStyle = mix(flat.at(-1)!, this.look.ink, 0.13);
+        g.fillStyle = mix(flat.at(-1)!, this.colours.ink, 0.13);
         g.fillRect(0, horizon, W, H - horizon);
-        g.fillStyle = mix(flat.at(-1)!, this.look.ink, 0.24);
+        g.fillStyle = mix(flat.at(-1)!, this.colours.ink, 0.24);
         g.fillRect(0, horizon, W, 6);
       }
-      if (this.look.grid) {
-        g.strokeStyle = this.look.grid;
+      if (this.colours.grid) {
+        g.strokeStyle = this.colours.grid;
         g.lineWidth = 2;
         g.beginPath();
         for (let x = 60; x < W; x += 60) {
@@ -333,21 +418,42 @@ export class Composer {
       }
     }
     if (dim && (picture || place)) {
-      g.fillStyle = this.look.bg[0];
+      g.fillStyle = this.colours.bg[0];
       g.globalAlpha = 0.84;
       g.fillRect(0, 0, W, H);
       g.globalAlpha = 1;
       hand?.ground(pen, line, false);
     }
-    if (this.painted.size > 3) this.painted.delete(this.painted.keys().next().value!);
+    if (this.painted.size > 5) this.painted.delete(this.painted.keys().next().value!);
     this.painted.set(name, surface);
     return surface;
   }
 
-  private lay(name: string, a: number, k = 1): void {
-    const { g, W, H } = this.pen;
+  /** The stars, and a moon where the sun has been. */
+  private sky(pen: Pen, horizon: number, sun?: { x: number; y: number; px: number }): void {
+    const { g, W, H } = pen;
+    const lot = lots(7);
+    for (let i = 0; i < 90; i++) {
+      const [x, y, r, a] = [lot() * W, lot() ** 1.3 * horizon * 0.86, 1 + lot() ** 3 * 2.6, 0.25 + lot() * 0.65];
+      g.fillStyle = `rgba(226,234,255,${a})`;
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    const [x, y, px] = [sun?.x ?? W * 0.86, sun?.y ?? H * 0.15, (sun?.px ?? 130) * 1.12];
+    const shine = g.createRadialGradient(x, y, 0, x, y, px * 2.2);
+    shine.addColorStop(0, "rgba(255,238,196,0.42)");
+    shine.addColorStop(1, "rgba(255,238,196,0)");
+    g.fillStyle = shine;
+    g.fillRect(x - px * 2.2, y - px * 2.2, px * 4.4, px * 4.4);
+    pen.icon("🌕", x, y, px, true, false);
+    pen.disc(x, y, px * 0.47, { fill: "rgba(246,248,255,0.55)" });
+  }
+
+  private lay(pen: Pen, name: string, a: number, { c, s, k }: Aim = whole(pen)): void {
+    const { g, W, H } = pen;
     g.globalAlpha = a;
-    g.drawImage(this.paint(name) as unknown as CanvasImageSource, (W - W * k) / 2, (H - H * k) / 2, W * k, H * k);
+    g.drawImage(this.paint(name) as unknown as CanvasImageSource, s[0] - c[0] * k, s[1] - c[1] * k, W * k, H * k);
     g.globalAlpha = 1;
   }
 
@@ -376,7 +482,7 @@ export class Composer {
     let kept = this.stills.get(key);
     if (!kept) {
       const [surface, clock] = [createSurface(width, height), new Clock()];
-      kept = { surface, clock, pen: new Pen(surface.getContext("2d"), clock, this.look, width, height, this.pen.motion), t: NaN };
+      kept = { surface, clock, pen: new Pen(surface.getContext("2d"), clock, this.colours, width, height, this.pen.motion), t: NaN };
       if (this.stills.size > 7) this.stills.delete(this.stills.keys().next().value!);
       this.stills.set(key, kept);
     }
@@ -385,19 +491,201 @@ export class Composer {
       clock.set(t);
       pen.begin();
       [pen.headed, pen.wordless] = ["gone", wordless];
-      pen.g.drawImage(this.paint(groundOf(video, this.look, scene)) as unknown as CanvasImageSource, 0, 0, pen.W, pen.H);
-      this.content(pen, scene, undefined, true);
+      pen.g.drawImage(this.paint(groundOf(video, this.colours, scene)) as unknown as CanvasImageSource, 0, 0, pen.W, pen.H);
+      this.things(pen, scene);
       kept.t = this.loaded(of, t) ? t : NaN;
     }
-    if (runs) this.clock.next = Math.min(this.clock.next, this.clock.t + Math.max(0, clock.next - t));
+    if (runs) this.running.next = Math.min(this.running.next, this.running.t + Math.max(0, clock.next - t));
     return { picture: surface, drawn: pen.drawn };
   }
 
-  private content(pen: Pen, scene: Scene, leaving?: Set<Item>, bare = false): void {
+  /** What is in a scene, as the camera sees it. */
+  private content(pen: Pen, scene: Scene, leaving?: Set<Item>): void {
+    const { aim, slow, most } = this.look(scene);
+    const draw = (to: Pen) => {
+      to.g.save();
+      to.g.transform(aim.k, 0, 0, aim.k, aim.s[0] - aim.c[0] * aim.k, aim.s[1] - aim.c[1] * aim.k);
+      [to.near, to.zoom] = [aim.near, aim.k * most];
+      this.things(to, scene, leaving);
+      [to.near, to.zoom] = [0, 1];
+      to.g.restore();
+    };
+    // whatever falls all the time falls in front of a picture that need not be drawn again
+    if (slow || (!this.plain && !this.panel && this.falls(scene).length)) this.pass(pen, slow ?? whole(pen), most, JSON.stringify([scene.index, aim, pen.headed]), draw);
+    else draw(pen);
+    this.world(pen, scene);
+  }
+
+  /** A slow move goes over a picture. Written anew each time, every line of text would jump from pixel to pixel, each at a moment of its own;
+   *  and what stands still needs to be drawn only once. */
+  private pass(pen: Pen, slow: Aim, most: number, key: string, draw: (pen: Pen) => void): void {
+    const { clock } = this;
+    // half as large again as it is shown, it loses nothing on the way, even by the quickest way to scale it. Twice as large, it would take long
+    const S = pen.S * (slow.k === 1 && most === 1 ? 1 : Math.max(1.45, Math.min(1.9, most * 1.15)));
+    let plate = this.over.get(pen);
+    if (!plate || plate.pen.S !== S) {
+      const [width, height] = [pen.W, pen.H].map((x) => Math.ceil(x * S));
+      const surface = createSurface(width, height);
+      plate = { surface, pen: Object.assign(new Pen(surface.getContext("2d"), new Clock(), this.colours, width, height, pen.motion), { W: pen.W, H: pen.H, S }), key: "", t: NaN };
+      this.over.set(pen, plate);
+    }
+    const { pen: on, surface } = plate;
+    if (plate.key !== key || !(clock.t >= plate.t && clock.t < on.clock.next)) {
+      on.clock.set(clock.t);
+      on.g.setTransform(1, 0, 0, 1, 0, 0);
+      on.g.clearRect(0, 0, surface.width, surface.height);
+      on.begin();
+      on.headed = pen.headed;
+      this.running = on.clock;
+      draw(on);
+      this.running = clock;
+      Object.assign(plate, { key, t: clock.t });
+      this.plates++;
+    }
+    clock.next = Math.min(clock.next, on.clock.next);
+    const { g } = pen;
+    g.save();
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "low";
+    g.translate(slow.s[0] - slow.c[0] * slow.k, slow.s[1] - slow.c[1] * slow.k);
+    g.scale(slow.k, slow.k);
+    g.drawImage(surface as unknown as CanvasImageSource, 0, 0, surface.width / on.S, surface.height / on.S);
+    g.restore();
+    for (const d of on.drawn) pen.drawn.push({ ...d, ...seenBy(slow, d), size: d.size * slow.k, corners: d.corners.map(([x, y]) => [slow.s[0] + (x - slow.c[0]) * slow.k, slow.s[1] + (y - slow.c[1]) * slow.k]) });
+    for (const [name, r] of on.areas) pen.areas.set(name, seenBy(slow, r));
+  }
+
+  /** What the camera sees of a scene right now. A slow move is apart from it, because it has a picture to go over; `most`: how much larger that
+   *  makes things. */
+  private look(scene: Scene): { aim: Aim & { near: number }; slow?: Aim; most: number } {
+    const { pen, clock } = this;
+    if (this.plain) return { aim: { ...whole(pen), near: 0 }, most: 1 };
+    if (this.panel) return { aim: { ...this.panel, near: 1 }, most: 1 };
+    const stops = this.stops(scene);
+    let aim = aimAt(pen, stops);
+    for (const { verb, t } of scene.directions) if (verb === "shake") {
+      const blow = jolt(pen, t);
+      if (blow) aim = { ...over(blow, aim), near: aim.near };
+    }
+    const { drift, start, end } = scene;
+    if (!drift || drift.way === "cuts" || (drift.way === "follow" && (!drift.on || OWN_CAMERA.test(scene.kind)))) return { aim, most: 1 };
+    if (drift.way === "follow") {
+      const at = this.where(scene, drift.on!, clock.t);
+      clock.next = Math.min(clock.next, this.scouts.get(scene)?.pen.clock.next ?? Infinity);
+      const to = at && held(closeUp(pen, at, 1.45), pen);
+      return { aim: to ? aimAt(pen, [{ t: -Infinity, aim, near: false }, { t: start + 0.9, aim: to, near: true }]) : aim, most: 1 };
+    }
+    const long = end - start + SWITCH;
+    const p = clock.p(start, long, linear);
+    const at = drift.on && this.where(scene, drift.on, Math.max(start + 1, end - 0.1));
+    const seen = at && seenBy(stops.at(-1)!.aim, at);
+    const on = seen && nearTo(seen);
+    const most = this.keeps(scene, on ?? [pen.W / 2, floorOf(pen) * 0.8], mostOf(drift.way, seen));
+    // the title is read first, or comes when all of it is seen
+    const near = !on ? 0 : drift.way === "push" ? clock.p(start + 1.8, 0.6, linear) : 1 - clock.p(start + long * 0.66, 0.6, linear);
+    return { aim: { ...aim, near: Math.max(aim.near, near) }, slow: driftAt(pen, drift.way, p, on, most), most };
+  }
+
+  private bubbles = new WeakMap<Scene, { item: Item; t: number; r: Rect }[]>();
+  /** Where the bubbles of a scene are, and whose they are. */
+  private told(scene: Scene): { item: Item; t: number; r: Rect }[] {
+    let known = this.bubbles.get(scene);
+    if (!known) {
+      const acts = scene.items.flatMap((item) => item.acts.filter(({ verb }) => verb === "say").map(({ t }) => ({ item, t }))).sort((a, b) => a.t - b.t);
+      known = acts.flatMap(({ item, t }) => {
+        this.where(scene, item, Math.min(t + 0.4, scene.end - 0.05));
+        const r = around(this.scouts.get(scene)!.pen.drawn.filter(({ layer }) => layer.startsWith("bubble ")).map(({ x, y, w, h }) => ({ x: x - 34, y: y - 30, w: w + 68, h: h + 60 })));
+        return r ? [{ item, t, r }] : [];
+      });
+      this.bubbles.set(scene, known);
+    }
+    return known;
+  }
+  /** How much nearer a slow move may go, `most` at most, so that nobody's words leave the picture. */
+  private keeps(scene: Scene, [x, y]: [number, number], most: number): number {
+    const { W } = this.pen;
+    return Math.max(1, Math.min(most, ...this.told(scene).flatMap(({ r }) => [r.y < y ? y / (y - r.y) : most, r.x < x ? x / (x - r.x) : most, r.x + r.w > x ? (W - x) / (r.x + r.w - x) : most])));
+  }
+
+  /** Where the camera rests in a scene, one place after the other. */
+  private stops(scene: Scene): Stop[] {
+    let known = this.paths.get(scene);
+    if (known) return known;
+    const { pen } = this;
+    const { video } = this.view;
+    const all = whole(pen);
+    known = [{ t: -Infinity, aim: all, near: false }];
+    this.paths.set(scene, known);
+    if (OWN_CAMERA.test(scene.kind)) return known;
+    // a scene that goes on with what is there begins where the camera is, and then sees all of it
+    const before = video.scenes[scene.index - 1];
+    const same = visitBefore(scene, video.scenes) ?? (before && before.kind === scene.kind && !comesWhole(scene) && groundOf(video, this.colours, before) === groundOf(video, this.colours, scene) && scene.items.some(({ label }) => label && before.items.some((old) => old.label === label)) ? before : undefined);
+    const left = same && this.stops(same).at(-1)!;
+    if (left?.near) {
+      known[0] = { ...left, t: -Infinity };
+      if (!scene.camera.some(({ t }) => t < scene.start + 1.2)) known.push({ t: scene.start + 0.25, aim: all, near: false });
+    }
+    scene.camera.forEach(({ item, t, also = [], how, star }, i) => {
+      if (!item) return void known.push({ t, aim: all, near: false, how });
+      const items = [item, ...also];
+      const settled = Math.max(t + (how ? QUICK[how] : TRAVEL), ...items.map(({ cue }) => cue + 0.6).filter(Number.isFinite));
+      const box = around(items.map((one) => this.where(scene, one, Math.min(settled, (scene.camera[i + 1]?.t ?? Infinity) - 0.02, scene.end - 0.05))));
+      if (!box) return;
+      // another camera shows the face and the hands of somebody, not the shoes
+      const face = (how || star) && !also.length && scene.kind === "stage" && alive(item.icon);
+      // and what is said meanwhile belongs to it
+      const said = this.told(scene).filter(({ item, t: at }) => items.includes(item) && at > t - 0.5 && at < (scene.camera[i + 1]?.t ?? Infinity)).map(({ r }) => r);
+      const view = around([face ? { ...box, h: box.h * 0.5 } : box, ...said])!;
+      const aim = face ? closeUp(pen, view, 3, said.length ? 0.96 : 0.74) : closeUp(pen, view, 2.2, said.length ? 0.96 : undefined);
+      known.push({ t, aim: scene.kind === "stage" ? held(aim, pen) : aim, near: aim.k > 1, how });
+    });
+    return known;
+  }
+
+  /** Where something of a scene is at a moment, while the camera sees all of it. */
+  where(scene: Scene, item: Item, t: number): Rect | undefined {
+    let scout = this.scouts.get(scene);
+    if (!scout) {
+      const [width, height] = [this.surface.width, this.surface.height].map((x) => Math.max(2, Math.round(x / 8)));
+      const { W, H } = this.pen;
+      scout = { pen: Object.assign(new Pen(createSurface(width, height).getContext("2d"), new Clock(), this.colours, width, height, this.pen.motion), { W, H, S: width / W }), t: NaN };
+      if (this.scouts.size > 5) this.scouts.delete(this.scouts.keys().next().value!);
+      this.scouts.set(scene, scout);
+    }
+    const { pen } = scout;
+    if (!(t >= scout.t && t < pen.clock.next)) {
+      pen.clock.set(t);
+      pen.begin();
+      pen.headed = "gone";
+      const { running } = this;
+      this.running = pen.clock;
+      this.things(pen, scene);
+      this.running = running;
+      scout.t = t;
+    }
+    if (scene.kind === "drawing") return partAt(pen, scene, safeArea(pen, captioned(this.view.video, scene) || Boolean(scene.yours)), item);
+    return around((item.from && item.to ? [item.from, item.to] : [item]).map((one) => {
+      let r: Rect | undefined;
+      // nobody has a name on a postcard
+      formsOf(one, t).some((form) => (r = shownAt(pen, scene.postcard ? { ...form, label: "" } : form)));
+      return r;
+    }));
+  }
+
+  /** Where it is then for whoever watches. */
+  seen(scene: Scene, item: Item, t: number): Rect | undefined {
+    const r = this.where(scene, item, t);
+    // these have looked for themselves
+    if (!r || OWN_CAMERA.test(scene.kind)) return r;
+    this.clock.set(t);
+    return seenBy(this.look(scene).aim, r);
+  }
+
+  private things(pen: Pen, scene: Scene, leaving?: Set<Item>): void {
     const area = safeArea(pen, captioned(this.view.video, scene) || Boolean(scene.yours));
     const custom = this.view.custom.get(scene);
     // after a cut, whoever is there from the start is there already
-    pen.there = scene.opts.enter === "cut" ? scene.start + 0.3 : scene.there ? scene.start : -1;
+    pen.there = comesWhole(scene) ? scene.start + 0.3 : scene.there ? scene.start : -1;
     pen.layer = scene.kind;
     if (custom) {
       pen.cues = this.names(scene, custom.path);
@@ -406,7 +694,6 @@ export class Composer {
       custom.draw(pen, scene, area, this.view);
       pen.g.restore();
     } else DRAW[scene.kind](pen, scene, area, this.view, leaving);
-    if (!bare) this.world(pen, scene);
   }
 
   /** The moments that a drawing may ask for by name. */
@@ -489,8 +776,8 @@ export class Composer {
     const [size, y] = [style.size * k, captionY(pen)];
     pen.layer = "caption";
     const { who } = line.words[0];
-    const hue = hueOf(this.view.video, this.view.plan, this.look, who);
-    const ink = hue === this.look.hi ? this.look.hiInk : inkOn(hue);
+    const hue = hueOf(this.view.video, this.view.plan, this.colours, who);
+    const ink = hue === this.colours.hi ? this.colours.hiInk : inkOn(hue);
     const left = pen.W / 2 - (total * k) / 2 - 30;
     if (!pen.hand) pen.box({ x: left, y: y - size * 0.86, w: total * k + 60, h: size * 1.72 }, 20, CAPTION.bg);
     // whoever is not the narrator has a name, unless it lights up under them on the stage. It is a tag at the corner of the
@@ -513,6 +800,7 @@ export class Composer {
   private below(scene: Scene): void {
     if (this.bare) return;
     const { pen, clock } = this;
+    if (!this.plain) this.written(scene);
     if (this.view.video.settings.captions === "on") this.caption();
     for (const { t, end, label } of scene.yours ?? []) {
       const from = Math.max(t, this.view.plan.captions.findLast(({ start }) => start < t)?.end ?? 0);
@@ -524,13 +812,82 @@ export class Composer {
       const r = { x: (pen.W - w) / 2, y: y - h / 2, w, h };
       const left = 1 - clock.p(from, end - from, linear);
       pen.put(pen.W / 2, y, { ...pen.enter(from), a: pen.p(from, 0.25) * (1 - pen.p(end - 0.2, 0.2)) }, () => {
-        pen.box(r, pen.hand ? 0 : 20, this.look.hi);
-        pen.block(text, { x: r.x + 30, y: r.y + 6, w: w - 60, h: h - 24 }, { ...style, min: 26, lines: 1, color: this.look.hiInk, align: "center", valign: "middle" });
+        pen.box(r, pen.hand ? 0 : 20, this.colours.hi);
+        pen.block(text, { x: r.x + 30, y: r.y + 6, w: w - 60, h: h - 24 }, { ...style, min: 26, lines: 1, color: this.colours.hiInk, align: "center", valign: "middle" });
         const track = { x: r.x + 30, y: r.y + h - 17, w: w - 60, h: 7 };
-        pen.box(track, 3.5, `${this.look.hiInk}33`);
-        if (left > 0.01) pen.box({ ...track, w: track.w * left }, 3.5, this.look.hiInk);
+        pen.box(track, 3.5, `${this.colours.hiInk}33`);
+        if (left > 0.01) pen.box({ ...track, w: track.w * left }, 3.5, this.colours.hiInk);
       });
     }
+  }
+
+  /** What television writes over a picture: its own sign, the news, and what the script asks for at a word. */
+  private written(scene: Scene): void {
+    const { ticker } = this.view.video.settings;
+    const lies = this.lies(scene);
+    if (lies?.what === "live") this.overlays.live(this.pen, lies.text ?? "", Boolean(scene.runs || (scene.opts.world && scene.opts.world !== "none")));
+    if (ticker) this.overlays.ticker(this.pen, ticker.split(/\s*\|\s*/).filter(Boolean));
+    const { pen, clock, overlays } = this;
+    const { directions } = scene;
+    if (!directions.length) return;
+    // the last picture of a film stays on the screen, with all that is on it
+    const end = scene === this.view.video.scenes.at(-1) ? Infinity : scene.end;
+    const of = (verb: Direction["verb"]) => directions.filter((one) => one.verb === verb);
+    /** The last of them that has come, unless it is the end. */
+    const last = (verb: Direction["verb"]) => {
+      const now = of(verb).findLast(({ t }) => clock.past(t));
+      return now?.seconds === 0 ? undefined : now;
+    };
+    const goes = { a: 1 - clock.p(end - 0.25, 0.25, linear) };
+    // below: who and where, one above the other
+    let bottom = floorOf(pen) - 34;
+    const name = last("name");
+    if (name) {
+      const until = Math.min(name.t + 4, of("name").find(({ t }) => t > name.t)?.t ?? Infinity, end);
+      if (!clock.past(until)) bottom -= overlays.name(pen, name.says!, name.t, until, bottom) + 18;
+    }
+    const place = last("place");
+    if (place) {
+      const until = Math.min(place.t + place.says!.join("").length / TYPED + 2.6, of("place").find(({ t }) => t > place.t)?.t ?? Infinity, end);
+      if (!clock.past(until)) overlays.place(pen, place.says!, place.t, until, bottom);
+    }
+    const frozen = last("freeze");
+    if (frozen?.says?.length) {
+      const [whom] = /^(?:stage|drawing)$/.test(scene.kind) ? frozen.items : [];
+      overlays.name(pen, frozen.says, frozen.t + 0.2, of("freeze").find(({ t }) => t > frozen.t)?.t ?? end, floorOf(pen) - 40, (whom && this.scene(frozen.t, () => this.at(scene, whom))) ?? true);
+    }
+    // in the corner: what runs, one below the other
+    const corner = signAt(pen).y;
+    let top = lies ? (lies.what === "live" ? corner + 50 : corner + 104) : scene.runs || (scene.opts.world && scene.opts.world !== "none") ? corner + 50 : corner - 40;
+    const again = this.moment(scene)?.again;
+    if (again) {
+      overlays.again(pen, top);
+      top += 84;
+    }
+    const [score, timer] = [last("score"), last("timer")];
+    pen.put(0, 0, goes, () => {
+      if (score) top = overlays.score(pen, directions.filter(({ verb, t }) => verb === "score" && t <= score.t).map(({ says, t }) => ({ t, rows: (says ?? []).flatMap((who, i, all) => (i % 2 ? [] : [[who, all[i + 1]] as [string, string]])) })), top);
+      if (timer) top = overlays.timer(pen, timer.seconds!, timer.t, top);
+      const messages = of("message");
+      const since = messages.findLastIndex(({ seconds, t }) => seconds === 0 && clock.past(t));
+      const all = messages.slice(since + 1);
+      if (all.length) overlays.messages(pen, all.map(({ says: [who, text] = [], t }) => ({ who, text, t })), this.beside(scene, all[0]), top);
+    });
+    for (const { t } of of("flash")) overlays.flash(pen, t);
+    for (const one of of("replay")) if (one.seconds) for (const at of [one.t, one.t + rerun(one, scene.start)]) overlays.band(pen, clock.p(at - 0.32, 0.64, inOutSine), at !== one.t);
+  }
+
+  /** On which side of the picture there is more room for a message. */
+  private sides = new Map<Direction, "left" | "right">();
+  private beside(scene: Scene, first: Direction): "left" | "right" {
+    let side = this.sides.get(first);
+    if (!side) {
+      const { W } = this.pen;
+      const all = scene.kind === "stage" ? this.scene(first.t, () => scene.items.flatMap((item) => (present(item, first.t) && this.at(scene, item)) || [])) : [];
+      const over = (from: number, to: number) => all.reduce((sum, { x, w, h }) => sum + Math.max(0, Math.min(x + w, to) - Math.max(x, from)) * h, 0);
+      this.sides.set(first, (side = over(0, W * 0.4) < over(W * 0.6, W) - 1 ? "left" : "right"));
+    }
+    return side;
   }
 
   /** Draws the frame at `t`, with the pictures of the recordings that are on it. */
@@ -538,7 +895,7 @@ export class Composer {
     const { scenes } = this.view.video;
     const { index, start } = scenes.findLast((s) => s.start <= t + 1e-6) ?? scenes[0];
     // the scene before is still leaving
-    const there = t < start + SWITCH ? scenes.slice(Math.max(0, index - 1), index + 1) : [scenes[index]];
+    const there = t < start + comesIn(scenes[index]) ? scenes.slice(Math.max(0, index - 1), index + 1) : [scenes[index]];
     for (const scene of there) await this.view.clips.get(scene)?.show(t);
     const prepare = new Set(there.map((scene) => this.view.custom.get(scene)?.prepare));
     for (const ready of prepare) await ready?.(this.view, t, this.pen.S);
@@ -560,60 +917,357 @@ export class Composer {
     clock.past(video.scenes[scene.index + 1]?.start ?? Infinity);
     const [own, last] = [this.view.custom.get(scene), before && this.view.custom.get(before)];
     const goesOn = own?.seamless && own.path === last?.path;
-    const switching = before && !goesOn && scene.opts.enter !== "cut" && t < scene.start + SWITCH;
+    const switching = (before || scene.entry) && !goesOn && scene.entry?.way !== "cut" && t < scene.start + comesIn(scene);
     const stays = Boolean(before && scene.title) && before.kind !== "title" && scene.kind !== "title" && before.title === scene.title && before.sub === scene.sub && (before.kind === "stage") === (scene.kind === "stage") && (before.kind !== "stage" || before.index > 0);
     pen.headed = stays ? "stays" : "comes";
-    const [old, now] = [before ? groundOf(video, this.look, before) : "", groundOf(video, this.look, scene)];
-    // the picture behind a title comes to rest where it goes on
-    const nearer = ({ behind, start, end }: Scene) => (behind ? 1 + (pen.motion === "calm" ? 0.025 : 0.06) * (1 - clock.p(start, end - start, inOutSine)) : 1);
-    if (switching && scene.there) {
-      // it gets its colours, while the words go
-      this.lay(now, 1);
-      this.content(pen, scene);
-      this.lay(old, 1 - clock.p(scene.start, SWITCH, inOutSine));
-      this.leave(before, scene, clock.p(scene.start, 0.3, linear));
+    const [old, now] = [before ? groundOf(video, this.colours, before) : "", groundOf(video, this.colours, scene)];
+    // two whole pictures, if the script says how one follows the other, or if each has a light of its own
+    const by = switching ? this.turnTo(before, scene) : undefined;
+    if (by) {
+      this.film(pen, scene);
+      const { surface, pen: leaving } = this.other();
+      leaving.headed = "stays";
+      if (before) this.film(leaving, before);
+      else leaving.box({ x: 0, y: 0, w: pen.W, h: pen.H }, 0, "#000000");
+      turn(pen, this.surface, surface, by, clock.p(scene.start, comesIn(scene), linear), /^(?:iris|zoom|star)$/.test(by.way) ? this.goal(by, before, scene) : undefined);
       this.corner(scene, before);
       this.below(scene);
       return;
     }
-    if (switching && old !== now) this.lay(old, 1, nearer(before));
-    this.lay(now, switching && old !== now ? clock.p(scene.start, SWITCH, inOutSine) : 1, nearer(scene));
-    if (switching) {
+    if (switching && before && scene.there) {
+      // it gets its colours, while the words go
+      this.film(pen, scene);
+      this.lay(pen, old, 1 - clock.p(scene.start, SWITCH, inOutSine));
+      this.leave(before, clock.p(scene.start, 0.3, linear));
+      this.corner(scene, before);
+      this.below(scene);
+      return;
+    }
+    if (switching && before) {
+      const [far, close] = [this.ground(before), this.ground(scene)];
+      // the same ground stays, unless the camera sees another part of it
+      const other = old !== now || Math.hypot(...ends(far, pen).map((x, i) => x - ends(close, pen)[i])) > 1;
       const inPlace = IN_PLACE[scene.kind] && IN_PLACE[scene.kind] === IN_PLACE[before.kind];
       // a photo dissolves over the whole old picture
       const covered = (scene.kind === "photos" && scene.opts.style !== "prints") || scene.kind === "atlas";
       const gone = inPlace || covered ? +(clock.p(scene.start, covered ? SWITCH : 0.45, linear) >= 1) : clock.p(scene.start, 0.3, linear);
-      if (gone < 1) this.leave(before, scene, gone);
-    }
-    this.content(pen, scene);
+      this.film(pen, scene, () => {
+        if (other) this.lay(pen, old, 1, far);
+        this.lay(pen, now, other ? clock.p(scene.start, SWITCH, inOutSine) : 1, close);
+      }, () => {
+        if (gone < 1) this.leave(before, gone);
+        this.content(pen, scene);
+      });
+    } else this.film(pen, scene);
     this.corner(scene, before);
     this.below(scene);
   }
 
-  /** The scene before, fading out as one picture. */
-  private leave(before: Scene, scene: Scene, gone: number): void {
-    const { width, height } = this.surface;
-    if (!this.leaving) {
-      const surface = createSurface(width, height);
-      this.leaving = { surface, pen: new Pen(surface.getContext("2d"), this.clock, this.look, width, height, this.pen.motion) };
+  /** Where the ground of a scene is. The picture behind a title comes to rest where it goes on, and any other ground follows the camera from
+   *  afar. */
+  private ground(scene: Scene): Aim {
+    const { pen, clock } = this;
+    const { behind, start, end } = scene;
+    if (behind) return { ...whole(pen), k: 1 + (pen.motion === "calm" ? 0.025 : 0.06) * (1 - clock.p(start, end - start, inOutSine)) };
+    const { aim, slow } = this.look(scene);
+    return further(pen, slow ? over(slow, aim) : aim, scene.kind === "stage" ? 0.6 : 0.35);
+  }
+
+  /** All of a scene as it is filmed: the ground and what is on it, in its light and its weather. */
+  private film(pen: Pen, scene: Scene, ground = () => this.lay(pen, groundOf(this.view.video, this.colours, scene), 1, this.ground(scene)), things = () => this.content(pen, scene)): void {
+    if (this.plain) {
+      ground();
+      things();
+      return this.card(pen, scene);
     }
-    const { surface, pen } = this.leaving;
+    const surface = pen === this.pen ? this.surface : this.leaving!.surface;
+    const { clock } = this;
+    const shoot = () => {
+      const split = this.split(scene);
+      if (!split || split.p < 1) this.shoot(pen, surface, scene, ground, things);
+      if (split) this.panels(pen, surface, scene, split);
+    };
+    const moment = this.moment(scene);
+    if (!moment) shoot();
+    else {
+      const { frozen, t, seen } = moment;
+      const [whom] = frozen?.items ?? [];
+      const r = whom && this.scene(t, () => this.at(scene, whom));
+      clock.at(t, shoot, seen);
+      if (whom && r) this.stopped(pen, surface, scene, whom, r, frozen!.t);
+    }
+    this.graded(pen, surface, scene);
+    this.card(pen, scene);
+    const lies = this.lies(scene);
+    if (lies && lies.what !== "live") this.overlays.over(pen, surface, lies, lies.since, this.view.video.settings.ticker && !upright(pen) ? TICKER : 0);
+  }
+
+  /** The name on a postcard, for which there has to be room as long as it is seen. */
+  private card(pen: Pen, scene: Scene): void {
+    if (!scene.postcard) return;
+    let free = this.cards.get(scene);
+    if (!free && scene.items.length) {
+      const { W, H } = pen;
+      const { plain } = this;
+      // where the camera has them, also for the checks, which look at a picture without one
+      this.plain = false;
+      const ground = (H * (placesOf(scene.opts.bg)[0]?.horizon ?? 70)) / 100;
+      const all = [scene.start + 0.05, scene.end - 0.05].flatMap((t) => this.scene(t, () => scene.items.flatMap((item) => this.at(scene, item) ?? [])));
+      this.plain = plain;
+      const [top, foot] = [Math.min(ground, ...all.map(({ y }) => y)), Math.max(ground, ...all.map(({ y, h }) => y + h))];
+      const { ticker } = this.view.video.settings;
+      const said = captioned(this.view.video, scene);
+      free = { above: [H * (H > W ? 0.11 : 0.06), top - 26], below: [foot + 26, said ? floorOf(pen) - 10 : H * (H > W ? 0.86 : 0.965) - (ticker ? TICKER : 0)] };
+      this.cards.set(scene, free);
+    }
+    lettering(pen, scene, free);
+  }
+  private cards = new WeakMap<Scene, Free>();
+
+  /** What `of` finds at another moment, without any trace on the clock. */
+  private scene<T>(t: number, of: () => T): T {
+    let found: T;
+    this.clock.at(t, () => (found = of()), () => Infinity);
+    return found!;
+  }
+
+  /** The moment of a scene that is seen instead of this one, where the picture has been stopped or goes back a little. `seen`: when a later
+   *  one of its moments comes. */
+  private moment({ directions, start }: Scene): { t: number; seen: (t: number) => number; frozen?: Direction; again?: Direction } | undefined {
+    const last = directions.findLast(({ verb, t }) => /^(?:freeze|replay)$/.test(verb) && this.clock.past(t));
+    if (!last || last.seconds === 0) return undefined;
+    if (last.verb === "freeze") return { t: last.t, seen: () => Infinity, frozen: last };
+    const [from, long] = [Math.max(start, last.t - last.seconds!), rerun(last, start)];
+    if (this.clock.past(last.t + long)) return undefined;
+    return { t: from + (this.clock.t - last.t) * SLOW, seen: (t) => last.t + (t - from) / SLOW, again: last };
+  }
+
+  /** A picture that has stopped: grey, but for the one whom it is about. */
+  private stopped(pen: Pen, surface: Surface, scene: Scene, item: Item, r: Rect, since: number): void {
+    const { surface: copy, pen: on } = this.spare(pen);
+    const cut = /^(?:stage|flow|board)$/.test(scene.kind);
+    if (cut) {
+      // the same picture once more, with nobody else in it
+      [on.only, on.nameless] = [item, true];
+      this.scene(since, () => this.content(on, scene));
+      [on.only, on.nameless] = [undefined, false];
+    } else on.g.drawImage(surface as unknown as CanvasImageSource, 0, 0, pen.W, pen.H);
+    this.overlays.star(pen, surface, copy, r, cut, this.clock.p(since, 0.22, linear), this.clock.p(since + 0.05, 0.35, outBack));
+  }
+
+  /** The colour that lies over the picture, of which there are two while it changes. */
+  private graded(pen: Pen, surface: Surface, scene: Scene): void {
+    const { hues: all } = huesOf(scene);
+    const i = all.findLastIndex(({ t }) => t === -Infinity || this.clock.past(t));
+    this.clock.past(all[i + 1]?.t ?? Infinity);
+    const { grade, t, items } = all[i];
+    const p = this.clock.p(t, 0.8, inOutSine);
+    const before = p < 1 && all[i - 1].grade !== grade ? all[i - 1].grade : undefined;
+    if (before === undefined) {
+      if (grade !== "off") this.air.grade(pen, surface, grade);
+    } else {
+      const { surface: copy, pen: on } = this.spare(pen);
+      on.g.drawImage(surface as unknown as CanvasImageSource, 0, 0, pen.W, pen.H);
+      if (before !== "off") this.air.grade(on, copy, before);
+      if (grade !== "off") this.air.grade(pen, surface, grade);
+      pen.g.save();
+      pen.g.globalAlpha = 1 - p;
+      pen.g.drawImage(copy as unknown as CanvasImageSource, 0, 0, pen.W, pen.H);
+      pen.g.restore();
+    }
+    if (grade !== "glamour") return;
+    this.overlays.sparkles(pen, items.flatMap((item) => this.at(scene, item) ?? [])[0], t === -Infinity ? scene.start : t);
+  }
+
+  /** A second picture of the same size, empty. */
+  private second?: { surface: Surface; pen: Pen };
+  private spare(like: Pen): { surface: Surface; pen: Pen } {
+    const { width, height } = this.surface;
+    if (!this.second) {
+      const surface = createSurface(width, height);
+      this.second = { surface, pen: new Pen(surface.getContext("2d"), this.clock, this.colours, width, height, like.motion) };
+    }
+    const { pen } = this.second;
     pen.g.setTransform(1, 0, 0, 1, 0, 0);
     pen.g.clearRect(0, 0, width, height);
     pen.begin();
+    return this.second;
+  }
+
+  /** What lies over the picture right now, and since when. */
+  private lies({ overlay, directions, start }: Scene): (Overlay & { since: number }) | undefined {
+    const now = directions.findLast(({ overlay, t }) => overlay && this.clock.past(t));
+    if (now) return now.overlay!.what === "off" ? undefined : { ...now.overlay!, since: now.t };
+    return overlay && { ...overlay, since: overlay.since ?? start };
+  }
+
+  private shoot(pen: Pen, surface: Surface, scene: Scene, ground: () => void, things: () => void): void {
+    ground();
+    const [lit, spots, falls] = [this.lit(scene), this.spots(scene), this.falls(scene)];
+    const place = /^(?:stage|custom)$/.test(scene.kind) ? placesOf(scene.opts.bg)[0] : undefined;
+    const kind: Ground = place ? { horizon: (pen.H * place.horizon) / 100 } : /^(?:drawing|photos)$/.test(scene.kind) || (scene.kind === "stage" && scene.opts.bg) ? "picture" : scene.kind === "stage" ? { horizon: pen.H * 0.7 } : "paper";
+    const dark = isDim(lit) || brightness(place ? place.sky[0] : this.colours.bg[0]) < 0.2;
+    const t = this.clock.t - (scene.since ?? scene.start);
+    this.air.light(pen, lit, spots, kind, true);
+    const [night, dusk] = ["night", "dusk"].map((tone) => lit.reduce((sum, { light, share }) => sum + (light.tone === tone ? share : 0), 0));
+    pen.lamps = Math.min(1, night + dusk * 0.7);
+    if (place) for (const [what, a] of [["rooms", pen.lamps], ["stars", night]] as const) if (a > 0.004) this.lay(pen, `${what} ${groundOf(this.view.video, this.colours, scene)}`, a, this.ground(scene));
+    for (const { what, a } of falls) weather(pen, what, t, a, false, dark);
+    things();
+    pen.lamps = 0;
+    const whip = !scene.camera.some(({ how }) => how === "whip") ? undefined : scene.kind === "drawing" ? thrownAt(pen, scene, safeArea(pen, captioned(this.view.video, scene) || Boolean(scene.yours))) : thrown(pen, this.stops(scene));
+    if (whip) smear(pen, surface, whip.sideways, whip.fast);
+    this.focus(pen, surface, scene);
+    this.air.light(pen, lit, spots, kind, false);
+    for (const { what, a } of falls) weather(pen, what, t, a, true, dark);
+  }
+
+  /** Whom a split screen shows right now, and how far their parts of it have come in. */
+  private split({ directions }: Scene): { items: Item[]; p: number } | undefined {
+    const all = directions.filter(({ verb }) => verb === "split");
+    const i = all.filter(({ t }) => this.clock.past(t)).length - 1;
+    if (i < 0) return undefined;
+    const { items, t } = all[i];
+    if (items.length) return { items, p: all[i - 1]?.items.length ? 1 : this.clock.p(t, 0.45, inOutCubic) };
+    const p = 1 - this.clock.p(t, 0.4, inOutCubic);
+    return all[i - 1]?.items.length && p > 0 ? { items: all[i - 1].items, p } : undefined;
+  }
+  private panel?: Aim;
+  /** Several of them beside each other, each in a part of the picture that comes in from its side. */
+  private panels(pen: Pen, surface: Surface, scene: Scene, { items, p }: { items: Item[]; p: number }): void {
+    const { g, W } = pen;
+    const all = panelsOf(pen, items.length);
+    const speaks = this.view.plan.words.findLast(({ w, s }) => w && s <= this.clock.t)?.who;
+    // on a stage the names stand below those who are seen; elsewhere they are in the boxes
+    pen.nameless = scene.kind === "stage";
+    items.forEach((item, i) => {
+      const r = all[i];
+      const box = this.where(scene, item, this.clock.t);
+      this.clock.next = Math.min(this.clock.next, this.scouts.get(scene)?.pen.clock.next ?? Infinity);
+      const face = scene.kind === "stage" && alive(item.icon);
+      const away = (1 - p) * (i < items.length / 2 ? -r.x - r.w - 6 : W - r.x + 6);
+      g.save();
+      g.translate(away, 0);
+      g.beginPath();
+      g.rect(r.x, r.y, r.w, r.h);
+      g.clip();
+      this.panel = box ? panelAim(pen, face ? { ...box, h: box.h * 0.55 } : box, r) : whole(pen);
+      this.shoot(pen, surface, scene, () => this.lay(pen, groundOf(this.view.video, this.colours, scene), 1, this.ground(scene)), () => this.content(pen, scene));
+      this.panel = undefined;
+      pen.layer = `split ${i}`;
+      const free = freeIn(pen, r);
+      const hue = speaks && speaks.toLowerCase() === item.label.toLowerCase() ? hueOf(this.view.video, this.view.plan, this.colours, speaks) : "#FFFFFF";
+      if (item.label && box && pen.nameless) pen.chip(item.label, r.x + r.w / 2, free.y + free.h - 40, { size: 34, fill: hue, ink: inkOn(hue) });
+      g.restore();
+      // the line between two of them moves with them
+      g.fillStyle = "#FFFFFF";
+      const edge = i < items.length / 2 ? r.x + r.w : r.x;
+      if (edge > 1 && edge < W - 1) g.fillRect(edge + away - 6, r.y, 12, r.h);
+      if (r.y > 1) g.fillRect(r.x + away, r.y - 6, r.w, 12);
+    });
+    pen.nameless = false;
+  }
+
+  /** How a scene takes the place of the one before, if both have to be whole pictures for that. */
+  private turnTo(before: Scene | undefined, scene: Scene): Turn | undefined {
+    if (this.plain) return undefined;
+    // in the light of the scene before, a word that is there already gets its colours in another way
+    const lit = before && (!sameAir(before, scene) || (scene.there && (scene.light || scene.weather || scene.grade)));
+    return scene.entry ?? (lit ? { way: "dissolve" } : undefined);
+  }
+
+  /** What a circle opens on, or a zoom goes into: something of either scene, or a word that can be read there. */
+  private goal({ way, on, text }: Turn, before: Scene | undefined, scene: Scene): [number, number] | undefined {
+    const [here, pen] = before && (way === "zoom" || !scene.items.includes(on!)) ? [before, this.leaving!.pen] : [scene, this.pen];
+    const seen = on && this.at(here, on);
+    if (seen) return [seen.x + seen.w / 2, seen.y + seen.h / 2];
+    // what a word names is mostly above it
+    const word = text && pen.drawn.find((d) => d.text.toLowerCase().includes(text.toLowerCase()));
+    return word ? [word.x + word.w / 2, word.y - word.h] : undefined;
+  }
+
+  /** Where something is in the picture right now. */
+  private at(scene: Scene, item: Item): Rect | undefined {
+    const r = this.where(scene, item, this.clock.t);
+    // whatever is on its way there takes the light along
+    this.clock.next = Math.min(this.clock.next, this.scouts.get(scene)?.pen.clock.next ?? Infinity);
+    if (!r) return undefined;
+    const { aim, slow } = this.look(scene);
+    const now = slow ? over(slow, aim) : aim;
+    return seenBy(now, r);
+  }
+
+  /** The light of a scene right now, of which there are two while it changes. */
+  private lit({ light, directions }: Scene): Lit[] {
+    const all: Lit[] = [{ light: light ?? DAY, share: 1 }];
+    for (const { light: next, t } of directions) if (next) {
+      const p = this.clock.p(t, 1.4, inOutSine);
+      if (!p) break;
+      for (const lit of all) lit.share *= 1 - p;
+      all.push({ light: next, share: p });
+    }
+    return all.filter(({ share }) => share > 0);
+  }
+  /** Who stands in a beam of light, and what gives light. */
+  private spots(scene: Scene): Spot[] {
+    const before = this.view.video.scenes[scene.index - 1];
+    const burns = before && !comesWhole(scene) && sameAir(before, scene);
+    return this.lit(scene).flatMap(({ light, share }) => [...light.on.map((item) => ({ item, lamp: false })), ...light.lamps.map((item) => ({ item, lamp: true }))].flatMap(({ item, lamp }) => {
+      const r = this.at(scene, item);
+      return r ? [{ r, lamp, a: share * (Number.isFinite(item.cue) && !(burns && light === scene.light) ? this.clock.p(item.cue, 0.5) : 1) }] : [];
+    }));
+  }
+  /** What falls right now, and how much of it. */
+  private falls({ weather, directions }: Scene): { what: string; a: number }[] {
+    const { clock } = this;
+    const all = [{ what: weather ?? "off", a: 1 }];
+    for (const { weather: next, t } of directions) if (next) {
+      const p = clock.p(t, 1.4, linear);
+      if (!p) break;
+      for (const one of all) one.a *= 1 - p;
+      all.push({ what: next, a: p });
+    }
+    const there = all.filter(({ what, a }) => what !== "off" && a > 0.004);
+    if (there.length) clock.live();
+    return there;
+  }
+
+  /** Leaves what the script wants to be looked at sharp, and nothing else. */
+  private focus(pen: Pen, surface: Surface, scene: Scene): void {
+    if (this.plain) return;
+    const all = scene.directions.filter(({ verb }) => verb === "focus");
+    all.forEach(({ items, t }, i) => {
+      const a = this.clock.p(t, 0.5, inOutSine) * (1 - this.clock.p(all[i + 1]?.t ?? Infinity, 0.5, inOutSine));
+      // whatever is said has to be read, whoever says it
+      const said = around(pen.drawn.filter(({ layer, alpha }) => layer.startsWith("bubble ") && alpha > 0.05));
+      if (items.length && a > 0) this.air.focus(pen, surface, [...items.flatMap((item) => this.at(scene, item) ?? []), ...(said ? [said] : [])], a);
+    });
+  }
+
+  /** The surface for the scene before, which leaves. */
+  private other(): { surface: Surface; pen: Pen } {
+    const { width, height } = this.surface;
+    if (!this.leaving) {
+      const surface = createSurface(width, height);
+      this.leaving = { surface, pen: new Pen(surface.getContext("2d"), this.clock, this.colours, width, height, this.pen.motion) };
+    }
+    const { pen } = this.leaving;
+    pen.g.setTransform(1, 0, 0, 1, 0, 0);
+    pen.g.clearRect(0, 0, width, height);
+    pen.begin();
+    return this.leaving;
+  }
+
+  /** The scene before, fading out as one picture. */
+  private leave(before: Scene, gone: number): void {
+    const { surface, pen } = this.other();
     pen.headed = this.pen.headed === "stays" ? "gone" : "goes";
     this.content(pen, before, handedOver(pen, before, this.view));
+    this.card(pen, before);
     const { g, W, H, motion } = this.pen;
-    const into = /^zoom\s+(.+)$/i.exec(scene.opts.enter ?? "")?.[1];
-    const target = into && pen.drawn.find((d) => d.text.toLowerCase().includes(into.toLowerCase()));
     g.save();
     g.globalAlpha = 1 - gone;
-    if (target) {
-      const [x, y, k] = [target.x + target.w / 2, target.y - target.h, 1 + 1.6 * this.clock.p(scene.start, 0.45, inOutCubic)];
-      g.translate(x, y);
-      g.scale(k, k);
-      g.translate(-x, -y);
-    } else if (motion !== "calm" && gone > 0) g.translate(0, -26 * gone);
+    if (motion !== "calm" && gone > 0) g.translate(0, -26 * gone);
     g.drawImage(surface as unknown as CanvasImageSource, 0, 0, W, H);
     g.restore();
   }

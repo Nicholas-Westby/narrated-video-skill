@@ -2,7 +2,7 @@
 // they are alive. Their moves are in `diagram.ts`, which `flow` scenes share.
 import type { Pen } from "../pen.ts";
 import { findItem } from "../script.ts";
-import { BACKDROPS } from "../styles.ts";
+import { placesOf } from "../styles.ts";
 import type { Item, Rect, Scene } from "../types.ts";
 import { safeArea, signAt, wide, upright } from "./common.ts";
 import { type Motion, bodyOf, bottomOf, figure, fits, handAt, rolls, tallness, turned, walks } from "./figure.ts";
@@ -99,7 +99,7 @@ function firstHand(pen: Pen, scene: Scene, by: Node, carried: Item[]): -1 | 1 {
 export function placeStage(pen: Pen, scene: Scene, nodes: Item[], old: (Node & { now: [number, number] })[] = []): Node[] {
   const box = stageArea(pen);
   const loose = nodes.filter((node) => !node.at && !node.near && !node.was);
-  const ground = (pen.H * (BACKDROPS[scene.opts.bg]?.horizon ?? 70)) / 100;
+  const ground = (pen.H * (placesOf(scene.opts.bg)[0]?.horizon ?? 70)) / 100;
   const plate = titlePlate(pen, scene).r;
   const lay = (crowd: number): Node[] => {
     const placed: Node[] = [];

@@ -2,6 +2,7 @@
 // A photo that would lose too much that way is shown whole, over a blurred copy of itself. `style: prints` lays paper
 // prints on a table instead, one after the other.
 import { type Picture, type Surface, createSurface } from "../canvas.ts";
+import { comesWhole } from "../cinema.ts";
 import { inOutSine, linear, outCubic } from "../clock.ts";
 import type { Pen } from "../pen.ts";
 import type { Item, Rect, Scene } from "../types.ts";
@@ -79,7 +80,7 @@ export function photos(pen: Pen, scene: Scene, area: Rect, view: View): void {
   all.forEach(({ item, from, to }, i) => {
     if (!clock.past(from) || clock.past(to + (i + 1 < all.length ? FADE : 1e9))) return;
     // the first photo of the film is there; every other one dissolves over what was there before it
-    const a = i || (scene.index && !scene.there && scene.opts.enter !== "cut") ? pen.p(from, FADE, inOutSine) : 1;
+    const a = i || (scene.index && !scene.there && !comesWhole(scene)) ? pen.p(from, FADE, inOutSine) : 1;
     pen.layer = `photo ${i + 1}`;
     pen.put(W / 2, H / 2, { a }, () => {
       const held = view.album.get(item);

@@ -251,6 +251,8 @@ export interface Scene {
   code: { lang: string; lines: string[]; /** The line of its fence. */ line?: number };
   /** What a drawing consists of. */
   drawing?: Drawing;
+  /** `## postcard:`: a stage that is seen from outside for a moment, with its title in large letters. */
+  postcard?: true;
   /** `## home:`: the scene that the film comes back to. From the second visit on, its items know what they were (`was`). */
   home?: true;
   clip?: Clip;
@@ -263,7 +265,21 @@ export interface Scene {
   /** When somebody else begins to speak. */
   turns: number[];
   /** {zoom Name} and {zoom out}: where the camera looks. On a map it may be something that is no item: {zoom Europe}. */
-  camera: { item: Item | null; t: number; view?: string }[];
+  camera: { item: Item | null; t: number; view?: string; /** What is looked at together with it. */ also?: Item[]; how?: Cut; /** A star: the face, and not all of them. */ star?: true }[];
+  /** How it is lit when it begins, what falls from its sky, and the colour that lies over all of it. */
+  light?: Light;
+  weather?: string;
+  grade?: string;
+  /** What the narration asks of those who film. */
+  directions: Direction[];
+  /** The time from which it has rained like this: that of an earlier scene, if nothing has changed since. */
+  since?: number;
+  /** What lies over it: which camera has taken it, or on which channel it is. */
+  overlay?: Overlay;
+  /** How it takes the place of the scene before. */
+  entry?: Turn;
+  /** `camera:` how it moves slowly all the while, and what that is about. */
+  drift?: { way: "push" | "pull" | "left" | "right" | "up" | "down" | "follow" | "cuts" | "drift" | "still"; on?: Item };
   /** Days: what the voice speaks of, one after the other; of the whole day where there is no item. Marks are `sure`. `over`: of its end. */
   focus?: { item?: Item; t: number; sure?: boolean; over?: boolean }[];
   /** Large type: what is on screen, one after the other. */
@@ -320,7 +336,25 @@ export interface Scene {
 }
 
 /** A `{...}` mark that names an item: its time arrives as the cue `mN`, N being its place in the list. */
-export interface Mark { scene: number; item: Item | null; verb: string; arg: string; line: number; inside?: boolean; side?: -1 | 1 }
+/** How a scene is lit: the time of day, who stands in a beam of light, and what gives light itself. */
+export interface Light { tone: "day" | "dawn" | "dusk" | "night" | "dark"; on: Item[]; lamps: Item[] }
+/** What television lays over a picture, and what is written there: `overlay: cctv | Back door`. */
+export interface Overlay { what: string; text?: string; /** When this camera has begun, perhaps in an earlier scene. */ since?: number }
+/** Something for the camera, the light, the weather, or for those who write on the picture, at a word. */
+export interface Direction {
+  verb: "focus" | "shake" | "light" | "weather" | "split" | "overlay" | "grade" | "glamour" | "flash" | "freeze" | "replay" | "name" | "place" | "message" | "timer" | "score";
+  items: Item[]; t: number; light?: Light; weather?: string; overlay?: Overlay; grade?: string;
+  /** What is written on the picture, part by part. */
+  says?: string[];
+  /** How long: what a timer begins with, and how much is seen again. */
+  seconds?: number;
+}
+/** How the camera gets to what it looks at, where it does not travel there: at once, thrown around, or with a quick zoom. */
+export type Cut = "cut" | "whip" | "snap";
+/** From one scene to the next. `on`: what it opens on or goes into, and `text`: as the script calls it. */
+export interface Turn { way: "cut" | "dissolve" | "black" | "wipe" | "slide" | "iris" | "whip" | "zoom" | "star" | "clock" | "ripple" | "static"; side?: "left" | "right" | "up" | "down"; text?: string; on?: Item }
+
+export interface Mark { scene: number; item: Item | null; verb: string; arg: string; line: number; inside?: boolean; side?: -1 | 1; also?: Item[]; how?: Cut; direction?: Omit<Direction, "t"> }
 
 export interface Settings {
   title: string;
@@ -342,6 +376,13 @@ export interface Settings {
   captions: string;
   motion: string;
   metaphor: string;
+  /** How the camera moves, which colour lies over the picture, and how one scene follows another, wherever a scene says nothing about it. */
+  camera: string;
+  grade: string;
+  enter: string;
+  /** What lies over the picture where a scene says nothing about it, and the news that run below all of them: "Soup sold out | The cook is sorry". */
+  overlay: string;
+  ticker: string;
   accent: string;
   /** One of the families that are here, or font files. */
   font: string;

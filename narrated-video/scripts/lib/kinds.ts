@@ -17,7 +17,7 @@ export interface Kind {
 }
 
 /** Options every scene takes. */
-export const COMMON = ["bg", "hold", "world", "enter", "icon", "music", "sound", "source", "dial", "try", "views"];
+export const COMMON = ["bg", "hold", "world", "enter", "icon", "music", "sound", "source", "dial", "try", "views", "camera", "light", "weather", "grade", "overlay", "sting"];
 
 export const KINDS: Record<string, Kind> = {
   title: { about: "a big statement: hook, chapter, punchline, ending", items: "none", opts: ["image"], max: 0, example: "## title: Why is it slow? | One cook, forty orders\nicon: 🐢", more: "If a stage, a screenshot, photos or a map come next, it lies over their first picture, out of focus, and the last title of a film over what was seen last. bg: none keeps it on a plain ground; so does a question that the next picture would answer.\n  If the voice speaks of \"the first point\" of the list before it, or names one, that point comes back." },
@@ -27,6 +27,7 @@ export const KINDS: Record<string, Kind> = {
   recap: { about: "what to remember: each point with the moment of the film in which it could be seen", items: "plain", opts: ["show"], max: 4, example: "- Names are for people", more: "The moment is found by the words and the icon of the point, so name things as they were named before. A point that no scene has shown has its icon.\n  show: build   each comes to its place and stays there   show: all   everything is there from the start" },
   flow: { about: "boxes and arrows, laid out for you", items: "diagram", opts: ["layout", "show"], max: 12, example: "- 💻 Browser\n- 📖 Resolver\n- Browser -> Resolver: where is it?", more: "layout: auto, row, column, circle, hub (the item with the most arrows in the middle)   show: all (everything is there from the start)" },
   stage: { about: "actors on a backdrop, for a metaphor or a story", items: "diagram", opts: ["limit"], max: 12, example: "bg: kitchen\n- 👩‍🍳 Cook at 25\n- 🔑 Key on Cook\n- 🙂 Guest at 75\n- 🧾 Orders at 50,35 x5", more: "at 25: on the ground, 25% from the left; at 50,35: in the air, 35% from the top; on Cook: in their hand (a hat on the head, a badge on the chest), and {Key: to Guest} hands it over; at Cook: beside them; also size 1.5, hidden\n  at -10 or at 110: waits outside, and {Guest: to 60} walks in; {Guest: to 110} walks out\n  an emoji alone has no name on screen: - 🌳 at 10, {🌳: shake}\n  people and animals get a body: {Guest: to Cook} walks, {Guest: say \"Hi\"} or {Guest: say 😡} speaks, {Guest: swap 😱} changes the face of a smiley\n  {Orders: count 9}  {Cook: stamp \"Closed\"}  all actions: nv help marks   places: nv help backdrops" },
+  postcard: { about: "a place from outside, for three seconds, before what happens there: its name in large letters. Needs no narration", items: "diagram", opts: [], max: 5, example: "## postcard: The harbour | 6:40 in the morning\nsting: scene\n- 🚢 Ferry at 60", more: "The place (bg:), the house in its middle (icon: 🏨) and the light come from the words, unless the script says them; everything that a stage takes works here, too: weather, enter, camera. What stands there has no name tag." },
   board: { about: "panels with things in them that move, change and vanish: what goes on inside a system", items: "board", opts: [], max: 20, example: "- 🧠 Memory | fast, but forgets\n- 💾 Disk | slow, but it stays\n- Ana: 500 in Disk\n- 📝 Ana 500 to 400 in Disk", more: "All of it is there from the start, except what the narration brings in: {Ana 500 to 400}. Up to 6 panels, best 2 or 3.\n  A name means the newest thing of that name; {Ana in Disk: glow} is the one there. What has a value replaces the one of the same name where it arrives.\n  A board without panels of its own goes on where the last board ended, so a line for something new belongs into the scene where it comes; \"- ...\" says the same when you add a panel.\n  Whatever the voice tells needs its mark at that word, or the board stays as it was: Ana {Ana: 400} pays.   Icons tell owners apart: 🟦 🟧." },
   question: { about: "a question with 2 to 4 answers, time to think, and then the right one", items: "choice", opts: ["think", "answer"], max: 4, example: "- The red one\n- [x] The blue one | its wheels are further apart\n- Both are the same", more: "The answers are there from the start. {answer} in the narration shows the right one; without it, it comes after the last question that is asked. Before it the voice waits; think: 5 makes that five seconds instead of three." },
   compare: { about: "two columns, row by row", items: "pair", opts: ["left", "right", "win", "show"], max: 5, example: "left: 🧱 Before\nright: 🧩 After\n- 40 minutes | 4 minutes", more: "Row by row: the question changes, and both answers with it; then all rows together. Two amounts are drawn to one scale.\n  The name of a row comes with its word or {Time}, each answer with its own words. So say both answers right behind the name, or their boxes wait empty. show: all has everything there from the start\n  win: left or right gets a tick at the end; win: none if neither is better, then both look the same; \"- Time | 40 minutes | 4 minutes\" gives the row a name" },
@@ -75,17 +76,17 @@ export const ACTS: Record<string, string> = {
 };
 
 export const SETTINGS: Record<string, string> = {
-  title: "", idea: "", format: "", home: "", type: "", approach: "", look: "", voice: "", voices: "", speed: "", length: "", size: "1080p", fps: "30", captions: "on", motion: "", metaphor: "", accent: "", font: "", say: "", lexicon: "", music: "", facts: "", sounds: "", before: "", note: "", next: "", artifact: "",
+  title: "", idea: "", format: "", home: "", type: "", approach: "", look: "", voice: "", voices: "", speed: "", length: "", size: "1080p", fps: "30", captions: "on", motion: "", camera: "", grade: "", enter: "", overlay: "", ticker: "", metaphor: "", accent: "", font: "", say: "", lexicon: "", music: "", facts: "", sounds: "", before: "", note: "", next: "", artifact: "",
 };
 
 /** Other words for the same. */
 export const SAME_SETTING: Record<string, string> = { duration: "length", theme: "look", style: "approach", persona: "voice", narrator: "voice", speakers: "voices", subtitles: "captions", source: "note", sources: "note", credits: "note" };
 
 export const SIZES: Record<string, [number, number]> = {
-  "1080p": [1920, 1080], "720p": [1280, 720], vertical: [1080, 1920], "vertical-720p": [720, 1280], square: [1080, 1080],
+  "1080p": [1920, 1080], "720p": [1280, 720], vertical: [1080, 1920], "vertical-720p": [720, 1280], square: [1080, 1080], cinema: [1920, 804],
 };
 /** Other words for the same. */
-const SAME_SIZE: Record<string, string> = { portrait: "vertical", upright: "vertical", landscape: "1080p", wide: "1080p", horizontal: "1080p" };
+const SAME_SIZE: Record<string, string> = { widescreen: "cinema", portrait: "vertical", upright: "vertical", landscape: "1080p", wide: "1080p", horizontal: "1080p" };
 /** Width and height for a name, or for any "1080x1350". The encoder needs even numbers. */
 export function sizeOf(name: string): [number, number] | undefined {
   const size = Object.hasOwn(SAME_SIZE, name) ? SAME_SIZE[name] : name;

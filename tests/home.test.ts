@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { Composer } from "../narrated-video/scripts/lib/compose.ts";
 import { effectsOf } from "../narrated-video/scripts/lib/effects.ts";
 import { homeOf } from "../narrated-video/scripts/lib/home.ts";
 import { help } from "../narrated-video/scripts/lib/help.ts";
@@ -55,6 +56,23 @@ describe("a home that the film comes back to", drawing, () => {
     for (const name of ["Ana", "Cat", "Key"]) {
       const [before, after] = [where(name, first.end - 0.05)!, where(name, last.start + 0.7)!];
       assert.deepEqual([after.x, after.y].map(Math.round), [before.x, before.y].map(Math.round), name);
+    }
+  });
+  it("keeps its colours, but not the light of a star, which is for a moment", () => {
+    const again = (more: string, mark: string) => planned(`---\nvoice: none\n---\n${film("Again\n\nWe are back with Ana and the cat.", ELSEWHERE, FIRST.replace("bg: room\n", `bg: room\n${more}`).replace("And here is her key", `${mark} And here is her key`))}`).video.scenes.at(-1)!.grade;
+    assert.deepEqual([again("", "{glamour Cat}"), again("grade: noir\n", "{glamour Cat}"), again("", "{grade: noir}"), again("grade: glamour\n", ""), again("", "{glamour}")], [undefined, "noir", "noir", "glamour", undefined]);
+  });
+  it("has the same colour behind it on every visit, also in a look with another one for each scene", async () => {
+    const source = (kind: string) => `---\nlook: pop\nvoice: none\nhome: ${kind}\n---\n${kind === "stage" ? film("Again\n\nWe are back.", ELSEWHERE, FIRST.replace("bg: room\n", "")) : `## home: One\n\`\`\`svg\n<svg viewBox="0 0 900 900"><rect id="box" width="900" height="900" fill="wood"/></svg>\n\`\`\`\n\nHere is a box.\n\n${ELSEWHERE}## home: Again\n\nHere it is again.\n`}`;
+    for (const kind of ["stage", "drawing"]) {
+      const { video, plan } = planned(source(kind));
+      const composer = await Composer.open(video, plan, 640, 360);
+      const colour = (i: number) => {
+        composer.draw(video.scenes[i].start + 1.5);
+        return composer.surface.data().subarray(0, 3).toString("hex");
+      };
+      assert.equal(colour(2), colour(0), kind);
+      assert.notEqual(colour(1), colour(0), `${kind}: elsewhere it is another one`);
     }
   });
   it("goes on from there", async () => {

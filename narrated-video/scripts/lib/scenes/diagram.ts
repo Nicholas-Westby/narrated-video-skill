@@ -1,6 +1,7 @@
 // Things and the arrows between them. `flow` lays boxes out by itself; `stage` puts actors on a backdrop where the
 // script says, and lets them act on spoken words. Both share one engine, so an item that appears in two scenes in
 // a row glides from its old place to its new one: the viewer keeps hold of it.
+import { comesWhole } from "../cinema.ts";
 import { type Ease, inOutCubic, linear, outBack } from "../clock.ts";
 import type { Pen, Side } from "../pen.ts";
 import type { Act, Item, Rect, Scene } from "../types.ts";
@@ -201,7 +202,7 @@ function headed(pen: Pen, scene: Scene, nodes: Node[], node: Node, before = 0): 
 }
 
 /** Whether an actor is on stage at a time. */
-function present(item: Item, t: number): boolean {
+export function present(item: Item, t: number): boolean {
   const last = item.acts.findLast((act) => (act.verb === "show" || act.verb === "hide" || act.inside) && act.t + (act.inside ? 1.7 : 0) <= t);
   return item.cue <= t && last?.verb !== "hide" && !last?.inside;
 }
@@ -446,7 +447,7 @@ function carried(pen: Pen, scene: Scene, view: View): Map<Item, Brought> {
     }
     return kept;
   }
-  if (!isDiagram(before) || scene.opts.enter === "cut") return kept;
+  if (!isDiagram(before) || comesWhole(scene)) return kept;
   const earlier = carried(pen, before, view);
   const old = place(pen, before, view);
   const now = place(pen, scene, view);
@@ -467,7 +468,7 @@ function carried(pen: Pen, scene: Scene, view: View): Map<Item, Brought> {
 /** Items of this scene that the next one takes over: they do not fade out, because they are not leaving. */
 export function handedOver(pen: Pen, scene: Scene, view: View): Set<Item> {
   const next = view.video.scenes[scene.index + 1];
-  if (scene.kind === "board" && next?.kind === "board" && next.opts.enter !== "cut" && next.items.some((item) => item.was && scene.items.includes(item.was))) return new Set(scene.items);
+  if (scene.kind === "board" && next?.kind === "board" && !comesWhole(next) && next.items.some((item) => item.was && scene.items.includes(item.was))) return new Set(scene.items);
   if (!isDiagram(scene) || !isDiagram(next)) return new Set();
   return new Set([...carried(pen, next, view).values()].map(({ was }) => was));
 }
@@ -551,7 +552,7 @@ function plateOf(pen: Pen, node: Node, now: Pose): Plate {
 export function diagram(pen: Pen, scene: Scene, area: Rect, view: View, leaving = new Set<Item>()): void {
   const { look } = pen;
   const stage = scene.kind === "stage";
-  if (!stage) heading(pen, scene, area);
+  if (!stage && !pen.only) heading(pen, scene, area);
   const nodes = place(pen, scene, view);
   const old = carried(pen, scene, view);
   // what is there already lights up when the voice comes to it
@@ -619,15 +620,16 @@ export function diagram(pen: Pen, scene: Scene, area: Rect, view: View, leaving 
     }));
   };
 
-  arrows(scene).forEach((arrow, i) => {
+  if (!pen.only) arrows(scene).forEach((arrow, i) => {
     pen.layer = `arrow ${i + 1}`;
     if (pen.p(arrow.cue, 0.01) > 0) connect(pen, scene, arrow, byItem, poses, live.get(arrow) ?? 0, nodes);
   });
-  for (const { card, item, x, y, w, h } of nodes) if (card && !old.has(item) && !leaving.has(item)) ghost(pen, scene, { x: x - w / 2, y: y - h / 2, w, h }, item.cue);
+  for (const { card, item, x, y, w, h } of nodes) if (card && !pen.only && !old.has(item) && !leaving.has(item)) ghost(pen, scene, { x: x - w / 2, y: y - h / 2, w, h }, item.cue);
   nodes.forEach((node, i) => {
     const { item } = node;
     if (leaving.has(item)) return;
     const now = poses.get(item)!;
+    if (pen.only && pen.only !== item && !(now.worn && item.near === pen.only)) return;
     const shown = item.acts.find((act) => act.verb === "show");
     const cue = Number.isFinite(item.cue) ? item.cue : (shown?.t ?? Infinity);
     const arrival = old.has(item) ? { dy: 0, k: 1, a: 1 } : pen.enter(cue);
@@ -641,7 +643,7 @@ export function diagram(pen: Pen, scene: Scene, area: Rect, view: View, leaving 
     // what is worn belongs to the picture of its wearer
     pen.layer = `box ${(item.on ? nodes.findIndex((other) => other.item === item.near) : i) + 1}`;
     const { seen, under, p: peeled } = guises.get(node)!;
-    if (stage) pen.put(now.x, now.y, { a: arrival.a * now.a }, () => shadow(pen, seen.node, seen.now));
+    if (stage && !pen.only) pen.put(now.x, now.y, { a: arrival.a * now.a }, () => shadow(pen, seen.node, seen.now));
     const voice = stage ? speaking(pen, scene, view, item) : undefined;
     const lift = (voice?.nod ?? 0) * node.h * 0.022;
     // whoever stands breathes; whatever hangs in the air sways
@@ -654,7 +656,7 @@ export function diagram(pen: Pen, scene: Scene, area: Rect, view: View, leaving 
     });
     if (!under) picture(seen);
     // a name does not wait at the edge for somebody who is outside
-    if (!under && (node.card || !seen.node.item.label)) return;
+    if ((!under && (node.card || !seen.node.item.label)) || pen.nameless || scene.postcard) return;
     const holder = now.worn ? byItem.get(item.near!)! : node;
     const middle = poses.get(holder.item)!.x;
     const inside = Math.max(0, Math.min(1, (Math.min(middle, pen.W - middle) / holder.w + 0.2) * 4));
@@ -675,6 +677,7 @@ export function diagram(pen: Pen, scene: Scene, area: Rect, view: View, leaving 
     };
     peel(pen, { x: now.x - w / 2, y: top, w, h: bottom - top }, peeled, both(seen, plate), both(under, next));
   });
+  if (pen.only) return;
   // verdicts and speech go on top of everything
   nodes.forEach((node, i) => {
     const { item } = node;
@@ -709,7 +712,7 @@ export function diagram(pen: Pen, scene: Scene, area: Rect, view: View, leaving 
       pen.block(words, { x: r.x + 108, y: r.y + 18, w: width + 4, h: height + 2 }, style);
     });
   }
-  if (stage && scene.title) {
+  if (stage && scene.title && !scene.postcard) {
     // over a picture, the title needs a plate of its own
     const { text, width, style, r } = titlePlate(pen, scene);
     pen.layer = "heading";

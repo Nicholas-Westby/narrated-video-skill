@@ -1,7 +1,9 @@
 // Turns the times of spoken words into the times of everything on screen: when each scene starts, when each item
 // appears, where the video needs a little more silence for the eye to catch up, and which words share a caption.
+import { settleAir } from "./cinema.ts";
 import { GOES, TURNS, changeInSilence, moversOf, whenChanged } from "./change.ts";
 import { FLIES, choiceInSilence, whenChosen } from "./choose.ts";
+import { cutsOf, tour } from "./camera.ts";
 import { moment } from "./clips.ts";
 import { setDial } from "./dial.ts";
 import { lengthOf } from "./effects.ts";
@@ -15,6 +17,7 @@ import { clock } from "./numbers.ts";
 import type { Problems } from "./problems.ts";
 import { announce, remember } from "./recall.ts";
 import { LEAST, WORKS } from "./scenes/edit.ts";
+import { lasts } from "./tv.ts";
 import type { Caption, Clip, Edit, Item, Scene, Track, Video, Word } from "./types.ts";
 
 /** Silence added to the recording: `add` seconds at `at` (recording time). */
@@ -196,7 +199,13 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
     }
     else if (mark.verb === "play") stops.set(scene, [...(stops.get(scene) ?? []), { ...cue, line: mark.line }]);
     else if (mark.verb === "link") scene.links.push({ url: mark.arg.split(" ")[0], label: mark.arg.replace(/^\S+ /, ""), t: cue.t, word: cue.word });
-    else if (mark.verb === "zoom") scene.camera.push({ item, t: cue.t, ...(mark.arg && { view: mark.arg }) });
+    else if (mark.verb === "zoom") scene.camera.push({ item, t: cue.t, ...(mark.arg && { view: mark.arg }), ...(mark.also && { also: mark.also }), ...(mark.how && { how: mark.how }) });
+    else if (mark.direction) {
+      scene.directions.push({ ...mark.direction, t: cue.t });
+      // a star is looked at closely, until somebody else is
+      const { verb, items, grade } = mark.direction;
+      if (verb === "glamour" && (items.length || (grade === "own" && scene.directions.some((one) => one.verb === "glamour" && one.items.length)))) scene.camera.push({ item: items[0] ?? null, t: cue.t, ...(items[0] && { star: true as const }) });
+    }
     else if (mark.verb === "answer") scene.answer = cue.t;
     else if (mark.verb === "edit") scene.edit!.t = cue.t;
     else if (mark.verb === "read") scene.edit!.read = cue.t;
@@ -438,7 +447,9 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
       const glance = whole === undefined ? 0 : whole + Math.min(5, 1.2 + 0.4 * scene.items.length) - (next ? at : after + TAIL);
       // whoever has just gone elsewhere has to be seen there
       const gone = Math.max(...moversOf(scene).map(({ move }) => move!.t + GOES + 1.4), scene.choice ? Math.max(scene.choice.picked, scene.choice.views.at(-1)!.t + FLIES) + 1.4 : 0, knownBy(scene)) - (next ? at : after + TAIL);
-      const add = Math.max(wanted, clip, photos, glance, gone, Math.min(2.5, short));
+      // and what is written over the picture, or shown once more
+      const written = Math.max(0, ...scene.directions.map((one) => one.t + lasts(one, i ? begin.get(scene)! : 0))) - (next ? at : after + TAIL);
+      const add = Math.max(wanted, clip, photos, glance, gone, written, Math.min(2.5, short));
       if (add > 0.05) cuts.push({ at, add });
       stretched.set(scene, cuts.reduce((sum, cut) => sum + (cut.at > after ? cut.add : 0), 0));
       previousEnd = scene.spoken[1];
@@ -506,7 +517,12 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
       if (item.deed && Number.isFinite(item.cue)) item.acts.push({ ...item.deed, t: item.cue, line: item.line });
       item.acts.sort((x, y) => x.t - y.t);
     }
-    for (const look of scene.camera) look.t = Math.max(floor, map(look.t) - AHEAD);
+    for (const look of [...scene.camera, ...scene.directions]) look.t = Math.max(floor, map(look.t) - AHEAD);
+    // {Cook: hop} {freeze Cook}: she hangs in the air
+    for (const one of scene.directions) if (one.verb === "freeze" && one.seconds !== 0) one.t = scene.items.flatMap(({ acts }) => acts).findLast(({ t }) => Math.abs(t - one.t) < 0.2)?.t ?? one.t;
+    for (const one of scene.directions) if (one.verb === "freeze" && scene.items.some(({ acts }) => acts.some(({ t }) => t === one.t))) one.t += 0.3;
+    // where the script says itself what to look at, that is enough
+    if (scene.drift?.way === "follow" && !scene.drift.on && !scene.camera.length) scene.camera = tour(scene);
     resume(scene, scenes);
     const last = range.has(scene) ? rest(scene) : [];
     const since = sinceWhen(scene, scene.start);
@@ -564,7 +580,7 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
     setDial(scene, floor);
     for (const link of scene.links) link.t = link.t < 0 ? scene.start : map(link.t);
     // the picture as it is there: nothing that comes with the next word has begun
-    if (scene.poster !== undefined) scene.poster = Math.max(scene.index ? scene.start + SWITCH : 0, Math.min(map(scene.poster) - AHEAD - 0.05, scene.end - 0.1));
+    if (scene.poster !== undefined) scene.poster = Math.max(scene.index || scene.entry ? scene.start + SWITCH : 0, Math.min(map(scene.poster) - AHEAD - 0.05, scene.end - 0.1));
     for (const sound of scene.sounds) sound.t = sound.t === -Infinity ? scene.start : map(sound.t);
     for (const one of scene.yours ?? []) {
       const t = map(one.t);
@@ -578,9 +594,15 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
     const gaps = heard.map(({ e }, n) => [e, heard[n + 1]?.s ?? scene.spoken[1]]);
     if (heard.length) gaps.unshift([scene.spoken[0], heard[0].s]);
     scene.rests = gaps.flatMap(([from, to]) => (to - from > 1 ? [{ t: from, long: to - from }] : []));
-    scene.turns = moved.filter(({ who, s }, n) => who !== moved[n - 1]?.who && s >= scene.start && s < scene.end).map(({ s }) => s);
+    const turn = moved.filter(({ who, s }, n) => who !== moved[n - 1]?.who && s >= scene.start && s < scene.end);
+    scene.turns = turn.map(({ s }) => s);
+    if (scene.drift?.way === "cuts") {
+      const face = (who?: string) => scene.items.find(({ label }) => who && label.toLowerCase() === who.toLowerCase());
+      scene.camera = cutsOf(scene, turn.flatMap(({ who, s }) => (face(who) ? [{ item: face(who)!, t: s }] : [])));
+    }
   });
   for (const scene of scenes) scene.after = /^(?:list|steps|recap|stat|compare|map)$/.test(scene.kind) && range.has(scene) ? afterAll(scene, moved) : undefined;
+  settleAir(scenes);
   remember(video, moved.filter(({ w }) => w), AHEAD);
   const chars = video.width >= video.height ? (video.width === video.height ? 32 : 44) : 24;
   const said = captions(moved, new Set([...begins, ...turns.keys()]), chars);

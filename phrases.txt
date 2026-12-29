@@ -45,6 +45,7 @@ afterAll
 aimAt
 AIOQTWYabcdefhijklmnopqrstuvwxyzæçðøŋœɐɑɒɔɕɖəɚɛɜɟɡɣɤɥɨɪɯɰɲɳɴɸɹɻɽɾʁʂʃʈʊʋʌʎʒʔʝʤʧβθχˈˌːʰʲᵊᵻ
 AIOQWYaiouæɑɐɒɔəɛɜɪɨʊʌᵊᵻ
+airOf
 AirPlay
 AirPod
 AirPods
@@ -76,6 +77,7 @@ ArrowUp
 artifactOf
 askPart
 asOne
+atEnd
 atOnce
 attachedToTarget
 attachShadow
@@ -170,6 +172,7 @@ clockAt
 closeAllConnections
 closePath
 closeSync
+closeUp
 closeUps
 CloudFront
 codeOf
@@ -181,7 +184,9 @@ columnsFor
 columnsOf
 comeBack
 comesAt
+comesIn
 comesLater
+comesWhole
 compilerOptions
 connectedCallback
 contextTime
@@ -214,6 +219,7 @@ createTarget
 createTreeWalker
 crowdOf
 CrowdStrike
+CRWDReac
 CSSStyleSheet
 cssText
 ctrlKey
@@ -222,6 +228,8 @@ currentNode
 currentTime
 customElements
 CustomModule
+cutIn
+cutsOf
 dateStyle
 DateTimeFormat
 dB
@@ -264,6 +272,7 @@ drawNumbers
 drawPhone
 drawPieces
 drawSize
+driftAt
 DynamoDB
 easeInOut
 EaseName
@@ -275,6 +284,7 @@ elementFromPoint
 elementsFromPoint
 emitWarning
 EMod
+encodeURIComponent
 endsWith
 endX
 endY
@@ -341,12 +351,15 @@ fontCache
 fontFiles
 forEach
 foreignObject
+formatOf
+formsOf
 formulaOf
 frameId
 frameRate
 frameRequestedNavigation
 frameStartedLoading
 frameStoppedLoading
+freeIn
 freeMB
 freeMemory
 freeOf
@@ -390,6 +403,7 @@ GitHub
 GitHub's
 givenTo
 globalAlpha
+GlobalCompositeOperation
 globalCompositeOperation
 GlobalFonts
 globalThis
@@ -416,6 +430,7 @@ head-84-eventAge
 headOf
 headWeight
 heardIn
+heardOf
 heardWhole
 heatPump
 hiInk
@@ -479,8 +494,10 @@ isBritish
 isBundled
 isCalled
 isCollapsed
+isDay
 isDeed
 isDiagram
+isDim
 isDirectory
 isFace
 isFile
@@ -503,6 +520,7 @@ isSpeaker
 isTypeSupported
 isUnit
 isVoice
+isWrong
 itemsCalled
 ItemType
 JavaScript
@@ -542,6 +560,7 @@ levelOf
 lexiconPath
 libX11
 libXfixes
+lightFor
 linearGradient
 linearRampToValueAtTime
 lineAt
@@ -557,11 +576,13 @@ lineUp
 lineWidth
 lineY
 lintAsides
+lintCamera
 lintPicture
 lintScene
 lintScenes
 lintSettled
 lintSources
+lintStopped
 lintStory
 listSources
 lIv
@@ -626,6 +647,7 @@ modelOf
 momentOf
 moodOf
 moonAt
+mostOf
 mouseMoved
 mousePressed
 mouseReleased
@@ -636,11 +658,13 @@ moveTo
 mtimeMs
 MutationObserver
 nameOf
+namesIn
 nameSize
 namesOf
 nameWidth
 NaN
 nearestOn
+nearTo
 needSetup
 newScene
 newsHtml
@@ -694,6 +718,7 @@ paddingBottom
 padEnd
 padStart
 pageMayGo
+panelAim
 panelIn
 panelsOf
 parentElement
@@ -702,6 +727,7 @@ parentNode
 parseArgs
 parseFloat
 parseInt
+partAt
 partHtml
 partNames
 partOf
@@ -725,10 +751,12 @@ placeLabel
 placeLinks
 placeOf
 placeOfKept
+placesOf
 placeStage
 planOf
 plateOf
 playbackRate
+playIn
 pointedAt
 pointerEvents
 pointsOf
@@ -762,17 +790,21 @@ readAsDataURL
 readAside
 readBlocks
 readBoard
+readCamera
 readCast
 readChange
 readChoice
 readClip
 readDeed
 readDial
+readDirection
 readdirSync
 readDrawing
 readEdit
+readEnter
 readFileSync
 readFloatLE
+readGrade
 readInfo
 readInt16LE
 readIntLE
@@ -781,9 +813,11 @@ readJob
 readJson
 readKept
 readKnow
+readLight
 readMarks
 readMusic
 readOut
+readOverlay
 readRate
 readSay
 readSource
@@ -795,6 +829,7 @@ readUInt32BE
 readUInt32LE
 readViews
 readWav
+readWeather
 readyState
 realpathSync
 RecordOptions
@@ -832,6 +867,7 @@ safeArea
 saidBy
 saidIn
 saidOf
+sameAir
 sameFile
 scaleOf
 screenHeight
@@ -844,15 +880,18 @@ scrollTop
 scrollWidth
 scrollY
 seatsIn
+secondsIn
 sectionParts
 seenAgain
 seenAt
+seenBy
 seenFrom
 seenOf
 seenWith
 selectedOptions
 selectNodeContents
 selfBrowserSurface
+sendCard
 sentencesOf
 sessionId
 setAttribute
@@ -871,6 +910,7 @@ setProperty
 setSpeed
 setStart
 setTimeout
+settleAir
 settleBack
 settleHours
 settleKnown
@@ -879,6 +919,7 @@ setTransform
 setValueAtTime
 setWindowBounds
 SFMono-Regular
+shadeOf
 shadowBlur
 shadowColor
 shadowOffsetY
@@ -890,6 +931,7 @@ SharedArrayBuffer
 SharePoint
 sharesOf
 ShotInfo
+shownAt
 shownBy
 shownOf
 sideOf
@@ -992,6 +1034,7 @@ TextStyle
 thingsOf
 thinkOf
 throwIfNoEntry
+thrownAt
 timeOf
 timesFor
 titleOf
@@ -1003,6 +1046,7 @@ togglePopover
 toISOString
 toLocaleString
 toLowerCase
+toneIn
 toPrecision
 toReversed
 toSigns
@@ -1021,6 +1065,7 @@ trimEnd
 truthLine
 turnOf
 turnsAt
+turnTo
 TVs
 TypeScript
 u00A0
@@ -1108,6 +1153,7 @@ writeUInt16LE
 writeUInt32LE
 writeWav
 writeWhole
+writtenBy
 wrongBytes
 wrongColor
 wˈɛbpAʤ

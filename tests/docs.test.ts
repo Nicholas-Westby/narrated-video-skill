@@ -55,6 +55,9 @@ describe("the documents", () => {
       assert.ok(text.length > 20 && !/undefined|NaN|\[object/.test(text), `nv help ${topic}: ${text.slice(0, 200)}`);
     }
     for (const name of Object.keys(BACKDROPS)) assert.ok(help("backdrops").includes(name), name);
+    // whatever the checks can warn of is explained
+    const checks = readFileSync(join(SKILL, "scripts", "lib", "lint.ts"), "utf8");
+    for (const [, code] of checks.matchAll(/problems\.warn\(\s*"([a-z-]+)"/g)) assert.match(help("lints"), new RegExp(`^ {2}${code} `, "m"), code);
     assert.ok(help("clips").endsWith(help("clip")), "a near miss is answered, not only corrected");
     assert.equal(commands({}).nv("help", "stage").out.trim(), help("stage").trim());
     assert.match(help("page"), /^ {2}nv page SCRIPT\.md .*transcript/);

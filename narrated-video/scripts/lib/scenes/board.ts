@@ -3,6 +3,7 @@
 // exactly as that one ended, so the viewer keeps hold of everything.
 import { panelsOf } from "../board.ts";
 import { brightness, mix } from "../canvas.ts";
+import { comesWhole } from "../cinema.ts";
 import { inOutCubic, linear, outBack } from "../clock.ts";
 import { takeIcon } from "../loose.ts";
 import type { Pen } from "../pen.ts";
@@ -344,7 +345,7 @@ function stamps(pen: Pen, scene: Scene, layout: Layout, area: Rect, at: (item: I
 }
 
 /** Whether a scene shows the board that the scene right before it left behind. */
-const goesOn = (scene: Scene, before?: Scene) => before?.kind === "board" && scene.opts.enter !== "cut" && scene.items.some((item) => item.was && before.items.includes(item.was));
+const goesOn = (scene: Scene, before?: Scene) => before?.kind === "board" && !comesWhole(scene) && scene.items.some((item) => item.was && before.items.includes(item.was));
 
 export function board(pen: Pen, scene: Scene, area: Rect, view: View, leaving?: Set<Item>): void {
   heading(pen, scene, area);

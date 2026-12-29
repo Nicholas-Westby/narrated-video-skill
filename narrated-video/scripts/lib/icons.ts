@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { MADE, PICTURE } from "./loose.ts";
 import { depFile } from "./paths.ts";
 import { nearest } from "./problems.ts";
-import { type Picture, brightness, createSurface, loadPicture } from "./canvas.ts";
+import { type Picture, type Surface, brightness, createSurface, loadPicture } from "./canvas.ts";
 import type { Look } from "./styles.ts";
 
 /** Every emoji and every :name: in a text. */
@@ -99,6 +99,31 @@ export function putIcon(name: string, draw: (px: number) => Picture): void {
 /** The smallest loaded picture that is not blown up at `px` pixels. */
 export function icon(name: string, px: number): Picture | undefined {
   return pictures.get(`${name}@${SIZES.find((size) => size >= px) ?? SIZES.at(-1)}`);
+}
+
+const HOUSES = /^(?:[\u{1F3E0}-\u{1F3F0}]|🏘|⛪|🚢|🚌|🚂)/u;
+const PANES = [[0x83, 0xcb, 0xff], [0x50, 0xe2, 0xff], [0x26, 0xc9, 0xfc], [0x00, 0xa6, 0xed]];
+const lamps = new Map<string, Surface | undefined>();
+/** The light in the rooms of a house, to lie over its picture at night. In all of these pictures a pane is of one of four blues. */
+export function windows(name: string): Surface | undefined {
+  const picture = HOUSES.test(name) ? icon(name, SIZES[1]) : undefined;
+  if (!picture) return undefined;
+  const key = editionOf(name);
+  if (!lamps.has(key)) {
+    const surface = createSurface(picture.width, picture.height);
+    const g = surface.getContext("2d");
+    g.drawImage(picture, 0, 0);
+    const pixels = g.getImageData(0, 0, picture.width, picture.height);
+    const { data } = pixels;
+    for (let i = 0; i < data.length; i += 4) {
+      const far = Math.min(...PANES.map((pane) => pane.reduce((sum, c, n) => sum + Math.abs(c - data[i + n]), 0)));
+      data[i + 3] *= Math.max(0, Math.min(1, (90 - far) / 40));
+      [data[i], data[i + 1], data[i + 2]] = [255, 214, 112];
+    }
+    g.putImageData(pixels, 0, 0);
+    lamps.set(key, surface);
+  }
+  return lamps.get(key);
 }
 
 const rims = new Map<string, Picture>();

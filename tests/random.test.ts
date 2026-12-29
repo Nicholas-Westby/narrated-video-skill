@@ -34,12 +34,16 @@ let cast: string[] = [];
 const PEOPLE = ["Ana", "Ben", "Ana Maria", "José", "Dr. Lee", "O'Neil", "R2-D2", "The Fox", "42"];
 const TURNS = [(who: string) => `${who}: `, (who: string) => `**${who}:** `, (who: string) => `${who} (quietly): `, (who: string) => `🙂 ${who}: `, (who: string) => `[${who}] `, (who: string) => `${who}:\n`, (who: string) => `${who} — `, (who: string) => `${who} and ${cast[0]}: `];
 const turn = () => (cast.length ? maybe(0.4, () => `\n\n${pick(TURNS)(pick([...cast, "Narrator", "Remember", "One more thing"]))}`) : "");
-const said = (mark = () => "next") => many(1, 5, () => `${turn()}${maybe(0.5, () => `{${mark()}} `)}${maybe(0.1, () => `{sound: ${pick(SOUND_NAMES)}} `)}${words(2, 12)}.`).join(" ");
+/** What television does at a word, in any scene. */
+const show = () => pick(["flash", "replay 2", "replay", "freeze", `freeze | ${words(1, 5)}`, "freeze off", `name: ${words(1, 3)} | ${words(1, 5)}`, `place: ${words(1, 4)}${detail()}`, `message: Ana | ${words(1, 12)}`, `message: me | ${words(1, 5)}`, "message off", "timer 5", "timer 2 min", "timer off", "score: Ana 2, Ben 1", "glamour", "glamour off", "grade: noir",
+  "grade: none", "overlay: vhs", "overlay: rec", "overlay: off", "laugh", "applause", "sting: doom", "news", "light: night", "weather: snow"]);
+const said = (mark = () => "next", tv = show) => many(1, 5, () => `${turn()}${maybe(0.5, () => `{${mark()}} `)}${maybe(0.12, () => `{${tv()}} `)}${maybe(0.1, () => `{sound: ${pick(SOUND_NAMES)}} `)}${words(2, 12)}.`).join(" ");
 const PHOTOS = { "wide.png": [90, 60], "tall.png": [30, 90], "strip.png": [200, 11], "dot.png": [1, 1] };
 const points = (most: number, line = () => `${icon()}${name()}${detail()}`) => many(1, most, () => `- ${line()}\n`).join("");
 
 const BODY: Record<string, () => string> = {
   title: () => `${maybe(0.5, () => "icon: 🐢\n")}\n${said(() => "pause 1")}`,
+  postcard: () => `${maybe(0.4, () => `bg: ${pick(["city", "sea", "castle", "space"])}\n`)}${maybe(0.3, () => "sting: scene\n")}${many(0, 5, () => `- ${pick(ICONS)} ${name()} at ${int(0, 100)}\n`).join("")}\n${maybe(0.4, () => said(() => "pause 1"))}`,
   words: () => `${many(0, 3, () => `- ${pick(ICONS)} ${words(1, 3)}\n`).join("")}\n${said(() => pick(["pause 1", "next"]))} **${words(1, 4)}** ${words(1, 9)}. ${maybe(0.5, () => `*${words(1, 2)}*!`)}`,
   list: () => `${maybe(0.3, () => "style: rows\n")}${points(8)}\n${said()}`,
   steps: () => `${points(8)}\n${said()}`,
@@ -51,7 +55,8 @@ const BODY: Record<string, () => string> = {
   stage: () => {
     const actors = [...many(1, 8, (i) => `${name()} ${i}`), ...(cast.length ? [pick(cast)] : [])];
     const place = (i: number) => pick([`at ${int(-10, 110)}`, `at ${int(0, 100)},${int(0, 100)}`, "", ...(i ? [`on ${actors[int(0, i - 1)]}`, `at ${actors[int(0, i - 1)]}`] : [])]);
-    const act = () => `${pick(actors)}: ${pick([`to ${int(-10, 110)}`, `to ${pick(actors)}`, `say "${words(1, 8)}"`, "swap 😱", `count ${int(0, 30)}`, `stamp "${words(1, 3)}"`, "hop", "spin", "grow", "shrink", "hide", "show", `becomes ${pick(ICONS)} ${name()}`])}`;
+    const shots = () => pick([`cut ${pick(actors)}`, `cut ${pick(actors)}, ${pick(actors)}`, "wide", `snap ${pick(actors)}`, `whip ${pick(actors)}`, `split ${pick(actors)}, ${pick(actors)}`, "split off", `freeze ${pick(actors)} | ${words(1, 6)}`, `glamour ${pick(actors)}`]);
+    const act = () => random() < 0.2 ? shots() : `${pick(actors)}: ${pick([`to ${int(-10, 110)}`, `to ${pick(actors)}`, `say "${words(1, 8)}"`, "swap 😱", `count ${int(0, 30)}`, `stamp "${words(1, 3)}"`, "hop", "spin", "grow", "shrink", "hide", "show", `becomes ${pick(ICONS)} ${name()}`])}`;
     return `bg: ${pick(["kitchen", "street", "night", "space"])}\n${maybe(0.2, () => `limit: ${words(2, 14)}\n`)}${actors.map((actor, i) => `- ${pick(ICONS)} ${actor} ${place(i)}${maybe(0.2, () => ` size ${pick([0.5, 1.5, 3])}`)}${maybe(0.2, () => ` x${int(2, 14)}`)}\n`).join("")}\n${said(act)}`;
   },
   board: () => {
@@ -147,13 +152,15 @@ ${ids.map((id) => shape(`id="${id}"`)).join("\n")}\n</svg>\n\`\`\`\n\n${said(act
   terminal: () => `\`\`\`\n${many(1, 4, () => `$ ${words(1, 12)}\n${many(0, 5, () => words(1, 14)).join("\n")}`).join("\n")}\n\`\`\`\n\n${said(() => "pause 1")}`,
 };
 
-const scene = (kind: string) => `\n## ${kind}: ${kind === "edit" ? change() : name()}${detail(0.3)}\n${BODY[kind]()}\n`;
+const scene = (kind: string) => `\n## ${kind}: ${kind === "edit" ? change() : name()}${detail(0.3)}\n${shot()}${BODY[kind]()}\n`;
+/** How it is shot, now and then. */
+const shot = () => maybe(0.4, () => many(1, 3, () => pick([() => `camera: ${pick(["push", "pull", "pan up", "drift", "follow", "still", "cuts"])}`, () => `light: ${pick(["day", "dawn", "dusk", "night", "dark"])}`, () => `weather: ${pick(["rain", "storm", "snow", "fog", "dust", "leaves", "sparks", "stars", "bubbles", "confetti", "off"])}`, () => `grade: ${pick(["warm", "cold", "noir", "faded", "dream", "glamour"])}`, () => `enter: ${pick(["cut", "dissolve", "black", "wipe", "slide up", "iris", "whip down", "zoom cache", "star", "clock", "ripple", "static"])}`, () => `overlay: ${pick(["rec", "cctv | Back door", "vhs", "night vision", "viewfinder", "binoculars", "telescope", "keyhole", "live | Harbour", "off"])}`])()).map((line) => `${line}\n`).join(""));
 /** A film with a home: a visit, something else, and another visit, which brings some more and does again what has been done before. */
 const visits = (kind: string) => {
   const first = BODY[kind]();
   const marks = first.match(/\{[^{}]+\}/g)?.map((mark) => mark.slice(1, -1)) ?? ["pause 1"];
   const more = kind === "drawing" ? [] : (BODY[kind]().match(/^- .*$/gm) ?? []).slice(0, int(0, 3));
-  return `\n## home: ${name()}\n${first}\n${scene(pick(Object.keys(BODY)))}\n## home${maybe(0.5, () => `: ${name()}`)}\n${more.join("\n")}\n\n${said(() => pick(marks))}\n`;
+  return `\n## home: ${name()}\n${shot()}${first}\n${scene(pick(Object.keys(BODY)))}\n## home${maybe(0.5, () => `: ${name()}`)}\n${more.join("\n")}\n\n${said(() => pick([...marks, ...marks, "night", "shake", "rain", "weather: off", "focus off", "light: dusk", show(), show()]))}\n`;
 };
 
 it("whatever the reader accepts can be drawn", drawing, async () => {

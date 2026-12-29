@@ -222,7 +222,9 @@ function goal(text: string): string {
 const picture = (text: string) => unquote(text.trim()).replace(/^(?:in)?(?:to|for|with|by)\s+/i, "").replace(/^an?\s+/i, "").trim();
 
 const SOUNDS = same({
-  tada: "applause fanfare success cheer cheers", bell: "ding chime gong", whoosh: "swoosh swish", thud: "boom bang knock crash", cash: "coin coins money", wrong: "error buzzer fail", right: "correct ok", keys: "typing keyboard", steps: "footsteps walking",
+  laugh: "laughs laughter laughing laughtrack cannedlaughter haha", chuckle: "chuckles giggle giggles titter", applause: "clap claps clapping ovation", cheer: "cheers cheering hooray hurray", aww: "aw awww", ooh: "oooh wooo woo", boo: "boos booing", gasp: "gasps shock", crickets: "cricket awkward",
+  doom: "drama dramatic dundundun dunduuun", suspense: "tension tense", comedy: "funny comic", fail: "sadtrombone trombone loser sad", win: "victory winner triumph", news: "headline headlines breaking", scene: "transition bass sitcom", soap: "organ soapopera", mystery: "clue strange", harp: "flashback dream dreamy", chimes: "glamour sparkle magic windchimes", scratch: "recordscratch needle", static: "zap zapping noise tvstatic",
+  tada: "fanfare success", bell: "ding chime gong", whoosh: "swoosh swish", thud: "boom bang knock crash", cash: "coin coins money", wrong: "error buzzer fail", right: "correct ok", keys: "typing keyboard", steps: "footsteps walking",
   ticks: "clock tick ticking", ring: "phone telephone", camera: "shutter photo", plip: "drop drip splash water", horn: "honk", drum: "drumroll drums", boing: "bounce spring jump",
 });
 /** The sound that somebody means by "drum roll" or "applause". */

@@ -1,10 +1,11 @@
 // What a film settles before anything else: its one idea, a format, and its home, the drawn scene that it keeps coming back to: `home: kitchen.svg`
 // at the top, and "## home: Title" wherever the film is there. The first visit says what is in it. Every later one goes on as the last one was
 // left, so nothing is listed twice, and whoever has moved stays moved.
+import { airOf, huesOf } from "./cinema.ts";
 import { says } from "./match.ts";
 import type { Problems } from "./problems.ts";
 import { apart } from "./problems.ts";
-import { FORMATS } from "./styles.ts";
+import { FORMATS, formatOf } from "./styles.ts";
 import type { Item, Scene, Video } from "./types.ts";
 
 /** The kinds of scene that something can be left in. */
@@ -37,6 +38,9 @@ export function homeIn(lines: string[]): Place {
 
 /** The visit before this one. */
 export const visitBefore = (scene: Scene, all: Scene[]): Scene | undefined => (scene.home ? all.slice(0, scene.index).findLast(({ home }) => home) : undefined);
+
+/** The number of the scene that decides how a place looks: for a home, its first visit. */
+export const placeOf = (scene: Scene, all: Scene[]): number => (scene.home ? all.findIndex(({ home }) => home) : scene.index);
 
 /** Begins another visit: the place is the same, whatever its lines add. */
 export function comeBack(scene: Scene, last: Scene): void {
@@ -85,7 +89,15 @@ export const comesLater = (item: Item, scene: Scene, all: Scene[]): boolean => a
 /** Puts all that has happened there into a visit, in the order in which it did, and long over. The times of the visits before are known. */
 export function resume(scene: Scene, all: Scene[]): void {
   const last = visitBefore(scene, all);
-  if (!last || !KEEPS.test(scene.kind)) return;
+  if (!last) return;
+  // it is still night, and it still rains, unless the script says something else
+  const again = (items: Item[]) => items.flatMap((old) => scene.items.find(({ was }) => was === old) ?? []);
+  const { light, weather } = airOf(last, true);
+  const { stays } = huesOf(last);
+  if (light && !scene.light) scene.light = { ...light, on: again(light.on), lamps: again(light.lamps) };
+  if (weather !== "off" && !scene.opts.weather) scene.weather = weather;
+  if (stays !== "off" && !scene.opts.grade) scene.grade = stays;
+  if (!KEEPS.test(scene.kind)) return;
   const past = scene.items.flatMap((item) => (item.was ? item.was.acts.map((act) => ({ item, act })) : [])).sort((a, b) => a.act.t - b.act.t);
   const first = scene.start - AGO * (past.length + 2);
   const then = (n: number) => first + AGO * (n + 1);
@@ -131,7 +143,7 @@ export function lintSettled({ settings, scenes }: Video, duration: number, leewa
     else if (settings.voice !== "none" || settings.captions !== "off") if (!scenes.some(({ prose }) => says(prose.join(" "), idea, 0.55))) problems.warn("idea", 1, `nobody says the idea of the film: "${idea}"`, "say it once in plain words, best in the last visit to the home");
   }
   const meant = Object.keys(FORMATS).find((name) => name !== format.toLowerCase() && name[0] === format[0]?.toLowerCase() && apart(name, format.toLowerCase()) < 3);
-  if (meant && !Object.hasOwn(FORMATS, format.toLowerCase())) problems.warn("idea", 1, `there is no format "${format}"`, `${meant}, or say in a few words what yours is`);
+  if (meant && !formatOf(format)) problems.warn("idea", 1, `there is no format "${format}"`, `${meant}, or say in a few words what yours is`);
   if (none || (!home && !visits.length)) return;
   const [first] = visits;
   if (!first) return problems.warn("home", 1, `the film never shows its home, ${home}`, "## home: Title   where it begins, and wherever it comes back");
