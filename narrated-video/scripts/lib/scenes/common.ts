@@ -172,7 +172,7 @@ export function quietly<T>(pen: Pen, measure: () => T): T {
 }
 
 /** 0 to 1: how much item `i` is the one being spoken about. */
-export function focus(pen: Pen, items: Item[], i: number): number {
+export function focus(pen: Pen, items: Pick<Item, "cue">[], i: number): number {
   const later = items.map((x) => x.cue).filter((t) => t > items[i].cue + 0.01);
   return pen.p(items[i].cue, 0.3) * (1 - pen.p(later.length ? Math.min(...later) : Infinity, 0.35));
 }

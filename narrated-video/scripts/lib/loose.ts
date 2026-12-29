@@ -5,8 +5,8 @@ import type { Item } from "./types.ts";
 
 /** Flags and 1️⃣ are made of signs that are no pictures by themselves. */
 export const MADE = String.raw`\p{RI}\p{RI}|\u{1F3F4}[\u{E0061}-\u{E007A}]+\u{E007F}|[0-9#*]\uFE0F?\u20E3`;
-/** One emoji, with whatever is joined to it, or one :name:. */
-export const PICTURE = String.raw`(?::(?=\d*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*:|${MADE}|\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})*(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})*)*)`;
+/** One emoji, with whatever is joined to it, or one :name:, or a part of a drawing of the script's own, :name#part:. */
+export const PICTURE = String.raw`(?::(?=\d*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*(?:#[\w-]+)?:|${MADE}|\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})*(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})*)*)`;
 const [FIRST, LAST] = [new RegExp(`^(${PICTURE})\\s*`, "u"), new RegExp(`^(.*[^\\s:,–—-])[\\s:,–—-]+(${PICTURE})$`, "u")];
 
 /** "🔒 Private" -> ["🔒", "Private"] */

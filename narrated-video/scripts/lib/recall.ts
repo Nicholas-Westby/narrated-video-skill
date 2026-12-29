@@ -7,9 +7,9 @@ import { kinship, listen, places, says } from "./match.ts";
 import type { Echo, Item, Scene, Video, Word } from "./types.ts";
 
 /** These open with a picture, */
-const OPENS = /^(?:stage|shot|photos|atlas)$/;
+const OPENS = /^(?:stage|shot|photos|atlas|drawing)$/;
 /** and these end with one. */
-const ENDS = /^(?:stage|shot|photos|atlas|custom|dots|race)$/;
+const ENDS = /^(?:stage|shot|photos|atlas|drawing|custom|dots|race)$/;
 /** What a small picture of a scene tells: of a list, nothing. */
 const TELLS: Record<string, number> = { stat: 0.75, compare: 0.75, map: 0.6, table: 0.7, code: 0.8, terminal: 0.8, formula: 0.9, title: 0, words: 0, list: 0, steps: 0, recap: 0, question: 0, clip: 0 };
 /** From here on, a point and a moment have something to do with each other. */
@@ -29,8 +29,8 @@ export function announce(video: Video): void {
     const next = scenes[scene.index + 1];
     // "Which country is this?" does not lie over its map
     const asks = /\?["”’)]*\s*$/.test(scene.title) || /\?["”’)]*\s*$/.test(scene.sub);
-    if (next && (!OPENS.test(next.kind) || next.opts.enter === "cut" || next.bet || next.way || (asks && next.kind !== "stage"))) continue;
-    const seen = next ?? scenes.findLast((other) => ENDS.test(other.kind) && !other.way && free(video, other));
+    if (next && (!OPENS.test(next.kind) || next.opts.enter === "cut" || (asks && next.kind !== "stage"))) continue;
+    const seen = next ?? scenes.findLast((other) => ENDS.test(other.kind) && free(video, other));
     if (!seen) continue;
     scene.behind = { of: seen.index, from: 0, t: 0 };
     if (next) next.there = true;
@@ -74,7 +74,7 @@ function calledIn(scene: Scene, scenes: Scene[], words: Word[], ahead: number): 
       return [{ icon, label, detail, n: all[0].n + 1, t: at(all[0].word) }];
     }
   }
-  if (!next || scene.behind || !scene.opts.icon || !/^(?:flow|board|list|steps)$/.test(next.kind) || next.bet) return undefined;
+  if (!next || scene.behind || !scene.opts.icon || !/^(?:flow|board|list|steps)$/.test(next.kind)) return undefined;
   const cast = next.items.flatMap((item) => {
     const word = item.icon && item.icon !== scene.opts.icon && !item.hidden && !item.from ? saidOf(item, 0.99) : undefined;
     return word === undefined ? [] : [{ icon: item.icon, label: item.label, detail: "", t: at(word) }];
@@ -91,14 +91,14 @@ function bridge(scene: Scene, scenes: Scene[]): void {
   };
   for (const row of scene.items) {
     for (const other of scenes.slice(0, scene.index).reverse()) {
-      if (other.kind !== "stage" || other.bet || other.way) continue;
+      if (other.kind !== "stage") continue;
       const scored = other.items.map((actor) => ({ actor, score: kin(row, actor) })).filter(({ actor, score }) => score && actor.cue < other.end - 0.5).sort((x, y) => y.score - x.score);
       if (!scored.length || (scored[0].score === 1 && scored[1]?.score === 1)) continue;
       const { actor } = scored[0];
       // before it has left, or become something else
       const gone = actor.acts.find(({ verb, inside, t }) => t > actor.cue && (inside || /^(?:hide|becomes|swap)$/.test(verb)))?.t ?? Infinity;
       const t = Math.min(other.end - 0.1, gone - 0.1);
-      if (t < actor.cue + 0.5) continue;
+      if (t < Math.max(actor.cue, other.start) + 0.5) continue;
       row.echo = { of: other.index, from: t, t, name: actor.label, icon: actor.icon };
       break;
     }
@@ -113,7 +113,7 @@ function recall(scene: Scene, video: Video, words: Word[]): void {
   const { scenes } = video;
   // a point speaks of the password, and the picture that it is about shows a key
   const means = scenes.filter(({ kind }) => kind === "map").flatMap(({ items }) => items.map(({ label, right }) => ({ story: label, real: right?.label ?? "" })));
-  const all = scenes.slice(0, scene.index).filter((other) => (TELLS[other.kind] ?? 1) > 0 && !other.way && free(video, other)).flatMap((other): Said[] => {
+  const all = scenes.slice(0, scene.index).filter((other) => (TELLS[other.kind] ?? 1) > 0 && free(video, other)).flatMap((other): Said[] => {
     const own = words.filter(({ s }) => s >= other.start - 1e-3 && s < other.end);
     const ends = own.flatMap(({ w }, i) => (i === own.length - 1 || /[.!?…]["”’)]*$/.test(w) ? [i] : []));
     return ends.map((end, n) => {

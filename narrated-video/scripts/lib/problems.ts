@@ -36,6 +36,17 @@ export class Problems {
   }
 }
 
+/** How many letters have to change to make one word of another. */
+export function apart(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next.push(Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + +(a[i - 1] !== b[j - 1])));
+    row = next;
+  }
+  return row[b.length];
+}
+
 /** The closest of `options` to a misspelt `word`, or "" when nothing is close. */
 export function nearest(word: string, options: Iterable<string>): string {
   const a = word.toLowerCase();
@@ -44,13 +55,8 @@ export function nearest(word: string, options: Iterable<string>): string {
   for (const option of options) {
     const b = option.toLowerCase();
     if (a.length > 2 && (b.startsWith(a) || a.startsWith(b))) return option;
-    let row = Array.from({ length: b.length + 1 }, (_, j) => j);
-    for (let i = 1; i <= a.length; i++) {
-      const next = [i];
-      for (let j = 1; j <= b.length; j++) next.push(Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + +(a[i - 1] !== b[j - 1])));
-      row = next;
-    }
-    if (row[b.length] < least) [best, least] = [option, row[b.length]];
+    const far = apart(a, b);
+    if (far < least) [best, least] = [option, far];
   }
   return best;
 }

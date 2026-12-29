@@ -45,6 +45,15 @@ describe("a page", drawing, () => {
     const page = await html([one, made("two", "Second")]);
     assert.deepEqual(page.match(/<p class="nv-note">.*?<\/p>/g), ['<p class="nv-note">From &#60;the&#62; <a href="https://example.com/r?a=1&#38;b=2">report</a>, &#34;Q3&#34;</p>']);
   });
+  it("has the idea of the film in one sentence below it, for those who do not watch", async () => {
+    const one = made("one", "First");
+    one.video.settings.idea = "Water & soap are enough";
+    const page = await html([one]);
+    assert.match(page, /<p class="nv-idea"><b>In one sentence<\/b> Water &#38; soap are enough<\/p>/);
+    assert.match(page, /claude:search" content="[^"]*First\. Water &#38; soap are enough\. Play it/);
+    assert.ok(page.indexOf('class="nv-idea"') > page.indexOf('class="nv-said"'), "it gives nothing away before the film");
+    assert.ok(!(await html([made("two", "Second")])).includes('class="nv-idea"'));
+  });
   it("shows text as text, whatever is in it", async () => {
     const page = await html([made("one", "Soap & <water>")]);
     assert.ok(!/<water>|<here>|<b>help/.test(page));
@@ -71,14 +80,14 @@ describe("a page", drawing, () => {
   it("stops a tutorial at each of its steps, when all has been said", async () => {
     const one = filmed("steps", CODE);
     const page = await html([one]);
-    const panels = [...page.matchAll(/class="nv-ask nv-bet nv-step"[^>]*data-stop="([\d.]+)"[^>]*><b>(.*?)<\/b>/g)];
+    const panels = [...page.matchAll(/class="nv-step"[^>]*data-stop="([\d.]+)"[^>]*><b>(.*?)<\/b>/g)];
     assert.deepEqual(panels.map(([, , title]) => title), ["Your turn: Unpack &#60;it&#62;", "Your turn: Write one file"]);
     for (const [i, [, stop]] of panels.entries()) {
       const { spoken, end } = one.video.scenes[i + 1];
       assert.ok(+stop >= spoken[1] - 0.05 && +stop < end, `${spoken[1]} ${stop} ${end}`);
     }
     assert.match(page, /class="nv-steps"/);
-    assert.ok(!(await html([filmed("steps", CODE, "overview")])).includes('class="nv-ask nv-bet nv-step"'), "only a tutorial does");
+    assert.ok(!(await html([filmed("steps", CODE, "overview")])).includes('class="nv-step"'), "only a tutorial does");
   });
   it("has code and commands as text to copy, without the prompt", async () => {
     const page = await html([filmed("steps", CODE)]);
@@ -136,7 +145,7 @@ describe("a page", drawing, () => {
     };
     const video = 'document.querySelector("#quiz video")';
     before(async () => {
-      const quiz = filmed("quiz", "## title: One moment\n\nThis film begins with some words that take their time, so that somebody can leave.\n\n## question: How many?\nthink: 4\n- Two\n- [x] Three\n\nHow many are there? {answer} There are three.\n", "overview");
+      const quiz = filmed("quiz", "## title: One moment\n\nThis film begins with some words that take their time, so that somebody can leave.\n\n## title: Fold it\n\nFold it once in the middle. {your turn 4} And that is all there is to it.\n", "overview");
       length = quiz.plan.duration;
       // as long as its plan, so that it can come to its end
       spawnSync(ffmpegPath(), ["-f", "lavfi", "-i", `color=c=teal:s=64x36:r=5:d=${length}`, "-g", "5", "-y", quiz.file], { windowsHide: true });
@@ -166,13 +175,13 @@ describe("a page", drawing, () => {
       const again = await until(({ t, paused }) => !paused && t > 0.1, "it starts over");
       assert.ok(again.t < 3 && !again.over);
     });
-    it("asks again what was still open", async () => {
-      await run(`${video}.currentTime = ${stop - 0.4}; ${video}.play()`);
-      await until(({ paused, t }) => paused && t >= stop - 0.05, "it asks");
+    it("comes back before a step that was still to be done", async () => {
+      await run(`document.querySelector("#quiz .nv-steps").click(); ${video}.currentTime = ${stop - 0.4}; ${video}.play()`);
+      await until(({ paused, t }) => paused && t >= stop - 0.05, "it waits");
       const back = await visit();
       assert.ok(back.t < stop, `${back.t} ${stop}`);
-      await run('document.querySelector("#quiz .nv-big").click()');
-      await until(({ paused, t }) => paused && t >= stop - 0.05, "it asks again");
+      await run('document.querySelector("#quiz .nv-steps").click(); document.querySelector("#quiz .nv-big").click()');
+      await until(({ paused, t }) => paused && t >= stop - 0.05, "it waits again");
     });
     it("ticks a film that has been seen to its end, or that somebody ticks", async () => {
       await run(`document.querySelector("#quiz .nv-on-with-it").click(); ${video}.currentTime = ${length - 1.5}`);

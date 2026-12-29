@@ -50,7 +50,7 @@ describe("the documents", () => {
     }
   });
   it("say the same as the help", () => {
-    for (const topic of ["", "settings", "marks", "voices", "sounds", "backdrops", "shot", "record", "lints", "looks", "dial", "bet", ...Object.keys(KINDS), ...Object.keys(LOOKS)]) {
+    for (const topic of ["", "settings", "marks", "voices", "sounds", "backdrops", "shot", "record", "lints", "looks", "dial", "views", "sources", "page", ...Object.keys(KINDS), ...Object.keys(LOOKS)]) {
       const text = help(topic);
       assert.ok(text.length > 20 && !/undefined|NaN|\[object/.test(text), `nv help ${topic}: ${text.slice(0, 200)}`);
     }
@@ -80,7 +80,7 @@ describe("the guide for drawings of one's own", drawing, () => {
   it("names only what the pen can do, and all that is meant for it", () => {
     const can = Object.getOwnPropertyNames(Pen.prototype).filter((name) => typeof Object.getOwnPropertyDescriptor(Pen.prototype, name)!.value === "function");
     for (const [, name] of guide.matchAll(/\bpen\.(\w+)\(/g)) assert.ok(can.includes(name), `pen.${name}`);
-    const inside = new Set(["constructor", "begin", "note", "framed", "wrap", "even", "balloon", "bubbleRect", "fit", "width"]);
+    const inside = new Set(["constructor", "begin", "note", "framed", "wrap", "even", "balloon", "bubbleRect", "fit", "width", "words"]);
     for (const name of can) assert.ok(inside.has(name) || new RegExp(`\\b${name}\\(`).test(guide), `${name} is not in the guide`);
   });
 });

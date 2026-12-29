@@ -7,7 +7,6 @@ first look whether a kind can show it (`nv help KIND`): values that change are a
 ```markdown
 ## custom: Which ball lands first?
 module: fall.ts
-bet: Which one lands first? The dropped one, the thrown one, both together | both together
 - go
 - lines
 
@@ -39,8 +38,8 @@ export const draw: DrawCustom = (pen, scene, area) => {
 
 ## What makes such a film good
 
-1. **A bet in the first ten seconds.** Show the thing at work, ask what will happen, be silent for a second, let it happen. How
-   it works comes after the bet: nobody listens to an answer before there is a question. `nv help bet`.
+1. **A question in the first ten seconds.** Show the thing at work, ask what will happen, be silent for a second, let it happen. How
+   it works comes after that: nobody listens to an answer before there is a question.
 2. **One picture that goes on.** The thing of the first frame is still there in the last one, turned, opened, measured.
    `export const seamless = true` lets scenes of one file run into each other without a transition.
 3. **Evidence stays.** Traces, marks and measured lines are not wiped away: the viewer compares them.
@@ -67,8 +66,7 @@ Write the thing itself once, around (0, 0): `const wheel = () => { pen.disc(0, 0
 | a detail | `pen.lens([x, y], [x2, y2], radius, 5, (zoom) => ...)` draws it again, five times as large, in a round window at x2, y2 |
 | in a window | `const spot = pen.frame(from, to, draw)`: the box `from` of the drawing fills the box `to`; two of them on one clock compare. `spot(x, y)` is where a point of the drawing is now |
 | on a large sheet | `pen.camera(area, { start: [x, y, wide], wheel: [x, y, wide] }, draw)` travels to another view at each word |
-| one for each viewer | `focus: 2 x 2` under the `bet:` line. The film shows a picture for each answer, side by side; on the page, all viewers see the one they chose, large, until `{answer}`, and then all of them again. `scene.parts!.forEach((part, i) => pen.frame({ x: 0, y: 0, w: part.w, h: part.h }, part, () => game(i)))`. There is one voice, so the same has to happen in each at the same moment |
-| two at the same time | `views: Window \| Stage` under the title. On the page, viewers switch between all of it and one of the two in the middle of a sentence; time and sound go on (`nv help views`). They stand in `scene.parts`, or where `pen.area("Window", box)` says |
+| two at the same time | `views: Window \| Stage` under the title. On the page, viewers switch between all of it and one of the two in the middle of a sentence; time and sound go on (`nv help views`). They stand in `scene.parts` (`focus: 2 x 2` puts four in rows), or where `pen.area("Window", box)` says: `scene.parts!.forEach((part, i) => pen.frame({ x: 0, y: 0, w: part.w, h: part.h }, part, () => game(i)))`. There is one voice, so the same has to happen in each at the same moment |
 | a scene of the film, once more | `replay(pen, view, "In the kitchen", t, box)` (import it like `heading`; `draw` gets `view` as its fourth argument) shows it in a box as it is at second `t` of the film, by its title or by its number on the sheet. The story left and the real thing right, on one clock: `t` is then `view.video.scenes[0].start + pen.clock.live() - scene.start`. It returns where things are: `const at = replay(...)`, `at("Cook")`. Not for photos and recordings |
 | in space | `pen.space([[x, y, z], ...], { at: [x, y], size, spin, tilt })` gives `x`, `y` and `near` (0 to 1) of each point; `spin` 1 is once around |
 
@@ -105,8 +103,10 @@ in it.
   usual arrival for it, `clip(box, () => { ... })` shows only what lies in a box. `pen.g` is the plain 2D canvas.
 - **Colours** from `pen.look`: `ink`, `sub`, `card`, `line`, `hi` with `hiInk` on it, `mark` (`hi` for lines and numbers), `alt`, `good`, `bad`.
 
-`pen.layer = "ball"` names a part for the lints, `pen.layer = "scenery"` marks what need not be read. Text drawn with `pen` takes part in the
-lints; text drawn with `pen.g` does not. Look at it with `nv at NAME.md 5-11`: twelve frames on one strip.
+**The checks look at every picture for you**, also at what `pen.g` draws: a line that runs through a word, words that stand out of their box, lie
+on each other, are covered, or can hardly be told from what is behind them. Something of that is meant? `pen.layer = "scenery"` before it, and back
+to `"custom"` after it: for a backdrop, or for words that need not be read. Any other name (`pen.layer = "ball"`) is what the checks call that part.
+Look at the motion yourself with `nv at NAME.md 5-11`: twelve frames on one strip.
 
 ## Files
 

@@ -12,34 +12,35 @@ license: MIT (LICENSE.txt)
 # Narrated video
 
 You write one Markdown file. `nv` speaks it, times pictures to words, draws, checks, and gives you one sheet to look at.
-Never write frame, ffmpeg or timing code for what a scene kind can do.
+Never write frame, ffmpeg or timing code.
 
 `nv` below means `node "${CLAUDE_SKILL_DIR}/scripts/nv.ts"` (in PowerShell `nv` is taken).
-Needs Node 22.18 or newer; else `references/node.md` gets one without admin rights. Run `nv setup` (0.6 GB) only when
-it asks.
+Needs Node 22.18 or newer; else see `references/node.md`. Run `nv setup` (0.6 GB) only when it asks.
 
 ## Steps
 
-1. Decide type, approach and length (`length: 90 s`) from the request. Ask only if the topic is unclear.
-   Collect facts and screenshots first; never invent any. `facts: report.txt` makes `nv check` name numbers missing from
-   that source.
-2. Write `NAME.md`. Run `nv check NAME.md`: a second, no voice. Fix all `E` and `W` lines in one edit.
-3. Run `nv build NAME.md` with a 10 minute timeout (if cut off, run it again). `E` stops it. After one
+1. Collect facts and screenshots; never invent any. Then settle three things, and write them at the top:
+   `idea:` the one sentence that stays, `format:` how it is told (mystery, cutaway, journey...: `nv help formats`), and
+   `home:` the drawn scene that the film keeps coming back to (`nv help home`).
+   Take type, approach and `length: 90 s` from the request. Ask only if the topic is unclear.
+   Name the source behind each fact, `...17 percent.[^report]`, and at the end `[^report]: report.txt | Title` (or
+   https://...): the page lists them. What you worked out yourself gets `[^?]`, and the voice says "probably".
+2. Write `NAME.md`. `nv check NAME.md`: a second, no voice. Fix all `E` and `W` lines in one edit.
+3. `nv build NAME.md` with a 10 minute timeout (if cut off, run it again). `E` stops it. After one
    round a `W` you disagree with may stay.
-4. Look at the sheet it names, once. Does each picture show what is said? Do they alone tell the story, down to who
-   stands where at the end? Fix, build, done.
+4. Look at the sheet it names, once. Does each picture show what is said? Do they alone tell the story? Fix, build,
+   done.
    `nv at NAME.md 12.4` shows one moment full size.
-5. Give the user the MP4 path and length. Say what you assumed, no summary.
+5. Give the user the MP4 path and length, and what you assumed.
 
-**Several films:** `nv build "clips/*.md"` (`check`, `page` too) makes all in one go, with one sheet.
+**Several films:** `nv build "clips/*.md"` (`check`, `page` too), with one sheet.
 
 **Changing it later:** edit the script, build again: only what changed is made (keep the `.nv` folder).
 `nv at NAME.md "words somebody quoted"` finds the script line. More: `references/iterate.md`.
 
-**Web page or Claude artifact:** `nv page NAME.md` adds a player that remembers progress, and the transcript to
-comment on. There, `bet:` waits for a guess, `if:` gives it its own scene, `dial:` can be turned, `views:` shows one
-part alone.
-Links: `link: https://... | Label` in a scene, `[words](https://...)` in narration. Several films, updates: `references/artifact.md`.
+**Web page or Claude artifact:** `nv page NAME.md` adds a player, the transcript to comment on, sources and a version. In the
+script, `## page: Heading` is a section to read and to listen to, `## terms` explains words, and after comments `## versions` tells what is
+new. Links too: `references/artifact.md`.
 
 ## The script
 
@@ -78,6 +79,7 @@ Your browser asks the resolver. If it does not know, it asks a name server. Then
 ```
 
 - `## kind: Title | Subtitle` starts a scene. Then options (`key: value`), items (`- `), a blank line, narration.
+- `## home: Title` is the home. The first lists what is in it; later ones go on as it was left, so list only what is new.
 - **An item appears when the voice speaks of it.** So give every item and arrow its own sentence, in the order listed,
   with a word or two of its label. When a sentence cannot name it, write `{Label}` before the word it belongs to.
   Say a number where it shall be seen.
@@ -91,7 +93,7 @@ list, steps, recap | one point at a time, then all; `recap` replays each one's m
 flow | boxes and arrows | `- 💻 Browser`, `- Browser -> Cache: asks`; `layout: row, column, circle, hub`
 stage | a cartoon, for metaphor and story | `- 🙂 Sam at 20` (on the ground), `at 30,20` (x,y in %, in the air), `at -10` (still outside), `- 🔑 Key on Sam` (in their hand), `size 1.5`, `x5`, `hidden`; `bg: kitchen`; `limit:`
 board | inside a system: things move and change in panels | `- 💾 Disk \| slow`, `- Ana: 500 in Disk`; `{Ana: copy to Memory}`, `{Ana: 400}`; read `nv help board`
-question | a guess first, then the answer | `- Two`, `- [x] Three \| why`; `{answer}`, `think: 5`
+question | a quiz, if one is wanted: time to think, then the answer | `- Two`, `- [x] Three \| why`; `{answer}`, `think: 5`
 race | lanes on one clock: who waits, how far apart | `- First come: Report 8, You 1`; `unit: min`
 dots | a share or a risk, one dot each | `- 1000 people`, `- 10 ill`, `- 9 of ill: positive`
 atlas | a map or globe | `- Egypt`, `- Aswan 24.09,32.9`, `- Aswan -> Sudan: 🚢 2 days`; `{zoom Egypt}`
@@ -110,18 +112,19 @@ code, terminal | lines light up; commands are typed | a ``` block, then `- 3-5 \
 shot | annotated screenshot | `image: a.png`; `- click "Save" \| Then save`, also box circle arrow underline spotlight zoom blur; `- keep #name \| Name` takes what was typed along as a note
 photos | photos fill the picture | `- beach.jpg \| Cascais, Friday`; `style: prints`; first `nv look FOLDER`
 clip | a recording, with its sound | `file: a.mp4` or `.wav`; `from: 2`, `to: 9`; `{play}` says when
-custom | your own drawing, if nothing fits | `module: x.ts`; read `references/custom.md`
+drawing | your own picture: an SVG whose parts move | a ```svg block; `{fan: spin}`, `{pipe: draw}`, `{zoom tank}`; read `nv help drawing`
+custom | the same, but in code | `module: x.ts`; read `references/custom.md`
 
 On stage, people and animals walk: `{Thief: to Door}`. `{Sam: swap 😱}` changes the face of a smiley, `{Thief: say 😡}` or
 `say "Hm?"` opens a bubble. `{Door: stamp "Access denied"}` is a verdict. A mark acts at the next word; on stage and flow also `count 9`, `show`, `hide`, `hop`, `shake`, `glow`, `dim`, `grow`.
 Every scene takes `bg:` and `hold: 2` (extra seconds). `{pause 0.5}` waits: put it where the viewer should look or
-guess; `{your turn 8}` where they try it.
+think; `{your turn 8}` where they try it.
 `say: SQL = sequel, Xi = shee` at the top fixes how words are spoken.
 `{sound: cash}` plays at the next word, `music: a.mp3` under everything.
 
 **Several speakers:** `voices: Ana = af_bella, Ben = bm_george` at the top; then `Ana: ...` is her turn.
 
-`nv help KIND` shows all that a kind can do, `nv help WORD` any option, mark or look; it lists voices, sounds, backdrops, lints.
+`nv help KIND` shows all that a kind can do, `nv help WORD` any option, mark, voice, sound, backdrop or look.
 
 **Screenshots:** `nv shot URL a.png click="Sign in" b.png type="#email=me@example.com" c.png` drives an installed browser
 and prints targets; any words on the page will do. Never open the picture for pixels.
@@ -136,11 +139,11 @@ what is in any recording, and a `clip` scene plays it. Never record the user's d
 type | aim for (s) | beats
 ---|---|---
 tutorial | 45-180 | the result, what you need, one scene per step (shot, code, terminal), how to tell it worked
-overview | 50-130 | a question over the first picture, its answer, the parts, the parts together, why it matters
-tldr | 15-50 | the conclusion, best as a surprising number (`receipt`, `stat`) or whom it concerns (`change`), two or three reasons, what to do
-teaser | 10-30 | what it is (`words`), what one gets, when and where, what to do
+overview | 50-130 | a question, its answer, the parts, the parts together, why it matters
+tldr | 15-50 | the conclusion (`receipt`, `stat`, `change`), two or three reasons, what to do
+teaser | 10-30 | what it is (`words`), what one gets, when and where
 day | 25-80 | one `day` scene; for a week, a `timeline`
-explainer | 50-150 | a question over a picture, the thing itself at work (`board` inside a system, `race` for waiting), the one thing to keep. For what nobody can picture: first a metaphor on a `stage` (below)
+explainer | 50-150 | a question, the thing itself at work (`board`, `race`, `drawing`), the idea; or first a metaphor on a `stage` (below)
 
 `approach` sets voice, look and motion: `straightforward` (plain), `engaging` (curious),
 `entertaining` (playful, a running metaphor), `story` (unhurried), `brisk` (news desk), `technical`
@@ -152,15 +155,13 @@ square`, `captions: on, off, file`.
 
 ## What makes it good
 
-- **Shorter wins.** 160 words are a minute. One idea per scene, two to four sentences. Past two minutes only when the topic
-  needs it, in chapters (`title`).
-- **Let viewers find out.** Open with something they can bet on (`bet: How long? 4 s, 5 s | 5 s`), about a picture that is
-  already there. Then show what settles it before you say it. Keep on screen what is
-  to be compared. No greeting, no announcements. End on the one thing to remember or do, no less exact than before.
+- **Shorter wins.** 160 words are a minute. Two to four sentences per scene.
+- **Let viewers find out.** Open with a question about a picture that is already there. Then show what settles it before you
+  say it. No greeting, no announcements. End at home, with the idea.
 - **Show, do not decorate.** Something changes on screen every 5 to 8 seconds, always the thing being said. Show the thing
-  itself, not an icon of its kind; a report opens on one case from it.
+  itself, not an icon of its kind.
 - **A metaphor must work, and must end.** One world, everyday names. Somebody wants something, gets into trouble, and is
   rescued by exactly the thing you explain. Then each `becomes` its real part, you say where the comparison breaks
-  (`limit:`), and show the real thing. No metaphor for what is short, serious or concrete.
+  (`limit:`). No metaphor for what is short, serious or concrete.
 
 More: `references/craft.md`. Small machine, no network, trouble: `references/trouble.md`.

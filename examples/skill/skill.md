@@ -22,7 +22,7 @@ And this {Soup: hide} was the soup. {Cook: say 😱}
 module: skill.ts
 enter: cut
 bg: #FFD93D
-bet: Who is done first? You, the computer | the computer
+<!-- each of these comes at its word -->
 - out
 - cook
 - dino
@@ -41,7 +41,7 @@ Ed: And who writes what you say?
 
 {build} Down here is my last build, in real
 time. Who will be done first: it, or you?
-{bet} {pause 2.4}
+{pause 2.4}
 
 ## custom: Every word has its second
 module: skill.ts
@@ -112,7 +112,7 @@ Nearly.
 
 Ed: And now?
 
-{bell} {answer} {sound: bell} Now! {took}
+{bell} {sound: bell} Now! {took}
 Fifty-six seconds. And you are still watching.
 
 ## custom: The key

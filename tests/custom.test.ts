@@ -279,12 +279,11 @@ export const draw: DrawCustom = (pen) => {
 `);
     const dense = async (options: string) => {
       const problems = new Problems();
-      const { video, plan } = planned(`---\nvoice: none\n---\n## custom: One\nmodule: four.ts\n${options}\n\nWhich one? {bet} Keep it. {answer} That is all.\n`, file);
+      const { video, plan } = planned(`---\nvoice: none\n---\n## custom: One\nmodule: four.ts\n${options}\n\nWhich one? Keep it. That is all.\n`, file);
       lintPicture(await Composer.open(video, plan, 480, 270), problems);
       return problems.list.map(({ code }) => code);
     };
-    const bet = "bet: Which one? Sun, Leaf, Star, Moon";
-    assert.deepEqual([await dense(bet), await dense(`${bet}\nfocus: 2 x 2`)], [["dense"], []]);
+    assert.deepEqual([await dense("views: off"), await dense("views: Sun | Leaf | Star | Moon\nfocus: 2 x 2")], [["dense"], []]);
   });
   it("may have text that nobody needs to read", async () => {
     const small = (layer: string) => `${types}export const draw: DrawCustom = (pen, scene, area) => {\n  pen.layer = "${layer}";\n  pen.text("as small as the print on a parcel", area.x, area.y + 90, { size: 9 });\n};\n`;

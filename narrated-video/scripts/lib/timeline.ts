@@ -1,6 +1,5 @@
 // Turns the times of spoken words into the times of everything on screen: when each scene starts, when each item
 // appears, where the video needs a little more silence for the eye to catch up, and which words share a caption.
-import { setBet } from "./bet.ts";
 import { GOES, TURNS, changeInSilence, moversOf, whenChanged } from "./change.ts";
 import { FLIES, choiceInSilence, whenChosen } from "./choose.ts";
 import { moment } from "./clips.ts";
@@ -8,6 +7,7 @@ import { setDial } from "./dial.ts";
 import { lengthOf } from "./effects.ts";
 import { longSaid } from "./day.ts";
 import { besides, sentence } from "./edit.ts";
+import { comesLater, isBack, resume } from "./home.ts";
 import { initials } from "./letter.ts";
 import { answers, countSaid, ends, follow, listen, matchItems, nameOf, says, touched, wordOf, written } from "./match.ts";
 import { answerInSilence, knowInSilence, knownBy, matchClues, settleKnown, whenKnown } from "./know.ts";
@@ -138,7 +138,8 @@ export function silently(scene: Scene): { at: number[]; seconds: number } {
   }
   const at = scene.items.map((item) => {
     const from = standing(scene) ? 0 : t;
-    t += reading(item) * 0.75;
+    // what was there the last time need not be read again
+    if (!isBack(scene, item)) t += reading(item) * 0.75;
     return from;
   });
   return { at, seconds: Math.max(Number(scene.opts.hold) || SILENT, t + (scene.edit ? WORKS + 3.4 : 1)) };
@@ -177,6 +178,8 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
     // the first photo is there already, unless nothing has happened yet
     const there = scene.kind === "photos" && cue.t > (track.cues[`s${mark.scene}`]?.t ?? 0) + 0.05 ? scene.items[0] : undefined;
     if (mark.verb === "next") item = scene.items.find((x) => !x.marked && !x.was && x !== there) ?? null;
+    // whoever is there already comes back rather than for the first time
+    const back = item && isBack(scene, item);
     if (scene.kind === "day" && (mark.verb === "all" || (item && /^(cue|show)$/.test(mark.verb)))) (scene.focus ??= []).push({ item: item ?? undefined, t: cue.t, sure: true });
     if (mark.verb === "all") return;
     if (scene.change && item) return void named.set(scene, [...(named.get(scene) ?? []), { item, t: cue.t }]);
@@ -201,15 +204,13 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
     else if (mark.verb === "new") scene.change!.t = cue.t;
     else if (mark.verb === "view") scene.choice!.views.push({ t: cue.t, at: Number(mark.arg) });
     else if (scene.know && (mark.verb === "replay" || mark.verb === "cover" || mark.verb === "open")) scene.know[mark.verb] = cue.t;
-    else if (mark.verb === "bet") scene.bet!.stop = cue.t;
-    else if (mark.verb === "told") scenes.findLast(({ bet, index }) => bet && index <= mark.scene)!.bet!.told = cue.t;
     else if (mark.verb === "turn") (scene.yours ??= []).push({ t: cue.t, end: NaN, label: mark.arg });
     else if (mark.verb === "poster") scene.poster = cue.t;
     else if (mark.verb === "clock") scene.pins.push({ value: Number(mark.arg), t: cue.t });
     else if (mark.verb === "limit") scene.limit = cue.t;
     else if (mark.verb === "dial") scene.dial!.stops[Number(mark.arg)].t = cue.t;
     else if (!item) problems.warn("mark", mark.line, "{next} has no item left to show");
-    else if ((mark.verb === "cue" || mark.verb === "next" || mark.verb === "show") && !item.acts.some((act) => act.verb === "hide" || act.inside)) {
+    else if ((mark.verb === "cue" || mark.verb === "next" || mark.verb === "show") && !back && !item.acts.some((act) => act.verb === "hide" || act.inside)) {
       Object.assign(item, { cue: item.marked ? Math.min(item.cue, cue.t) : cue.t, said: word, marked: true, n: item.n ?? n });
       fixed.set(item, Math.min(cue.word, fixed.get(item) ?? Infinity));
     }
@@ -220,6 +221,7 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
     // with the pauses that it begins and ends with
     const [start, end] = [track.cues[`s${scene.index}`]!.t, track.cues[`e${scene.index}`]?.t ?? words[b].e];
     scene.spoken = [start, end];
+    for (const item of scene.items) if (isBack(scene, item)) item.hidden = false;
     // what goes with a second of a clip needs no word
     const items = scene.items.filter((item) => !item.span);
     const open = items.filter((item) => !item.marked);
@@ -271,7 +273,7 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
     for (const item of open) {
       const word = found.get(item);
       // the first photo is there when its scene begins
-      const early = item.verb === "blur" || (!item.from && atOnce) || (scene.kind === "day" && item.clock && word === undefined) || (scene.kind === "photos" && item === scene.items[0]) || (word === undefined && scene.earlier?.some(({ label }) => label === item.label));
+      const early = isBack(scene, item) || item.verb === "blur" || item.verb === "part" || (!item.from && atOnce) || (scene.kind === "day" && item.clock && word === undefined) || (scene.kind === "photos" && item === scene.items[0]) || (word === undefined && scene.earlier?.some(({ label }) => label === item.label));
       if (word !== undefined) item.heard = words[word].s;
       // a hidden actor who is told to do something has to be there for it
       if (item.hidden) item.cue = item.acts.length ? Math.min(...item.acts.map((act) => act.t)) : Infinity;
@@ -288,7 +290,7 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
       if (item.near!.marked && !item.marked && Number.isFinite(item.heard) && item.near!.cue - item.heard > 1.5) problems.warn("order", item.line, `the voice speaks of ${nameOf(item)} at ${clock(item.heard)}, but ${nameOf(item.near!)} only brings it at ${clock(item.near!.cue)}`, `put {${nameOf(item.near!)}} before that word`);
       item.cue = item.near!.cue;
     }
-    for (const item of scene.items) if (item.cue === Infinity) problems.warn("unsaid", item.line, `"${nameOf(item)}" is hidden and never shown`, `put {${nameOf(item)}: show} before the word that brings it in`);
+    for (const item of scene.items) if (item.cue === Infinity && !comesLater(item, scene, scenes)) problems.warn("unsaid", item.line, `"${nameOf(item)}" is hidden and never shown`, `put {${nameOf(item)}: show} before the word that brings it in`);
     // what is kept leaves the page when it is said, which may be after its name
     if (scene.note) for (const item of scene.items) if (item.verb === "keep" && item.kept?.value && Number.isFinite(item.cue)) {
       const next = Math.min(...scene.items.map(({ cue }) => cue).filter((cue) => cue > item.cue));
@@ -421,9 +423,6 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
     const after = spoken ? scene.spoken[1] : previousEnd;
     const at = turn(after, next) - 1e-4;
     begin.set(scene, spoken && i > 0 ? turn(previousEnd, scene) : at);
-    // whoever comes from another scene than the one before arrives when that one is gone, and must not miss a word
-    const late = spoken && scenes[i - 1]?.way ? SWITCH + 0.12 - (scene.spoken[0] - begin.get(scene)!) : 0;
-    if (late > 0) cuts.push({ at: begin.get(scene)! + 1e-5, add: late });
     const hold = Number(scene.opts.hold) || 0;
     // it is what comes after the last word, and all of the time where there is none
     const wanted = spoken && !words[range.get(scene)![0]].w ? hold - (scene.spoken[1] - scene.spoken[0]) : hold;
@@ -504,8 +503,11 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
       if (item.counted !== undefined) item.counted = Math.max(item.cue + 0.8, map(item.counted) - AHEAD);
       // what a board brings along has happened long ago
       for (const act of item.acts) if (act.t > -Infinity) act.t = Math.max(seen, map(act.t) - AHEAD / 2) + (act.n ?? 0) * 2e-4;
+      if (item.deed && Number.isFinite(item.cue)) item.acts.push({ ...item.deed, t: item.cue, line: item.line });
       item.acts.sort((x, y) => x.t - y.t);
     }
+    for (const look of scene.camera) look.t = Math.max(floor, map(look.t) - AHEAD);
+    resume(scene, scenes);
     const last = range.has(scene) ? rest(scene) : [];
     const since = sinceWhen(scene, scene.start);
     last.forEach((item, k) => (item.cue = since + ((scene.end - since) * (k + 1)) / (last.length + 1)));
@@ -560,22 +562,10 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
     const still = rule ? [rule.t - 0.65, Math.max(rule.t + TURNS, ...moversOf(scene).map(({ move }) => move!.t + GOES)) + 0.3] : (offers?.cases.concat({ icon: "", label: "" }).map((_, k) => offers.views.find(({ at }) => at === k)!.t + FLIES - 0.4) ?? []);
     if (scene.dial?.stops.length === still.length) for (const [k, stop] of scene.dial.stops.entries()) if (Number.isNaN(stop.t)) stop.t = still[k];
     setDial(scene, floor);
-    for (const look of scene.camera) look.t = Math.max(floor, map(look.t) - AHEAD);
     for (const link of scene.links) link.t = link.t < 0 ? scene.start : map(link.t);
     // the picture as it is there: nothing that comes with the next word has begun
     if (scene.poster !== undefined) scene.poster = Math.max(scene.index ? scene.start + SWITCH : 0, Math.min(map(scene.poster) - AHEAD - 0.05, scene.end - 0.1));
     for (const sound of scene.sounds) sound.t = sound.t === -Infinity ? scene.start : map(sound.t);
-    if (scene.bet) {
-      Object.assign(scene.bet, { stop: Number.isNaN(scene.bet.stop) ? scene.end - 0.3 : range.has(scene) ? map(scene.bet.stop) : scene.bet.stop, ...(scene.bet.told !== undefined && { told: map(scene.bet.told) }) });
-      // the corrected sentence is the answer
-      if (scene.edit) scene.bet.told ??= scene.edit.read + 0.4;
-      if (scene.change) scene.bet.told ??= scene.change.shown + 0.4;
-      if (scene.choice) scene.bet.told ??= scene.choice.picked + 0.2;
-      if (scene.know?.chain) scene.bet.told ??= Number.isNaN(scene.know.replay) ? scene.know.asked + 1.4 : scene.know.replay + 0.3;
-      // what a scene for one answer says is not yet the answer
-      const some = scenes.flatMap((one) => (one.way?.asked === scene.index && range.has(one) ? [range.get(one)!] : []));
-      setBet(scene.bet, moved.filter((_, n) => !some.some(([a, b]) => n >= a && n <= b)), problems, scene.line);
-    }
     for (const one of scene.yours ?? []) {
       const t = map(one.t);
       const [before, next] = [moved.findLast(({ w, s }) => w && s < t - 0.01 && s >= scene.start), moved.find(({ w, s }) => w && s > t + 0.05 && s < scene.end)];

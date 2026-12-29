@@ -98,7 +98,7 @@ describe("the voice and the rule", () => {
     const [scene] = video.scenes;
     const word = (t: number) => plan.words.filter(({ s, w }) => w && s <= t + 0.2).at(-1)?.w;
     const item = (name: string) => scene.items.find(({ label, written }) => [label, written].includes(name))!;
-    return { scene, change: scene.change!, codes, problems, word, item, goes: (name: string) => word(item(name).move!.t), lit: (name: string) => word(item(name).move!.lit) };
+    return { scene, plan, change: scene.change!, codes, problems, word, item, goes: (name: string) => word(item(name).move!.t), lit: (name: string) => word(item(name).move!.lit) };
   };
   const comes = (source: string, narration: string) => {
     const { change, word } = times(source, narration);
@@ -137,10 +137,10 @@ describe("the voice and the rule", () => {
     assert.equal(lit("16:51"), "Sixteen");
     assert.ok(Number.isNaN(item("16:51").move!.t) && Number.isNaN(item("17:05").move!.lit));
   });
-  it("nobody goes before the viewer has guessed", () => {
-    const { change, scene, codes } = times(POST.replace("- 16:51", "bet: Which one changes days?\n- 16:51"), `${SAID} Does sixteen fifty-eight still go on Friday, or on Monday? {pause 1} On Monday.`);
-    assert.ok(change.shown > scene.bet!.stop, `${change.shown} ${scene.bet!.stop}`);
-    assert.deepEqual([scene.bet!.answers, scene.bet!.right], [["16:51", "16:58", "17:05"], "16:58"], "one who moves is the answer");
+  it("nobody goes before the question is over", () => {
+    const { change, plan, codes } = times(POST, `${SAID} Does sixteen fifty-eight still go on Friday, or on Monday? {pause 1} On Monday.`);
+    const asked = plan.words.findLast(({ w }) => w === "Monday?")!;
+    assert.ok(change.shown > asked.e, `${change.shown} ${asked.e}`);
     assert.deepEqual(codes, []);
   });
   it("{old}, {new} and {the case} say it where no word does", () => {

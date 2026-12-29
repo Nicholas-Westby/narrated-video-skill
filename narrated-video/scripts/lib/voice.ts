@@ -15,6 +15,7 @@ import type { Log } from "./log.ts";
 import { freeMemory } from "./memory.ts";
 import { HOME, SKILL, UserError, moveFolder, nvCommand, readJson, writeWhole } from "./paths.ts";
 import { type Rare, correct, rareIn, respell } from "./say.ts";
+import { readOut } from "./sections.ts";
 import { APPROACHES, voiceBehind } from "./styles.ts";
 import { untar } from "./tar.ts";
 import { type Pace, estimate, pauses, silently } from "./timeline.ts";
@@ -386,7 +387,9 @@ const namesOf = (log: Log): Names => readJson<Names>(log.shared("_voice/names.js
  *  the voice does not understand. Takes a second, or no time if the words are the same as the last time. */
 export async function names(video: Video, log: Log): Promise<{ told: string; wrong: string }> {
   const nothing = { told: "", wrong: "" };
-  const scenes = video.settings.voice === "none" ? [] : video.scenes.filter((scene) => scene.prose.length && !acted(scene) && !clipOf(log.shared(`_voice/${keyOf(video, scene)}`)));
+  // its page reads its sections aloud as well, paragraph by paragraph
+  const all = [...video.scenes, ...readOut(video)].map((scene, index) => ({ ...scene, index }));
+  const scenes = video.settings.voice === "none" ? [] : all.filter((scene) => scene.prose.length && !acted(scene) && !clipOf(log.shared(`_voice/${keyOf(video, scene)}`)));
   const tts = scenes.length ? findTts()[0] : undefined;
   if (!tts) return nothing;
   mkdirSync(log.shared("_voice"), { recursive: true });

@@ -28,8 +28,7 @@ describe("The key of a scene", () => {
     const before = film(lines);
     assert.equal(film(lines), before, "the same script has the same key");
     lines.forEach((line, i) => {
-      // what viewers are asked stands on the page, not in the picture
-      if (/^(```|\|[-|]+\|$|source:|bet:)/.test(line)) return;
+      if (/^(```|\|[-|]+\|$|source:)/.test(line)) return;
       const other = changed(line);
       if (other) assert.notEqual(film(lines.with(i, other)), before, `"${line}" and "${other}" look different`);
     });

@@ -11,7 +11,7 @@ what: Pier 1 | Pier 2
 - 👩‍✈️ June sees Pier 2
 - June -> 👨‍✈️ Kit | Pier 2
 - Kit -> June | Got it | lost
-bet: Does June know that Kit knows?
+ask: Does June know that Kit knows?
 `;
 const SAID = "June sees it first: the ferry comes in at pier two. She radios Kit. Kit answers at once, but his reply gets lost. Does June know that Kit knows? {pause 2} No. If her own message had got lost, Kit would never have answered. And June would hear exactly the same. For her, both are possible.";
 const film = (source: string, narration = SAID) => planned(`${source}\n${narration}\n`);
@@ -127,13 +127,13 @@ describe("when it happens", () => {
   it("follows the voice: whoever sees, tells or answers", () => {
     const { video, plan, codes, shown } = film(HARBOUR);
     assert.deepEqual([shown(0), codes.filter((code) => /unsaid|order|sum/.test(code))], [["June sees: sees", "Pier 2: radios", "Got it: answers"], []]);
-    const [{ items, know, bet }] = video.scenes;
+    const [{ items, know }] = video.scenes;
     const at = (text: string) => plan.words.find(({ w }) => w === text)!.s;
     assert.ok(items.every(({ cue, clue }, i) => clue!.come > cue && (!i || cue > items[i - 1].cue)), "one after the other");
     assert.ok(items[2].cue > items[1].clue!.come, "nobody answers before the message is there");
-    assert.ok(know!.replay > bet!.stop && Math.abs(know!.replay - at("If")) < 0.6, "the other way comes with the sentence that begins with If");
+    assert.ok(know!.replay > know!.asked && Math.abs(know!.replay - at("If")) < 0.6, "the other way comes with the sentence that begins with If");
     assert.ok(know!.cover > at("And") - 0.4 && know!.open > know!.cover + 1.5 && know!.open < video.scenes[0].end - 1.5);
-    assert.deepEqual([bet!.answers, bet!.right, bet!.told! > bet!.stop], [["Yes", "No"], "No", true]);
+    assert.deepEqual([know!.yes, know!.told > know!.asked], [false, true]);
   });
   it("also where the evidence is a question and its answer", () => {
     const { video, plan, codes } = film("## know: Which number?\nwhat: 1 to 16\n- not 9 to 16 | Bigger than 8? No.\n- not 1 to 4 | Bigger than 4? Yes.\n", "I am thinking of a number from one to sixteen. Is it bigger than eight? No. Bigger than four? Yes. Eight, or less.");
@@ -141,7 +141,7 @@ describe("when it happens", () => {
     assert.deepEqual([words, codes.includes("unsaid")], [["No.", "Yes."], false], "not at the word sixteen");
   });
   it("also behind a question that comes before all of it", () => {
-    const { shown, codes } = film("## know: Which change broke the app?\nwhat: 1 to 64\n- not 33 to 64 | 32 is broken\n- not 1 to 16 | 16 still works\n- not 21 to 32 | 20 is broken\nbet: How many do you have to test? 6, 32 | 6\n", "How many do you have to test? {pause 1} Thirty-two is broken. Sixteen works. Twenty is broken. And so on. It takes six.");
+    const { shown, codes } = film("## know: Which change broke the app?\nwhat: 1 to 64\n- not 33 to 64 | 32 is broken\n- not 1 to 16 | 16 still works\n- not 21 to 32 | 20 is broken\n", "How many do you have to test? {pause 1} Thirty-two is broken. Sixteen works. Twenty is broken. And so on. It takes six.");
     assert.deepEqual([shown(0).map((text) => text.replace(/.*: /, "")), codes], [["Thirty-two", "Sixteen", "Twenty"], []]);
   });
   it("lets the marks decide where there are any", () => {
@@ -152,17 +152,16 @@ describe("when it happens", () => {
   });
   it("goes on by itself where nobody speaks", () => {
     const { video, codes } = planned(`---\nvoice: none\n---\n${HARBOUR}`);
-    const [{ items, know, bet, start, end }] = video.scenes;
-    const times = [start, ...items.map(({ cue }) => cue), bet!.stop, know!.replay, know!.cover, know!.open, end];
+    const [{ items, know, start, end }] = video.scenes;
+    const times = [start, ...items.map(({ cue }) => cue), know!.asked, know!.replay, know!.cover, know!.open, end];
     assert.deepEqual(times, times.toSorted((a, b) => a - b));
     assert.ok(!codes.includes("sum") && end - know!.open > 1.5, times.join());
   });
   it("does not name the last one before the question is over", () => {
-    const source = "## know: What is slow?\nwhat: Network | Database | Disk\n- not Network\n- not Disk\nbet: Which one is it?\n";
+    const source = "## know: What is slow?\nwhat: Network | Database | Disk\n- not Network\n- not Disk\n";
     const { video, plan } = film(source, "The network is fine. The disk is idle. Which one is it? {pause 2} The database.");
-    const [{ know, bet }] = video.scenes;
-    assert.ok(know!.told > bet!.stop + 1.5 && Math.abs(know!.told - plan.words.find(({ w }) => w === "database.")!.s) < 0.4);
-    assert.deepEqual([bet!.answers, bet!.right], [["Network", "Database", "Disk"], "Database"]);
+    const [{ know }] = video.scenes;
+    assert.ok(know!.told > plan.words.find(({ w }) => w === "it?")!.e + 1.5 && Math.abs(know!.told - plan.words.find(({ w }) => w === "database.")!.s) < 0.4);
   });
 });
 

@@ -66,7 +66,7 @@ describe("the voice and the choice", () => {
     const { video, plan, codes, problems } = film(source, narration);
     const [scene] = video.scenes;
     const word = (t: number) => plan.words.filter(({ s, w }) => w && s <= t + 0.2).at(-1)?.w;
-    return { scene, choice: scene.choice!, codes, problems, word, views: scene.choice!.views.map(({ t, at }) => `${at} ${word(t)}`) };
+    return { scene, plan, choice: scene.choice!, codes, problems, word, views: scene.choice!.views.map(({ t, at }) => `${at} ${word(t)}`) };
   };
   it("each case is shown when it is said, and the worst of them behind the question", () => {
     const { choice, views, word, codes, scene } = times(SAID);
@@ -86,10 +86,11 @@ describe("the voice and the choice", () => {
     const { problems } = times("Singles, club, pass. In the rain, singles win. With the club, you never lose much.");
     assert.match(problems.map(({ message, fix }) => `${message} ${fix}`).join("\n"), /the voice does not say "Sun".*\{Sun\}/);
   });
-  it("answers a bet with the winner", () => {
-    const { scene, choice } = times(SAID, CINEMA.replace("- Singles", "bet: Which one limits what you can lose?\n- Singles"));
-    assert.deepEqual([scene.bet!.answers, scene.bet!.right], [["Singles", "Club", "Pass"], "Club"]);
-    assert.ok(scene.bet!.stop > choice.views[1].t && scene.bet!.stop <= choice.views[2].t, "the film waits behind the question, before the worst case is shown");
+  it("shows the worst case behind the question, and the winner at {answer}", () => {
+    const { choice, plan, codes } = times("Singles, club, pass. In the rain, singles win. In the sun, the pass wins. Which one limits what you can lose? {pause 1} Look at the worst. {answer} That one there.");
+    const [asked, there] = ["lose?", "That"].map((text) => plan.words.find(({ w }) => w === text)!);
+    assert.ok(choice.views[2].t > asked.e && Math.abs(choice.picked - there.s) < 0.6, `${choice.views[2].t} ${choice.picked} ${there.s}`);
+    assert.deepEqual(codes, []);
   });
   it("has to work out the same as the picture", () => {
     const sums = (narration: string, source?: string) => times(narration, source).problems.filter(({ code }) => code === "sum").map(({ message }) => message).join("\n");

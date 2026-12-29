@@ -21,7 +21,6 @@ import { wantedView } from "./scenes/atlas.ts";
 import { MOST_DOTS, crowdOf } from "./scenes/dots.ts";
 import { alive, isFace } from "./scenes/figure.ts";
 import { thinkOf } from "./scenes/question.ts";
-import { partsOf, placeBet, readBet } from "./bet.ts";
 import { readChange } from "./change.ts";
 import { readKnow } from "./know.ts";
 import { readRate } from "./rate.ts";
@@ -31,20 +30,28 @@ import { layNote, onOneCard, readKept } from "./kept.ts";
 import { WORKS } from "./scenes/edit.ts";
 import { appointments, gapOf, longSaid, longShown, minutesIn, settleHours, takeHours } from "./day.ts";
 import { checkDial, readDial, stopOf } from "./dial.ts";
-import { gridOf, readViews } from "./views.ts";
-import { checkWays, readWay, seenBefore } from "./ways.ts";
+import { askPart, readDrawing, takePart } from "./drawing.ts";
+import { gridOf, partsOf, readViews } from "./views.ts";
 import { texOf } from "./scenes/formula.ts";
 import { raceOf } from "./scenes/race.ts";
 import { columnsOf } from "./scenes/table.ts";
+import { HOMES, comeBack, homeIn, homeOf, settleBack, visitBefore } from "./home.ts";
 import { type ShotInfo, findAll, findTarget, readInfo } from "./shotinfo.ts";
 import { APPROACHES, BACKDROPS, LOOK_NAMES, TYPES, freeVoices, placeOf, voiceBehind } from "./styles.ts";
 import { termsIn } from "./tex.ts";
-import type { Item, Mark, Scene, Video } from "./types.ts";
+import { ASIDES, newScene, nothing, readAside } from "./sections.ts";
+import { Marks, SIGNS, lettersIn, readSource, settleSources } from "./sources.ts";
+import type { Item, Mark, Scene, Source, Video } from "./types.ts";
 
 /** Marks that belong to the voice and pass through to it. */
 const VOICE_MARK = /^(?:break|emph|speed|voice)\b/;
 /** {your turn 8}, {your turn 8: fold it once} */
 const TURN = /^(?:(?:it['’]s\s+)?your\s+turn|now\s+you|you\s+try|try\s+it)\b\s*[:,]?\s*(.*)$/i;
+/** Options of earlier versions, which would now be read aloud. */
+const GONE: Record<string, [why: string, fix: string]> = {
+  bet: ["a film no longer stops to ask", "take the line out; let the voice ask, {pause 1.5}, and answer"],
+  if: ["everybody sees the same film", "take the line out, or the scene"],
+};
 const PAUSE = /^(?:pause|wait|beat|silence)\b\s*[:=]?\s*(?:for\s+)?(.*)$/i;
 
 export const blank = (line: number): Item => ({ line, icon: "", label: "", detail: "", size: 1, count: 1, hidden: false, nth: -1, cue: 0, said: "", heard: NaN, marked: false, acts: [] });
@@ -109,7 +116,19 @@ export function parse(file: string, source: string, problems: Problems, given: {
   // a longer name first: "Ana Maria" is not Ana
   const names = cast.length ? [...cast.map(({ name }) => name), "The narrator", "Narrator"].sort((a, b) => b.length - a.length) : [];
   const scenes: Scene[] = [];
+  /** Where `## home:` is. */
+  let home = homeOf(settings.home);
+  if (settings.home && !home && !/^(?:none|no)$/i.test(settings.home)) problems.error("setting", 1, `home: "${settings.home}" is no scene that a film can come back to`, `a drawing of your own (kitchen.svg), a picture (app.png), code (kitchen.ts), or one of ${HOMES.filter((kind) => !/^(?:drawing|shot|custom)$/.test(kind)).join(", ")}`);
   const marks: Mark[] = [];
+  const sources: Source[] = [];
+  const cited = new Marks();
+  const aside = nothing();
+  /** What is being read for the page: it goes up to the next heading. */
+  let beside: { kind: "page" | "terms" | "versions"; title: string; line: number; lines: { text: string; line: number }[]; above: boolean } | undefined;
+  const settle = () => {
+    if (beside) readAside(aside, beside.kind, beside.title, beside.line, beside.lines, beside.above, dir, problems);
+    beside = undefined;
+  };
   const raw: { scene: Scene; text: string; line: number; who: string }[] = [];
   /** Names before a colon that have no voice. */
   const strangers = new Map<string, { lines: number[]; sure: boolean }>();
@@ -140,15 +159,45 @@ export function parse(file: string, source: string, problems: Problems, given: {
     if (text.includes("<!--") && lines.slice(at + 1).some((line) => line.includes("-->"))) [text, hidden] = [text.slice(0, text.indexOf("<!--")), true];
     text = text.trim();
     if (!text && lines[at].trim()) continue;
+    const source = /^\[\^([\w.-]+)\]:\s*(.*)$/.exec(text);
+    if (source) {
+      close();
+      sources.push(readSource(source[1], source[2], n, dir, problems));
+      continue;
+    }
+    if (beside && !/^##\s/.test(text)) {
+      beside.lines.push({ text: lines[at], line: n });
+      // what looks like a heading in a listing is none
+      const [, mark] = /^(`{3,}|~{3,})/.exec(text) ?? [];
+      if (mark) do beside.lines.push({ text: lines[++at] ?? mark, line: at + 1 }); while (at < lines.length && !lines[at].trim().startsWith(mark));
+      continue;
+    }
+    settle();
+    const [, called, headed = ""] = /^##\s+([\w-]+)\s*(?::\s*(.*))?$/.exec(text) ?? [];
+    if (called && Object.hasOwn(ASIDES, called.toLowerCase())) {
+      close();
+      silent();
+      beside = { kind: ASIDES[called.toLowerCase()], title: clean(headed), line: n, lines: [], above: !scenes.length };
+      continue;
+    }
+    // what a terminal or a program shows may look like one
+    if (!scene || !/^(?:terminal|code|formula)$/.test(scene.kind) || !/^[-*•|$]/.test(text)) text = cited.hide(text, n);
     const heading = /^##+\s+(.*)$/.exec(text);
     if (heading) {
       close();
       silent();
       const [, word, rest] = /^([\w-]+)\s*(?::\s*(.*))?$/s.exec(heading[1]) ?? [];
-      const kind = word?.toLowerCase() ?? "";
-      if (!Object.hasOwn(KINDS, kind)) problems.error("kind", n, `"${heading[1]}" does not start with a kind of scene`, `write "## ${nearest(kind, Object.keys(KINDS)) || "title"}: ${rest ?? heading[1]}"; kinds: ${Object.keys(KINDS).join(" ")}`);
+      const back = word?.toLowerCase() === "home" && (home ??= homeIn(lines.slice(at + 1)));
+      const kind = back ? back.kind : (word?.toLowerCase() ?? "");
+      if (!Object.hasOwn(KINDS, kind)) problems.error("kind", n, `"${heading[1]}" does not start with a kind of scene`, `write "## ${nearest(kind, Object.keys(KINDS)) || "title"}: ${rest ?? heading[1]}"; kinds: ${Object.keys(KINDS).join(" ")}. A text for the page alone: "## page: ${rest ?? heading[1]}"`);
       const [title = "", sub = ""] = pipes(rest ?? "").map(clean);
-      scene = { index: scenes.length, line: n, kind: Object.hasOwn(KINDS, kind) ? kind : "title", title, sub, opts: {}, items: [], code: { lang: "", lines: [] }, prose: [], who: [], turns: [], camera: [], pins: [], links: [], sounds: [], rests: [], start: 0, end: 0, spoken: [0, 0] };
+      scene = newScene(scenes.length, n, Object.hasOwn(KINDS, kind) ? kind : "title", title, sub);
+      [scene.title, scene.sub] = [cited.give(scene, title), cited.give(scene, sub)];
+      if (back) {
+        [scene.home, scene.opts] = [true, { ...back.opts }];
+        const last = visitBefore(scene, scenes);
+        if (last) comeBack(scene, last);
+      }
       scenes.push(scene);
       continue;
     }
@@ -161,6 +210,7 @@ export function parse(file: string, source: string, problems: Problems, given: {
       close();
       continue;
     }
+    if (/^[-*•|]|^\d{1,2}[.)]\s/.test(text) && scene) text = cited.give(scene, text);
     if (!scene) {
       problems.error("orphan", n, "text before the first scene", 'start a scene with "## title: ..."');
       break;
@@ -172,7 +222,7 @@ export function parse(file: string, source: string, problems: Problems, given: {
       const body: string[] = [];
       for (at++; at < lines.length && !lines[at].trim().startsWith(fence[1]); at++) body.push(lines[at].replaceAll("\t", "  "));
       if (!kind.fence) problems.error("fence", n, `a ${scene.kind} scene takes no code block`, "use ## code or ## terminal");
-      scene.code = { lang: fence[2].toLowerCase(), lines: body };
+      scene.code = { lang: fence[2].toLowerCase(), lines: body, line: n };
       continue;
     }
     // $$ ... $$ is how formulas stand in other texts
@@ -208,7 +258,7 @@ export function parse(file: string, source: string, problems: Problems, given: {
     }
     const option = /^([a-z]+)\s*:\s*(.*)$/.exec(text);
     // options may also follow the narration; in the middle of a sentence the same words are speech
-    const between = !paragraph || /[.!?:]["”’)]*(?:\s*\{[^}]*\})*$/.test(paragraph.text);
+    const between = !paragraph || new RegExp(`[.!?:]["”’)${SIGNS}]*(?:\\s*\\{[^}]*\\})*$`).test(paragraph.text);
     if (option?.[1] === "link" && (between || /https?:\/\//.test(option[2]))) {
       close();
       addLink(scene, option[2], n, problems);
@@ -216,6 +266,11 @@ export function parse(file: string, source: string, problems: Problems, given: {
     }
     if (option && between) {
       if (scene.kind === "clip" && /^(video|audio|clip|src|source)$/.test(option[1])) option[1] = "file";
+      if (Object.hasOwn(GONE, option[1])) {
+        close();
+        problems.error("option", n, `${option[1]}: is gone: ${GONE[option[1]][0]}`, GONE[option[1]][1]);
+        continue;
+      }
       const known = [...COMMON, ...kind.opts];
       if (known.includes(option[1])) {
         close();
@@ -237,7 +292,7 @@ export function parse(file: string, source: string, problems: Problems, given: {
     const line = text.replace(/^>\s?/, "");
     // "Ana: ..." is her turn, wherever a line begins with it
     // a second one may begin behind a sentence: "Ana: Look! Ben: Where?"
-    const parts = names.length ? line.split(new RegExp(`(?<=[.!?…]["”’)*_]*\\s+)(?=[*_[]*(?:${names.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})[*_\\]]*(?:\\s*\\([^)]*\\))?[*_]*:[\\s*_])`, "iu")) : [line];
+    const parts = names.length ? line.split(new RegExp(`(?<=[.!?…]["”’)*_${SIGNS}]*\\s+)(?=[*_[]*(?:${names.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})[*_\\]]*(?:\\s*\\([^)]*\\))?[*_]*:[\\s*_])`, "iu")) : [line];
     const turns = parts.map((part) => takeTurn(part, names));
     if (turns.some(Boolean)) {
       if (!turns[0]) {
@@ -266,8 +321,16 @@ export function parse(file: string, source: string, problems: Problems, given: {
   }
   close();
   silent();
+  settle();
   if (!scenes.length) problems.error("empty", 1, "no scenes", 'start one with "## title: ..."');
   else for (const { text, line } of further) addLink(scenes.at(-1)!, text, line, problems);
+  // the places of [^marks] are counted in letters, so that adding one leaves every word where it was, and its voice as it is
+  const before = new Map<Scene, number>();
+  for (const one of raw) {
+    const from = before.get(one.scene) ?? 0;
+    one.text = cited.give(one.scene, one.text, from);
+    before.set(one.scene, from + lettersIn(one.text));
+  }
   for (const s of scenes) {
     finish(s, problems, dir, scenes);
     for (const { text, line, who } of raw.filter((r) => r.scene === s)) {
@@ -279,10 +342,8 @@ export function parse(file: string, source: string, problems: Problems, given: {
     checkDial(s, raw.filter((r) => r.scene === s).map(({ text }) => text).join(" "), problems);
     if (s.kind === "question" && s.prose.length) toThink(s, marks);
     if (s.edit) toCorrect(s, marks);
-    placeBet(s, marks);
   }
   layNote(scenes, problems);
-  checkWays(scenes, problems);
   // two people who talk by turns, or one more where others have a voice
   const unknown = [...strangers.keys()].filter((name) => strangers.get(name)!.sure || strangers.get(name)!.lines.length > 1);
   const more = unknown.some((name) => strangers.get(name)!.lines.length > 1);
@@ -310,6 +371,7 @@ export function parse(file: string, source: string, problems: Problems, given: {
   }
   const letters = lettered([speech, ...scenes.flatMap(({ title, sub, items }) => [title, sub, ...items.map(({ label }) => label)])]);
   if (letters) for (const s of scenes) s.lettered = letters;
+  settleSources([...scenes, ...aside.sections.map(({ scene }) => scene)], sources, kept.facts.split(",").map((name) => name.trim()).filter(Boolean), problems);
   const { wrong } = factsOf(kept.facts, dir);
   if (wrong) problems.error("file", 1, `facts: ${wrong}`, "give a text file next to the script; save the text of a PDF or a page as .txt first");
   for (const name of fontFiles(kept.font)) if (!existsSync(resolve(dir, name))) problems.error("file", 1, `font: ${absent(dir, name)}`, "give a .ttf, .otf or .woff2 file, or one of Figtree, Fredoka, Fraunces, Oswald, JetBrains Mono");
@@ -330,16 +392,14 @@ export function parse(file: string, source: string, problems: Problems, given: {
   const [running] = scenes.filter(({ opts }) => opts.live === "early").flatMap(({ items }) => items.filter(({ rate }) => rate));
   if (running) for (const s of scenes) if (!s.opts.world || s.opts.world === "none") s.runs = { icon: running.icon, label: running.label, rate: running.rate! };
   const [width, height] = sizeOf(kept.size) ?? SIZES["1080p"];
-  let parts: Scene["parts"];
   for (const s of scenes) {
     readViews(s, problems);
-    if (s.bet?.grid) parts = partsOf(s.bet.grid, width, height, kept.captions === "on");
     const grid = s.kind === "custom" ? gridOf(s, height > width) : undefined;
-    if (grid) s.parts = partsOf(grid, width, height, kept.captions === "on");
-    else if (parts && s.kind === "custom") s.parts = parts;
-    if (grid) s.views!.forEach((view, i) => (view.place = { x: (i % grid[0]) / grid[0], y: Math.floor(i / grid[0]) / grid[1], w: 1 / grid[0], h: 1 / grid[1] }));
+    if (!grid) continue;
+    s.parts = partsOf(grid, width, height, kept.captions === "on");
+    s.views!.forEach((view, i) => (view.place = { x: (i % grid[0]) / grid[0], y: Math.floor(i / grid[0]) / grid[1], w: 1 / grid[0], h: 1 / grid[1] }));
   }
-  return { file: resolve(file), dir, name: basename(file).replace(/\.\w+$/, ""), settings: kept, cast, say, tunes, scenes, marks, width, height };
+  return { file: resolve(file), dir, name: basename(file).replace(/\.\w+$/, ""), settings: kept, cast, say, tunes, scenes, marks, sources, aside, width, height };
 }
 
 export function load(file: string, problems: Problems): Video {
@@ -441,6 +501,12 @@ function readItem(scene: Scene, text: string, line: number, problems: Problems, 
     if (verb === "zoom" && /^out$/i.test(item.target!)) item.target = "";
     else if (!item.target) return bad("an annotation without a target");
     scene.items.push(item);
+    return;
+  }
+  if (kind.items === "part") {
+    const { target, side, deed, label, detail } = takePart(pipes(text));
+    if (!target) return bad("no part");
+    scene.items.push(Object.assign(item, { verb: "name", target, place: side, label: clean(label), detail: clean(detail), ...(deed && { behind: [deed] }) }));
     return;
   }
   if (kind.items === "photo") {
@@ -723,7 +789,7 @@ function settle(scene: Scene, nodes: Item[], problems: Problems): void {
   for (let again = true; again; ) {
     again = false;
     for (const item of nodes) {
-      if (item.near) continue;
+      if (item.near || item.was) continue;
       const found = takeHost(item.label, (name) => {
         const [icon, label] = takeIcon(name);
         return nodes.find((x) => x !== item && (label ? isCalled(x.label, label) : Boolean(icon) && x.icon === icon));
@@ -745,7 +811,7 @@ function settle(scene: Scene, nodes: Item[], problems: Problems): void {
     }
   }
   for (const item of nodes) {
-    const words = !item.at && !item.near && leftover(item.label, nodes.filter((x) => x !== item).map((x) => x.label));
+    const words = !item.at && !item.near && !item.was && leftover(item.label, nodes.filter((x) => x !== item).map((x) => x.label));
     if (words) problems.warn("place", item.line, `"${words}" is read as a part of the name`, "a place is: at 25 (on the ground), at 25,40 (in the air), at NAME (beside it) or on NAME (held or worn); then size 2, x5, hidden");
   }
 }
@@ -755,7 +821,7 @@ function connect(scene: Scene, nodes: Item[], problems: Problems): void {
   // a scene of nothing but arrows names its boxes in them
   const bare = !nodes.length;
   const same = (text: string) => takeIcon(clean(text))[1].toLowerCase();
-  for (const arrow of scene.items.filter((item) => item.verb === "arrow")) {
+  for (const arrow of scene.items.filter((item) => item.verb === "arrow" && !item.was)) {
     const ends = arrow.target!.split("\u0000").map((name) => {
       const known = nodes.find((x) => same(x.label) === same(name) && same(name)) ?? (bare ? undefined : findItem(scene, name, nodes));
       const [icon, label] = findIcon(clean(name));
@@ -807,9 +873,18 @@ function finish(scene: Scene, problems: Problems, dir: string, all: Scene[]): vo
     }
     scene.sub ||= "Since this film began";
   }
+  const last = visitBefore(scene, all);
+  if (scene.kind === "drawing") {
+    readDrawing(scene, dir, problems, last);
+    if (last) settleBack(scene, last, problems);
+    for (const item of scene.items) if (item.behind && scene.drawing) {
+      const deed = askPart(scene, item, item.behind[0], (name) => findItem(scene, name));
+      if ("wrong" in deed) problems.error("item", item.line, `${item.target}: ${deed.wrong}`, deed.fix);
+      else item.deed = deed;
+    }
+  }
+  else if (last) settleBack(scene, last, problems);
   readDial(scene, problems);
-  readBet(scene, problems);
-  readWay(scene, all, problems);
   if (scene.opts.sound && scene.kind !== "clip") {
     // from the first picture of the scene on, all of it
     const [, name, long, softer] = /^(.*?)(?:\s+([\d.]+)\s*s?)?(?:\s+([-+−]?\d+(?:\.\d+)?)\s*dB)?$/i.exec(scene.opts.sound)!;
@@ -819,7 +894,7 @@ function finish(scene: Scene, problems: Problems, dir: string, all: Scene[]): vo
     else if (path) problems.error("file", scene.line, media ? `sound: ${name} has no sound` : `sound: ${absent(dir, name)}`, "a file that begins with this scene; at a word of the narration, and for the sounds that are built in, use {sound: NAME}");
     delete scene.opts.sound;
   }
-  if (kind.items === "board") readBoard(scene, seenBefore(scene, all), problems);
+  if (kind.items === "board") readBoard(scene, all.slice(0, scene.index).filter(({ home }) => home || !scene.home), problems);
   // "- 1 📤 Send it", "- Step 1: Send it", "- 1 | Send it": the picture numbers the steps itself
   const numbers = /^(steps|list|recap)$/.test(scene.kind) ? scene.items.map((item) => /^(?:step\s+)?(\d+)(?:\s*[.):]\s*|\s+|$)/i.exec(item.label)) : [];
   if (numbers.length > 1 && numbers.every((found, i) => Number(found?.[1]) === i + 1)) scene.items.forEach((item, i) => {
@@ -861,7 +936,7 @@ function finish(scene: Scene, problems: Problems, dir: string, all: Scene[]): vo
   }
   if (scene.kind === "atlas") {
     // an arrow may name a country that has no line of its own, or say where its ends are
-    for (const arrow of scene.items.filter((item) => item.verb === "arrow")) {
+    for (const arrow of scene.items.filter((item) => item.verb === "arrow" && !item.was)) {
       [arrow.icon, arrow.label] = takeIcon(arrow.label);
       arrow.target = arrow.target!.split("\u0000").map((name) => {
         const made = blank(arrow.line);
@@ -882,7 +957,7 @@ function finish(scene: Scene, problems: Problems, dir: string, all: Scene[]): vo
     const lost = wantedView(scene, scene.opts.view);
     if (typeof lost === "string") problems.error("option", scene.line, `view: "${lost}" is no item here, no country and no part of the world`, `names of countries, ${partNames().slice(0, 9).join(", ")}, world, globe, or a place and how much around it: 22,33.5 600 km`);
     const lit = nodes.flatMap(({ geo }) => (geo?.names ?? []).map((name) => countryCalled(name)?.code ?? ""));
-    const doubts = scene.opts.source ? [] : disputed(lit);
+    const doubts = scene.opts.source || last ? [] : disputed(lit);
     if (doubts.length) problems.warn("borders", scene.line, `not everybody agrees with these borders: ${doubts.join("; ")}`, "the map shows who is in control; tell the viewers so: source: Natural Earth, borders as controlled");
   }
   if (scene.kind === "chart") {
@@ -1021,7 +1096,7 @@ function readClip(scene: Scene, path: string, all: Scene[], problems: Problems):
     return usual;
   };
   // the same recording goes on where the scene before stopped it
-  const before = seenBefore(scene, all).findLast((s) => s.clip?.path === path)?.clip?.parts.at(-1)!.to ?? 0;
+  const before = all.slice(0, scene.index).findLast((s) => s.clip?.path === path)?.clip?.parts.at(-1)!.to ?? 0;
   const from = number("from", before < media.seconds - 0.2 ? before : 0, 0, media.seconds - 0.1);
   const to = number("to", media.seconds, from + 0.1, media.seconds);
   const speed = number("speed", 1, 0.25, 16);
@@ -1110,7 +1185,7 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
     // a stop of the dial
     if (stopOf(scene, mark) >= 0) return add(null, "dial", String(stopOf(scene, mark)));
     const zoom = /^zoom\b\s*:?\s*(.*)$/i.exec(mark) ?? (/^zoom(?:\s+(?:in|on|to))?$/i.test(action) ? [mark, name] : null);
-    if (scene.kind === "question" && /^(?:the\s+)?(?:answer|solution|reveal)\b/i.test(mark)) return add(null, "answer", "");
+    if ((scene.kind === "question" || scene.choice) && /^(?:the\s+)?(?:answer|solution|reveal)\b/i.test(mark)) return add(null, "answer", "");
     if (scene.edit) {
       if (/^(?:edit|correct|correction|fix|strike|pen|pencil)$/i.test(mark)) return add(null, "edit", "");
       if (/^read$/i.test(mark)) return add(null, "read", "");
@@ -1132,11 +1207,10 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
       const [, other, cover] = /^(?:(replay|rewind|again|what if|other)|(cover|curtain|close)|open|uncover)$/i.exec(mark) ?? [];
       if (other || cover || /^(?:open|uncover)$/i.test(mark)) return add(null, other ? "replay" : cover ? "cover" : "open", "");
     }
-    // where the film waits for a guess, and where it says who was right
-    if (scene.bet && /^bet$/i.test(mark)) return add(null, "bet", "");
-    if (/^(?:the\s+)?answer$/i.test(mark) && (scene.bet || marks.some(({ verb }) => verb === "bet"))) {
-      if (scene.way) problems.error("mark", line, `{${mark}}: not everybody sees this scene (if:)`, "the answer belongs into the scene after those with if:, where everybody meets again");
-      return add(null, "told", "");
+    const old = called ? undefined : /^bet$/i.test(mark) ? [": is gone: a film no longer stops to ask", "take it out; {pause 1.5} leaves time to think"] : /^(?:the\s+)?answer$/i.test(mark) ? [" belongs to a question scene, or to a choose", "take it out; what comes at a word needs the {Name} of an item"] : undefined;
+    if (old) {
+      problems.error("mark", line, `{${mark}}${old[0]}`, old[1]);
+      return "";
     }
     // of a race: when the clock starts, and what it shows
     const [, go, shows] = (scene.kind === "race" && /^(?:(go|start)|(?:clock|time|at)\b\s*:?\s*(\d.*))$/i.exec(mark)) || [];
@@ -1200,6 +1274,22 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
       if ("item" in done) return add(done.item, done.verb, done.arg);
       problems.error("mark", line, `{${mark}}: ${done.wrong}`, done.fix);
       return "";
+    }
+    if (scene.kind === "drawing" && scene.drawing) {
+      // {fan, coil: glow}: the same for several of them
+      const several = name.split(/\s*(?:,|\+|&|\band\b)\s*/i).filter(Boolean).map((one) => findItem(scene, one));
+      const parts = several.length > 1 && !several.includes(undefined) ? several : [findItem(scene, name)];
+      if (!parts.length || parts.includes(undefined)) {
+        problems.error("mark", line, `{${mark}}: the drawing has no part "${name}"`, known());
+        return "";
+      }
+      return (parts as Item[]).map((part) => {
+        if (!action) return add(part, part.verb === "name" ? "cue" : "glow", "");
+        const deed = askPart(scene, part, action, (name) => findItem(scene, name));
+        if (!("wrong" in deed)) return add(part, deed.verb, deed.arg);
+        problems.error("mark", line, `{${mark}}: ${deed.wrong}`, deed.fix);
+        return "";
+      }).join("");
     }
     const ends = pair && [pair.from, pair.to].map((name) => findItem(scene, name));
     const between = (a?: Item, b?: Item) => scene.items.find((x) => x.from && x.from === a && x.to === b);

@@ -2,11 +2,12 @@
 // memory, and the geometry and the timing are checked against what viewers can follow.
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
-import { createSurface } from "./canvas.ts";
+import { brightness, createSurface } from "./canvas.ts";
 import { type Composer, captioned, iconsIn } from "./compose.ts";
 import { rests } from "./dial.ts";
 import { hasIcon, iconLike } from "./icons.ts";
-import type { Drawn } from "./pen.ts";
+import { drawingIn, ownPicture } from "./own.ts";
+import type { Drawn, Pen } from "./pen.ts";
 import { nameOf as name, says, written } from "./match.ts";
 import type { Problems } from "./problems.ts";
 import { heardIn } from "./clips.ts";
@@ -18,6 +19,7 @@ import { sentence } from "./edit.ts";
 import { lengthOf } from "./loose.ts";
 import { leaves } from "./scenes/note.ts";
 import { misread } from "./facts.ts";
+import { lintSettled } from "./home.ts";
 import { floorOf } from "./scenes/common.ts";
 import { CARRIED, alive } from "./scenes/figure.ts";
 import { texOf } from "./scenes/formula.ts";
@@ -28,8 +30,10 @@ import type { Item, Rect, Scene, Video, Word } from "./types.ts";
 import type { Plan } from "./timeline.ts";
 import { sharesOf } from "./scenes/dots.ts";
 import { sizeOf } from "./scenes/size.ts";
+import { lintSources } from "./sources.ts";
 import { formulaOf } from "./tex.ts";
 import { clock } from "./numbers.ts";
+import { type Mark, Watch, crossing, outside, place, within } from "./watch.ts";
 
 const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}'’]+/gu) ?? [];
 /** The words that carry the meaning. */
@@ -38,6 +42,8 @@ const quote = (text: string) => `"${text.length > 38 ? `${text.slice(0, 36)}…`
 
 /** What every lint means, for `nv help lints`. */
 export const LINTS: Record<string, string> = {
+  idea: "the film does not say at its top what it settles first (idea:, format:, home:), or nobody ever says the idea",
+  home: "the film does not come back to its home, does not end there, or is away for so long that it is forgotten",
   unsaid: "an item that the narration never speaks of, so it is timed by guess: give it a sentence, delete it, or mark the word with {Label}",
   order: "items are listed in another order than they are said",
   len: "longer or shorter than this type of video should be",
@@ -56,6 +62,9 @@ export const LINTS: Record<string, string> = {
   pace: "the voice is too fast or too slow to follow",
   speaker: "a line begins with a name that has no voice, so the name is read aloud; or somebody has a voice and says nothing",
   overlap: "two things are drawn on top of each other",
+  crossed: "a line runs through a word",
+  spill: "words stand out of the box or the shape that they are written on",
+  faint: "words that can hardly be told from what is behind them",
   small: "letters too small to read on a phone",
   cut: "text that did not fit, even at the smallest size, and lost its end",
   outside: "something leaves the picture or runs under the captions",
@@ -67,8 +76,9 @@ export const LINTS: Record<string, string> = {
   clip: "a recording plays too long on its own, or the voice and the recording wait for each other",
   change: "a new rule that moves nobody, or everybody: it shows best beside somebody for whom nothing changes",
   choose: "an offer that is the best in every case, so that there is nothing to choose",
+  source: "a fact and nobody knows where it is from: name the source behind it, [^name]",
+  hedge: "something that was worked out, [^?], and is said as if it were known: probably, it seems",
   sum: "the voice has worked out something else than the picture: another winner, another amount, another outcome",
-  way: "a scene for one answer (if:) that whoever gave it does not need",
 };
 
 /** The photos beside this one that the video does not show. */
@@ -85,6 +95,8 @@ const talks = ({ spoken: [from, to], clip, prose }: Scene) => to - from - [...pr
 /** Problems of time and content, which need no picture. The real voice takes a little longer or shorter than it was
  *  expected to: with `leeway`, what has just passed the check is not found wanting after the build. */
 export function lintStory(video: Video, plan: Plan, problems: Problems, leeway = 1): void {
+  lintSources(video, problems);
+  lintSettled(video, plan.duration, leeway, problems);
   const { scenes, settings } = video;
   const { duration } = plan;
   const range = TYPES[settings.type]?.seconds;
@@ -181,7 +193,8 @@ export function lintStory(video: Video, plan: Plan, problems: Problems, leeway =
 /** Whether an actor has a voice of their own. */
 const isSpeaker = ({ cast }: Video, item: Item) => cast.some(({ name }) => name.toLowerCase() === item.label.toLowerCase());
 
-/** What people have in their hands. */
+/** What spins or flows in a drawing until it is told to stop. */
+const running = ({ drawing, items, end }: Scene) => (drawing ? items : []).flatMap(({ acts }) => acts.flatMap(({ verb, t }) => (verb === "spin" || verb === "flow" ? [{ from: t, long: (acts.find((act) => act.t > t && act.verb === "stop")?.t ?? end) - t }] : [])));
 
 /** Where nothing seems to change in a drawing of somebody's own. Only its pictures tell. */
 const doubts = new WeakMap<Scene, { from: number; to: number; longest: number }[]>();
@@ -207,8 +220,8 @@ function lintScene(scene: Scene, plan: Plan, longest: number, problems: Problems
   const turns = talk && scene.kind === "stage" ? scene.turns : [];
   // while a recording plays, a clock runs, somebody travels at the speed of the number in the corner or has time to think, something changes
   // all the time, and whose turn it is looks at their own hands
-  const busy = [...plays, ...(scene.yours ?? []).map(({ t, end }) => ({ from: t, long: end - t })), ...(scene.kind === "atlas" ? items.filter(({ to }) => to).flatMap((route) => timesFor(scene, route.label).slice(0, 1).map((t) => ({ from: route.cue, long: Math.min(t, scene.end) - route.cue })).filter(({ long }) => long > 0)) : []), ...(scene.kind === "race" ? runOf(scene) : []), ...(scene.answer ? [{ from: scene.answer - thinkOf(scene), long: thinkOf(scene) }] : [])];
-  const times = [scene.start, ...stirs(scene), ...turns, ...busy.flatMap(({ from, long }) => Array.from({ length: Math.ceil(long) + 1 }, (_, i) => from + Math.min(i, long))), ...items.map((x) => x.cue), ...scene.items.flatMap((x) => x.acts.map((act) => act.t)), ...scene.camera.map((x) => x.t), ...(scene.kind === "dots" ? sharesOf(scene, plan.words).map((x) => x.t) : []), ...(scene.dial?.stops.map(({ t }) => t) ?? []), ...(scene.edit ? [scene.edit.t, scene.edit.read] : []), ...(scene.verses ?? []).flatMap((verse) => verse.words.map(({ t }) => t)), scene.end].filter(Number.isFinite).sort((a, b) => a - b);
+  const busy = [...plays, ...(scene.yours ?? []).map(({ t, end }) => ({ from: t, long: end - t })), ...(scene.kind === "atlas" ? items.filter(({ to }) => to).flatMap((route) => timesFor(scene, route.label).slice(0, 1).map((t) => ({ from: route.cue, long: Math.min(t, scene.end) - route.cue })).filter(({ long }) => long > 0)) : []), ...(scene.kind === "race" ? runOf(scene) : []), ...(scene.answer ? [{ from: scene.answer - thinkOf(scene), long: thinkOf(scene) }] : []), ...running(scene)];
+  const times = [scene.start, ...stirs(scene), ...turns, ...(scene.drawing ? scene.items.map(({ heard }) => heard) : []), ...busy.flatMap(({ from, long }) => Array.from({ length: Math.ceil(long) + 1 }, (_, i) => from + Math.min(i, long))), ...items.map((x) => x.cue), ...scene.items.flatMap((x) => x.acts.map((act) => act.t)), ...scene.camera.map((x) => x.t), ...(scene.kind === "dots" ? sharesOf(scene, plan.words).map((x) => x.t) : []), ...(scene.dial?.stops.map(({ t }) => t) ?? []), ...(scene.edit ? [scene.edit.t, scene.edit.read] : []), ...(scene.verses ?? []).flatMap((verse) => verse.words.map(({ t }) => t)), scene.end].filter((t) => Number.isFinite(t) && t >= scene.start).sort((a, b) => a - b);
   const quick = scene.dial?.stops.find(({ t }) => scene.dial!.stops.some((other) => other.t > t && other.t - t < 0.45));
   if (quick) problems.warn("rush", scene.line, `the dial hardly rests at ${quick.says}, so viewers cannot turn it to that`, "fewer stops, or more words or a {pause 1} between them");
   for (let i = 1; i < times.length; i++) {
@@ -308,7 +321,7 @@ export function moments(scene: Scene): number[] {
   const ends = scene.kind === "race" ? finishes(scene).map(({ t }) => t - 0.6) : scene.answer ? [scene.answer] : scene.edit ? [scene.edit.t - 1.2, scene.edit.read - 1.05] : [];
   // where viewers can turn a dial, all that they can turn it to
   const turned = scene.dial?.stops.length ? rests(scene).map(({ t }) => t - 0.95) : [];
-  const all = [...told, ...ends, ...turned, ...middles, ...quiet, ...played, ...photos, ...scene.items.flatMap((x) => x.acts.flatMap((act) => (act.verb === "to" ? [act.t, act.t + WALK] : act.verb === "becomes" ? [act.t - 0.35, act.t + 0.5] : [act.t]))), ...scene.camera.map((x, i, all) => (scene.kind === "atlas" ? Math.min(x.t + 1.9, (all[i + 1]?.t ?? Infinity) - 1.4) : x.t)), ...(scene.kind === "stage" ? scene.turns : [])].filter(Number.isFinite).map((t) => t + 0.95);
+  const all = [...told, ...ends, ...turned, ...middles, ...quiet, ...played, ...photos, ...scene.items.flatMap((x) => x.acts.flatMap((act) => (act.verb === "to" ? [act.t, act.t + WALK] : act.verb === "becomes" ? [act.t - 0.35, act.t + 0.5] : scene.drawing && /^(?:along|draw)$/.test(act.verb) ? [act.t, act.t + WALK] : [act.t]))), ...scene.camera.map((x, i, all) => (scene.drawing ? x.t + 0.4 : scene.kind === "atlas" ? Math.min(x.t + 1.9, (all[i + 1]?.t ?? Infinity) - 1.4) : x.t)), ...(scene.kind === "stage" ? scene.turns : [])].filter(Number.isFinite).map((t) => t + 0.95);
   return [...new Set([...all, ...(scene.kind === "photos" ? [] : [scene.end - 0.06])].filter((t) => t > scene.start + 0.55 && t < scene.end).map((t) => +t.toFixed(2)))].sort((a, b) => a - b);
 }
 
@@ -346,10 +359,35 @@ export function same(scene: Scene, a: number, b: number): boolean {
 
 /** Problems of the picture. The composer may be a small one: positions are the same at every size. */
 export function lintPicture(composer: Composer, problems: Problems): void {
+  const watch = new Watch(composer.pen);
+  try {
+    lintScenes(composer, watch, problems);
+  } finally {
+    watch.end();
+  }
+}
+
+function lintScenes(composer: Composer, watch: Watch, problems: Problems): void {
   const { pen, view, surface } = composer;
   const small = createSurface(96, 54).getContext("2d");
   const floor = floorOf(pen);
-  for (const { name, line } of view.video.scenes.flatMap(iconsIn).filter(({ name }, i, all) => all.findIndex((x) => x.name === name) === i && !hasIcon(name))) {
+  const read = new Set<string>();
+  /** What was wrong at home is wrong on every visit. */
+  const there = new Set<string>();
+  for (const { name, line } of view.video.scenes.flatMap(iconsIn).filter(({ name }, i, all) => all.findIndex((x) => x.name === name) === i)) {
+    const own = ownPicture(view.video, name);
+    if (own) {
+      const { file = "" } = own;
+      if (file && file !== "home" && !read.has(file)) for (const slip of drawingIn(resolve(view.video.dir, file)).slips) problems.error("drawing", line, `${file}:${slip.line}: ${slip.what}`, slip.fix);
+      read.add(file);
+      if ("missing" in own) problems.error("icon", line, `${name}: ${file} has no part "${own.missing}"`, `its parts: ${own.parts.join(", ") || "none with an id"}`);
+      continue;
+    }
+    if (hasIcon(name)) continue;
+    if (name.includes("#")) {
+      problems.error("icon", line, `${name}: there is no ${name.slice(1).split("#")[0]}.svg beside the script`, ":kitchen#pot: is the part with the id pot in kitchen.svg; :home#pot: one of the scene that the film comes back to");
+      continue;
+    }
     const like = name.startsWith(":") && iconLike(name);
     problems.warn("icon", line, name.startsWith(":") ? `there is no icon ${name}` : `${name} is not among the pictures here, so not every computer can draw it`, `${like ? `:${like}:, or an emoji` : "take another emoji"}${like ? "" : ", or a name from lucide.dev/icons, such as :server:"}`);
   }
@@ -360,12 +398,14 @@ export function lintPicture(composer: Composer, problems: Problems): void {
     const places = view.screens.get(scene)?.places;
     const slip = places && misread(scene, (item) => item.kept?.value ?? (places.get(item)?.at as { text?: string } | undefined)?.text ?? "");
     if (slip) problems.warn("page", slip.item.line, `the voice says "${slip.said}", but ${slip.item.target} shows "${slip.there}"`, "say what stands there, or mark the place that you mean");
-    const told = new Set<string>();
+    const told = scene.home ? there : new Set<string>();
     const tell = (code: string, key: string, t: number, message: string, fix: string) => {
-      if (told.has(code + key) || [...told].filter((x) => x.startsWith(code)).length >= 3) return;
+      if (known(code, key)) return;
       told.add(code + key);
       problems.warn(code, scene.line, `${message} at ${clock(t)}`, fix);
     };
+    /** Whether it has been told, or as much has been told of its kind as anybody wants to hear. */
+    const known = (code: string, key: string) => told.has(code + key) || [...told].filter((x) => x.startsWith(code)).length >= 3;
     const print = (t: number) => {
       composer.draw(t);
       small.drawImage(surface as unknown as CanvasImageSource, 0, 0, surface.width, (surface.height * (captions ? floor : pen.H)) / pen.H, 0, 0, 96, 54);
@@ -388,7 +428,7 @@ export function lintPicture(composer: Composer, problems: Problems): void {
     for (const t of moments(scene)) {
       seenAt.set(t, print(t));
       // a drawing of one's own may call something scenery: a sign by the road need not be read
-      const seen = pen.drawn.filter((d) => d.alpha > 0.45 && d.layer !== "scenery");
+      const seen = pen.drawn.filter((d) => d.alpha > 0.45 && d.layer !== "scenery" && !d.plain);
       // whoever walks past somebody hides them for a moment, and may
       const walking = new Set(scene.kind === "stage" ? scene.items.filter((x) => !x.from).flatMap((x, i) => (x.acts.some((act) => act.verb === "to" && t > act.t && t < act.t + WALK) ? [`box ${i + 1}`] : [])) : []);
       // and so may what flies across a board
@@ -399,19 +439,22 @@ export function lintPicture(composer: Composer, problems: Problems): void {
         if (d.cut) tell("cut", d.layer, t, `${quote(d.text)} does not fit its place`, "shorten it");
         if (d.size < least && d.layer !== "address" && /\p{L}/u.test(d.text)) tell("small", d.layer, t, `${quote(d.text)} is ${Math.round(d.size)} px high`, /^(code|terminal)$/.test(d.layer) ? "show fewer or shorter lines" : "fewer items or shorter text");
         if (walking.has(d.layer)) continue;
-        const card = seen.find((other) => other.kind === "box" && other.layer === d.layer && meet(d, other) > d.w * d.h * 0.4);
-        if (card && meet(d, card) < d.w * d.h * 0.97) tell("overlap", `${d.layer} edge`, t, `${quote(d.text)} runs over the edge of its card`, "shorten it");
         if (d.x < 4 || d.y < 4 || d.x + d.w > pen.W - 4 || d.y + d.h > (captions ? floor : pen.H - 4)) tell("outside", d.text, t, `${quote(d.text)} ${captions && d.y + d.h > floor ? "runs under the caption" : "leaves the picture"}`, "move it, or make it smaller");
         for (const other of seen) {
           if (other === d || other.layer === d.layer || `${other.layer} badge` === d.layer || walking.has(other.layer) || other.layer === "caption" || (other.kind === "text" && other.text < d.text)) continue;
           // a word on a card that belongs to something else, or two words on each other
           const share = meet(d, other) / Math.min(d.w * d.h, other.w * other.h || 1);
-          // a picture behind a word leaves it readable, one in front of it does not
-          const hidden = other.kind === "icon" && seen.indexOf(other) > seen.indexOf(d);
-          const limit = other.kind === "text" || hidden ? 0.1 : other.kind === "icon" ? 0.3 : d.layer.startsWith("arrow") ? 0.04 : 0.25;
+          // a picture behind a word leaves it readable, and for one in front of it there is a closer look
+          if (other.kind === "icon" && other.after > d.after) continue;
+          const limit = other.kind === "text" ? 0.1 : other.kind === "icon" ? 0.3 : d.layer.startsWith("arrow") ? 0.04 : 0.25;
           if (share > limit && !nested(d, other)) tell("overlap", [d.layer, other.layer].sort().join(), t, `${quote(d.text)} lies on ${other.text ? quote(other.text) : `the box of ${other.layer}`}`, "move one of them, or shorten the text");
         }
       }
+      // what only passes by is seen at one of two moments
+      const found = slips(composer, watch, scene, t, walking).filter(({ code, key }) => !known(code, key));
+      const later = Math.min(scene.end - 0.06, t + 0.45);
+      const still = found.length ? slips(composer, watch, scene, later > t + 0.2 ? later : t - 0.45, walking) : [];
+      for (const { code, key, message, fix } of found) if (still.some((x) => x.code === code && x.key === key)) tell(code, key, t, message, fix);
       const read = texts.filter((d) => !/^(code|terminal|address|source)$/.test(d.layer));
       // of several pictures that a viewer chooses from, one is read
       const each = scene.parts?.map((part) => read.filter((d) => meet(d, part) > d.w * d.h * 0.5)) ?? [read];
@@ -426,3 +469,131 @@ export function lintPicture(composer: Composer, problems: Problems): void {
 
 /** A chip or a bubble brings its own background, so it may lie on a picture. */
 const nested = (d: Drawn, other: Drawn) => /^(bubble|label|world|heading)/.test(d.layer) && other.kind !== "text" && /^bubble/.test(d.layer);
+
+interface Slip { code: string; key: string; message: string; fix: string }
+
+/** From here on the edge of a box is seen: the largest difference in red, green or blue. */
+const SEEN = 20;
+/** Words with less contrast than that are lost on somebody. */
+const FAINT = 1.6;
+/** Lines with less than that, such as those of a grid, trouble nobody. */
+const LOUD = 2;
+
+/** What is wrong with the words in the picture at `t`, as a viewer would see it: a line runs through one, one stands out of its box, one lies on
+ *  another, or is covered, or has nearly the colour of what is behind it. */
+function slips(composer: Composer, watch: Watch, scene: Scene, t: number, moving: Set<string>): Slip[] {
+  const { pen, surface } = composer;
+  const { width, height } = surface;
+  const shot = (...without: Watch["without"]) => {
+    watch.without = without;
+    composer.draw(t);
+    watch.without = [];
+    return surface.getContext("2d").getImageData(0, 0, width, height).data;
+  };
+  const picture = shot();
+  const { marks } = watch;
+  const { drawn } = pen;
+  const own = scene.kind === "custom";
+  // behind the edge of a window nobody looks for a word
+  const open = (d: Drawn) => !d.window || meet(d, d.window) > d.w * d.h * 0.6;
+  const texts = drawn.filter((d) => d.kind === "text" && d.alpha > 0.45 && open(d) && !/^(scenery|caption)$/.test(d.layer) && !moving.has(d.layer) && /[\p{L}\p{N}]/u.test(d.text));
+  const found: Slip[] = [];
+  const add = (code: string, d: Drawn, message: string, fix: string) => found.push({ code, key: d.text.replace(/\d+/g, "#"), message, fix });
+  /** The dots of the picture on a part of a text. */
+  const dots = (d: Drawn, from: number, to: number, top: number, foot: number): number[] => {
+    const [cols, rows] = [Math.max(2, Math.ceil(d.w * (to - from) * pen.S)), Math.max(2, Math.ceil(d.h * (foot - top) * pen.S))];
+    return Array.from({ length: cols * rows }, (_, i) => place(d, from + ((to - from) * ((i % cols) + 0.5)) / cols, top + ((foot - top) * (Math.floor(i / cols) + 0.5)) / rows)).flatMap(([x, y]) => {
+      const [u, v] = [Math.floor(x * pen.S), Math.floor(y * pen.S)];
+      const { window: w } = d;
+      return u < 0 || v < 0 || u >= width || v >= height || (w && (x < w.x || y < w.y || x > w.x + w.w || y > w.y + w.h)) ? [] : [(v * width + u) * 4];
+    });
+  };
+  const contrast = (a: ArrayLike<number>, b: ArrayLike<number>) => {
+    const [x, y] = [brightness(a), brightness(b)];
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+  const apart = (a: ArrayLike<number>, i: number, b: ArrayLike<number>, k: number) => Math.max(Math.abs(a[i] - b[k]), Math.abs(a[i + 1] - b[k + 1]), Math.abs(a[i + 2] - b[k + 2]));
+  const bare = texts.length ? shot("words") : picture;
+  const cards = drawn.filter((d) => d.kind === "box").map((d): [number, Mark] => [d.after - 1, { fill: true, paths: [d.corners], wide: 0, alpha: d.alpha, layer: d.layer, box: d, window: d.window }]);
+  for (const d of texts) {
+    // the boxes that it stands in, the smallest one first, and whether it stands in it
+    const boxes = (d: Drawn) => [...marks.entries(), ...cards].filter(([i, mark]) => i < d.after && !mark.image && mark.alpha > 0.3 && mark.layer !== "scenery" && !vast(mark, pen) && !marker(mark, d) && !(mark.window && meet(d, mark.window) > d.w * d.h * 0.99) && [0.5, 0.2, 0.8].every((v) => within(place(d, 0.5, v), mark))).sort(([i, a], [k, b]) => a.box.w * a.box.h - b.box.w * b.box.h || k - i);
+    const around = boxes(d);
+    // the lines above it stand in a box, and there is no room in it for this one
+    const above = !around.length && texts.find((x) => x !== d && follows(x, d));
+    const left = above && boxes(above).some(([, mark]) => outside(above, mark) === 0);
+    if (left && dots(above, 0, 1, 0, 1).some((at) => apart(picture, at, picture, dots(d, 0, 1, 0, 1)[0] ?? at) >= SEEN)) {
+      add("spill", d, `${quote(d.text)} stands below its box`, own ? "make the box higher, or pen.block(text, box, ...), which makes the letters smaller until all fits" : "shorten it");
+      continue;
+    }
+    if (around.some(([, mark]) => outside(d, mark) > 0.04)) {
+      const all = dots(d, 0, 1, 0, 1);
+      for (const [i, mark] of around) {
+        // nobody sees this one; a card is seen in every look, if only by its edges
+        const without = cards.some(([, card]) => card === mark) ? undefined : shot(i);
+        if (without && all.filter((at) => apart(picture, at, without, at) >= SEEN).length < (mark.fill ? all.length * 0.04 : Math.max(0.4, crossing(d, mark)) * d.h * mark.wide * pen.S ** 2 * 0.3)) continue;
+        if (outside(d, mark) > 0.04) add("spill", d, `${quote(d.text)} stands out of its box`, own ? `make the box wider, or pen.label(..., { fit: ${Math.round(mark.box.w * 0.88)} }) or pen.block(...)` : "shorten it");
+        break;
+      }
+      if (found.at(-1)?.key === d.text.replace(/\d+/g, "#")) continue;
+    }
+    // a line through it, if it can be seen there
+    for (const [i, mark] of marks.entries()) {
+      if (mark.image || mark.alpha < 0.25 || mark.layer === "scenery" || crossing(d, mark) < 0.4) continue;
+      const without = shot(i);
+      const changed = dots(d, 0, 1, 0.28, 0.8).filter((at) => apart(picture, at, without, at) > 90 || (apart(picture, at, without, at) > SEEN && contrast(picture.subarray(at, at + 3), without.subarray(at, at + 3)) > LOUD)).length / pen.S ** 2;
+      if (changed < crossing(d, mark) * d.h * Math.max(mark.wide, 1) * 0.3) continue;
+      add("crossed", d, `a line runs through ${quote(d.text)}`, own ? `move one of them, or write it on a plate after the line: pen.chip(text, x, y, { size: ${Math.round(d.size)} })` : "shorten it, or give the things another order");
+      break;
+    }
+    if (d.color?.[0] !== "#" || d.shown < 0.45) continue;
+    // letter by letter: whether it stands out from what is behind it, and whether anything lies on it
+    const ink = [1, 3, 5].map((i) => parseInt(d.color!.slice(i, i + 2), 16));
+    const parts = Math.max(1, Math.floor(d.w / (d.h * 1.1)));
+    for (let k = 0; k < parts; k++) {
+      const all = dots(d, k / parts, (k + 1) / parts, 0.12, 0.95);
+      if (all.length < 6) continue;
+      const mixed = all.map((at) => ink.map((c, i) => c * d.shown + bare[at + i] * (1 - d.shown)));
+      const contrasts = all.map((at, i) => contrast(mixed[i], bare.subarray(at, at + 3))).sort((a, b) => a - b);
+      const least = contrasts[contrasts.length >> 1];
+      const covered = () => add("overlap", d, `${quote(d.text)} is covered in part`, own ? "draw it after what covers it, or move one of them" : "move one of them");
+      if (least < FAINT) {
+        const middle = place(d, (k + 0.5) / parts, 0.5);
+        if (marks.some((mark, i) => i >= d.after && mark.fill && !mark.image && mark.alpha > 0.5 && within(middle, mark))) {
+          covered();
+          break;
+        }
+        add("faint", d, `${quote(d.text)} can hardly be read on what is behind it (contrast ${least.toFixed(1)})`, own ? `another colour (look.ink on light, "#FFFFFF" on dark), or a plate: pen.chip(text, x, y, { size: ${Math.round(d.size)} })` : scene.drawing ? 'give it a fill of its own in the drawing, such as "#1B1F27", or a plate behind it' : "take another look:, bg: or color");
+        break;
+      }
+      const most = (list: number[]) => Math.max(0, ...list);
+      if (most(all.map((at) => apart(picture, at, bare, at))) < 0.25 * most(all.map((at, i) => apart(mixed[i], 0, bare, at)))) {
+        covered();
+        break;
+      }
+    }
+  }
+  // of what belongs together, `lintScenes` leaves it to the drawing how close it is
+  const under = (d: Drawn) => marks.some((mark, i) => i >= d.after && mark.fill && !mark.image && mark.alpha > 0.9 && within(place(d, 0.5, 0.5), mark));
+  for (const d of texts) for (const other of drawn) {
+    if (other === d || other.alpha < 0.45 || other.kind === "box" || meet(d, other) < Math.min(d.w * d.h, other.w * other.h) * 0.1) continue;
+    if (other.kind === "text") {
+      if (other.layer === d.layer && other.text > d.text && texts.includes(other) && upright(d) && upright(other) && !under(d) && !under(other)) add("overlap", d, `${quote(d.text)} lies on ${quote(other.text)}`, "move one of them, or shorten the text");
+    } else if (other.after > d.after && !moving.has(other.layer) && other.layer !== "scenery" && marks[other.after - 1]?.image) {
+      // of a picture in front of a word, only what hides its letters counts
+      const [open, blank] = [shot(other.after - 1), shot(other.after - 1, "words")];
+      const ink = dots(d, 0, 1, 0.1, 0.95).filter((at) => apart(open, at, blank, at) > 60);
+      if (ink.filter((at) => apart(open, at, picture, at) > 60).length > ink.length * 0.08) add("overlap", d, `${quote(d.text)} lies under ${quote(other.text)}`, own ? "draw the words after the picture, or move one of them" : "move one of them, or shorten the text");
+    }
+  }
+  return found;
+}
+
+/** Whether something stands straight, so that the box around it is no larger than itself. */
+const upright = ({ corners: [a, b, , d] }: Drawn) => Math.abs(b[1] - a[1]) < 2 && Math.abs(d[0] - a[0]) < 2;
+/** What is so large that nobody takes it for a box: a floor, a sky, the sheet itself. */
+const vast = ({ box: { x, y, w, h } }: Mark, { W, H }: Pen) => (w * h > W * H * 0.5) || [x <= 2, y <= 2, x + w >= W - 2, y + h >= H - 2].filter(Boolean).length > 1;
+/** Whether a line is the next one of the same text. */
+const follows = (a: Drawn, b: Drawn) => /\p{L}{2}/u.test(a.text) && a.layer === b.layer && Math.abs(a.h - b.h) < 1 && a.color === b.color && b.y - a.y > a.h * 0.9 && b.y - a.y < a.h * 1.45 && (Math.abs(a.x - b.x) < 2 || Math.abs(a.x + a.w / 2 - b.x - b.w / 2) < 2);
+/** A stroke of a marker behind one of the words of a line. */
+const marker = ({ box }: Mark, d: Drawn) => box.h < d.h * 1.35 && box.w < d.w;

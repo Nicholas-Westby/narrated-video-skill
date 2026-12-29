@@ -9,8 +9,26 @@ import { EMOJI, icon, iconOn } from "./icons.ts";
 import { UserError } from "./paths.ts";
 import type { Look } from "./styles.ts";
 import type { Dial, Item, Rect } from "./types.ts";
+import type { Watch } from "./watch.ts";
 
-export interface Drawn extends Rect { kind: "text" | "icon" | "box"; text: string; size: number; alpha: number; cut: boolean; layer: string }
+export interface Drawn extends Rect {
+  kind: "text" | "icon" | "box";
+  text: string;
+  size: number;
+  alpha: number;
+  cut: boolean;
+  layer: string;
+  color?: string;
+  /** Where the box really is when it is turned: top left, top right, and on around. */
+  corners: Point[];
+  /** How much of its colour is seen. */
+  shown: number;
+  /** Written on the canvas itself. */
+  plain?: boolean;
+  /** How many lines and shapes there were before it, and the part of the picture in which it can be seen, if somebody watches. */
+  after: number;
+  window?: Rect;
+}
 export interface TextStyle { size: number; weight?: number; family?: string; color?: string; align?: "left" | "center" | "right"; alpha?: number }
 export type Point = [x: number, y: number];
 export type Fill = string | CanvasGradient;
@@ -50,6 +68,8 @@ export class Pen {
   /** What the heading does right now: the old one is gone before the new one comes, and one that is the same in both
    *  scenes stays where it is. */
   headed: "comes" | "stays" | "goes" | "gone" = "comes";
+  /** A picture that lies behind words has none of its own. */
+  wordless = false;
   /** When the items come whose names a custom drawing may use: those of its scene and of all others that it draws. */
   cues = new Map<string, number>();
   /** The stops of the scene's `dial:`. */
@@ -58,6 +78,10 @@ export class Pen {
   there = -1;
   /** Names the part of the picture being drawn, for the lints. */
   layer = "";
+  /** Whoever notes every line and shape, for the lints. */
+  watch?: Watch;
+  /** As long as the pen writes, it notes its words itself. */
+  writes = false;
   private alpha = 1;
 
   constructor(g: Ctx, clock: Clock, look: Look, width: number, height: number, motion: string) {
@@ -70,6 +94,7 @@ export class Pen {
   /** Ready for a new frame. The time comes from the clock, which several pens may share. */
   begin(): void {
     this.drawn = [];
+    if (this.watch) this.watch.marks = [];
     this.areas.clear();
     this.alpha = 1;
     this.g.setTransform(this.S, 0, 0, this.S, 0, 0);
@@ -183,9 +208,15 @@ export class Pen {
     return { x: (a * mx + c * my + e) / this.S - wide / 2, y: (b * mx + d * my + f) / this.S - high / 2, w: wide, h: high };
   }
 
-  private note(kind: Drawn["kind"], text: string, box: Rect, size: number, cut = false): void {
-    const { a, b } = this.g.getTransform();
-    this.drawn.push({ kind, text, ...this.framed(box), size: (size * Math.hypot(a, b)) / this.S, alpha: this.alpha, cut, layer: this.layer });
+  private note(kind: Drawn["kind"], text: string, box: Rect, size: number, cut = false, color?: string, alpha = 1, plain = false): void {
+    const { a, b, c, d, e, f } = this.g.getTransform();
+    const corners = [[box.x, box.y], [box.x + box.w, box.y], [box.x + box.w, box.y + box.h], [box.x, box.y + box.h]].map(([x, y]): Point => [(a * x + c * y + e) / this.S, (b * x + d * y + f) / this.S]);
+    this.drawn.push({ kind, text, ...this.framed(box), size: (size * Math.hypot(a, b)) / this.S, alpha: plain ? alpha : this.alpha, cut, layer: this.layer, color, corners, plain, shown: plain ? alpha : this.alpha * alpha, after: this.watch?.marks.length ?? 0, window: this.watch?.window });
+  }
+
+  /** Notes words that the pen has not written itself: those of a formula, or (`plain`) of a drawing that writes on the canvas. */
+  words(text: string, box: Rect, size: number, color?: string, plain?: number): void {
+    if (text.trim()) this.note("text", text, box, size, false, color, plain, plain !== undefined);
   }
 
   /** Remembers where something is, so that viewers can look at it alone: `views: Meter | Machine`. */
@@ -215,9 +246,11 @@ export class Pen {
     g.fillStyle = style.color ?? this.look.ink;
     g.textBaseline = "alphabetic";
     g.globalAlpha = this.alpha * alpha;
+    this.writes = true;
     g.fillText(text, left, y + size * 0.35);
+    this.writes = false;
     g.globalAlpha = this.alpha;
-    if (text.trim()) this.note("text", text, { x: left, y: y - size * 0.5, w: width, h: size }, size, cut);
+    if (text.trim()) this.note("text", text, { x: left, y: y - size * 0.5, w: width, h: size }, size, cut, style.color ?? this.look.ink, alpha);
     return width;
   }
 
@@ -386,7 +419,9 @@ export class Pen {
     else if (name) {
       this.g.font = `${size * 0.8}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
       this.g.textAlign = "center";
+      this.writes = true;
       this.g.fillText(name.replaceAll(":", ""), x, y + size * 0.28);
+      this.writes = false;
       this.g.textAlign = "left";
     }
     if (name && !quiet) this.note("icon", as, { x: x - size * 0.42, y: y - size * 0.42, w: size * 0.84, h: size * 0.84 }, size);

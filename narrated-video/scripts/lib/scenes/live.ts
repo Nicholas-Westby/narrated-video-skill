@@ -49,7 +49,9 @@ export function running(pen: Pen, rate: Rate, until: number, x: number, y: numbe
     g.font = font(how.family ?? look.body, how.size, how.weight ?? 600);
     g.fillStyle = style.color ?? look.ink;
     g.textBaseline = "alphabetic";
+    pen.writes = true;
     g.fillText(text, left, middle + size * 0.35);
+    pen.writes = false;
   };
   const high = size * 1.06;
   g.save();

@@ -92,7 +92,8 @@ export class Browser {
     child.once("error", (error) => (failed = error.message));
     for (let i = 0; !existsSync(port) || !readFileSync(port, "utf8").includes("\n"); i++) {
       if ((failed || child.exitCode !== null) && lacking(path).length) throw new UserError(`the browser did not start, because this Linux lacks ${lacking(path).join(", ")}. Run: ${nvCommand} setup --browser`, 3);
-      if (i > 200 || failed || child.exitCode !== null) throw new UserError(`the browser did not start: ${path}\n  ${failed || readFileSync(said, "utf8").trim().split("\n").at(-1) || "it said nothing"}\n  Another one can be named with NV_BROWSER=/path. "No usable sandbox": NV_BROWSER_FLAGS=--no-sandbox, for pages you trust`);
+      // the first start of all takes long on a busy computer
+      if (i > 800 || failed || child.exitCode !== null) throw new UserError(`the browser did not start: ${path}\n  ${failed || readFileSync(said, "utf8").trim().split("\n").at(-1) || "it said nothing"}\n  Another one can be named with NV_BROWSER=/path. "No usable sandbox": NV_BROWSER_FLAGS=--no-sandbox, for pages you trust`);
       await sleep(50);
     }
     const [number, address] = readFileSync(port, "utf8").split("\n");

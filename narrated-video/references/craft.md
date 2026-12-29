@@ -1,5 +1,22 @@
 # Videos that people finish, and learn from
 
+## First: one idea, a format, a home
+
+Settle these three before the first line of narration, and write them at the top of the script. Without them a film is a list of scenes.
+
+- **The idea** is a sentence that a viewer could say to a friend tomorrow: "A heat pump moves heat, it does not make it." Not the topic
+  ("how heat pumps work"), and not two of them. Then strike every fact that it can do without.
+- **The format** is the way to that sentence (`nv help formats`). Ask what turns in it. Something that looked wrong and makes sense in
+  the end is a mystery; a belief that loses half of its words is a trial; what nobody has seen from inside is a cutaway. One of your own
+  is as good, if you can say what happens on each visit home.
+- **The home** is one drawn scene in which the idea can be seen: the house with its pump and its pipe, the desk with the two parcels. It
+  has the parts that will change, and the light and the colours of the film. If no kind of scene has it, draw it yourself
+  (`nv help drawing`): 30 lines of SVG are the best spent tokens of a film, for every visit uses them again, and its parts can stand in
+  other scenes, too (`:home#pump:`).
+- **Plan the visits before you write:** three or four, each with one thing that was not there before. The house is warm, and nobody
+  knows why; the pipe is there; heat runs through it; the same morning again, and now one can read it. In between come the detours: a
+  number, a close look, a comparison. Each one brings something back.
+
 ## Length
 
 Shorter videos hold people far better: that was the main finding in 6.9 million viewing sessions of online courses
@@ -17,7 +34,7 @@ more per second than either alone, so most topics need less time than you expect
   2. That answer makes a better question possible, and somebody asks it: "Maybe you were just lucky?"
   3. The same things are looked at in another way now: not all coins in one weighing, but one coin through all of them. A new question
      gets a new picture, and one object stays that can be read both ways.
-  4. When it is proved, the viewer tries another case alone (`bet:`, `{your turn 8}`), without help.
+  4. When it is proved, the viewer tries another case alone (`{your turn 8}`), without help.
   5. The last case shakes what everybody took for granted: a report that cannot be true. Is it the coin, or the report?
 
 ## The first eight seconds
@@ -26,7 +43,7 @@ Give a reason to stay before you explain anything. Pick one:
 
 | opening | example |
 |---|---|
-| bet on what is seen | "These two machines have done the same thing a million times. Will either of them ever stop?" |
+| question about what is seen | "These two machines have done the same thing a million times. Will either of them ever stop?" |
 | question the viewer has | "Why does the second visit load so much faster?" |
 | result first | "One command, and the report writes itself." |
 | surprise | "The fastest request is the one you never send." |
@@ -40,14 +57,9 @@ picture when somebody wants to know what it says: after the question.
 ## Let viewers find out
 
 - **Ask, show, then say.** The picture settles the question, and the voice only names what everybody has just seen. The silence
-  before it (`{pause 1}`) is where the viewer thinks; `bet:` makes a page wait there (`nv help bet`).
-- **Let all choices lead to the same end.** If it does not matter what one picks, show a picture for each answer, and let every
-  viewer follow their own (`focus: 2 x 2`, `nv help bet`). Seeing all of them again is the proof.
-- **Let a guess lead somewhere.** `if: 20 %` under a title right behind the scene with the `bet:`: on the page only those see it who said
-  20 %, and the next scene without `if:` is for everybody again. That is worth it where a wrong guess buys a demonstration of its own:
-  say what is true about it ("Twenty percent really does buy one more column."), never "wrong". The film shows all of these scenes in a
-  row, and the first number after a question is taken for the answer. So begin each with its guess: "Twenty-eight? Only if you knew
-  which ones." Then it makes sense to everybody, and the answer to those who saw none. Two guesses that need the same picture need no `if:`.
+  before it (`{pause 1}`) is where the viewer thinks. The film goes on by itself: nobody has to click or to answer.
+- **Let all choices lead to the same end.** If it does not matter what one picks, show all of the pictures side by side, each with the
+  same thing happening to it. On a page, `views:` lets every viewer look at one of them alone (`nv help views`).
 - **Hand it over.** What hands or eyes have to learn, the viewer does: `{your turn 8: fold it once}` is eight seconds of silence in the
   film, and on the page it can wait as long as it takes ("Step by step"). Show how it is done before, and not what comes out: that lies
   in front of them. At the end, ask for something that nobody has shown yet. If they will need a phone or a sheet of paper, let it
@@ -273,9 +285,14 @@ the same name glide from scene to scene, and keeps the last item until it can be
   calendar knows how long work takes. Then one thing to bring, and the end of work. Routine is on the clock without a word.
   With one appointment it is a time and one thing to bring. Ask what the day turns on if the calendar does not tell:
   a title like "Sync" says nothing about what it needs. Never call an hour free only because the calendar is empty.
-- **Explainer:** what can be seen or counted needs no metaphor: the question, a guess, the thing itself at work, one sentence to keep.
+- **Explainer:** what can be seen or counted needs no metaphor: the question, the thing itself at work, one sentence to keep.
   What nobody can picture: hook, metaphor, trouble, everybody becomes what they stand for, the limit, the real thing, the sentence.
 
-Numbers, quotes, names and screens come from the user or from a source you have read. With `facts: report.txt` in the
-front matter, `nv check` names the numbers that are not in that text (several files: with commas; a PDF or a page: save its
-text first). Work out differences and totals twice, or leave them out. Put the source on the picture (`source:`). If a chart shows made-up example data, its title says "Example".
+Numbers, quotes, names and screens come from the user or from a source you have read. Name it behind the sentence, `[^report]`, and
+say at the end what that is: `[^report]: report.txt | Support report, July` (`nv help sources`). `nv check` asks about facts without
+one, and names numbers that are not in the file (a PDF or a page: save its text first, or quote the words that count). Work out
+differences and totals twice, or leave them out. If a chart shows made-up example data, its title says "Example".
+
+What follows from the facts but stands nowhere is a guess, however good: `[^?]` behind it, and the voice says so. "The form was probably
+the reason" is as strong as "the form was the reason", and stays true when somebody finds another one. Say it once, where the guess is made.
+Causes, motives and forecasts are guesses more often than numbers are.

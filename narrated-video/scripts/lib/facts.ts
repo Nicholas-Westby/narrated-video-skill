@@ -6,6 +6,7 @@ import { longSaid } from "./day.ts";
 import { sentence } from "./edit.ts";
 import { numberIn } from "./numbers.ts";
 import { absent } from "./paths.ts";
+import { citesOf, sentencesOf, textOf, unmarked } from "./sources.ts";
 import type { Item, Scene, Video } from "./types.ts";
 
 const ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
@@ -70,9 +71,11 @@ function knownFrom(text: string): { values: number[]; times: Set<number> } {
   const found = numbersIn(text);
   const plain = [...text.matchAll(/\d[\d,]*(?:\.\d+)?/g)].map(([said]) => Number(said.replaceAll(",", "")));
   const grouped = [...text.matchAll(/\d{1,3}(?:[ .'\u00A0\u202F]\d{3})+(?!\d)/g)].map(([said]) => Number(said.replace(/\D/g, "")));
+  // 40 kHz, 3 km
+  const thousands = [...text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?k(?:Hz|m|g|W|Wh|B|V|J|Pa|bit\/s)\b/g)].map(([, said]) => Number(said.replaceAll(",", "")) * 1e3);
   // "10:00-11:30" also says 90 minutes, and an hour and a half
   const spans = [...text.matchAll(/(\d{1,2}):(\d{2})\s*(?:-|–|—|to|until)\s*(\d{1,2}):(\d{2})/g)].map(([, a, b, c, d]) => (+c * 60 + +d - +a * 60 - +b + 1440) % 1440);
-  const values = [...found.flatMap((x) => x.values), ...plain, ...grouped, ...spans.flatMap((minutes) => [minutes, minutes / 60])];
+  const values = [...found.flatMap((x) => x.values), ...plain, ...grouped, ...thousands, ...spans.flatMap((minutes) => [minutes, minutes / 60])];
   const other = [...text.matchAll(/(?<!\d)(\d{1,2})[h.:](\d{2})(?!\d)/g)].flatMap(([, h, m]) => either(+h * 60 + +m));
   return { values: [...values, ...values.filter((x) => x > 0 && x < 1).map((x) => +(x * 100).toFixed(6))], times: new Set([...found.flatMap((x) => x.times), ...other]) };
 }
@@ -95,17 +98,17 @@ export function misread(scene: Scene, shown: (item: Item) => string): { item: It
   }
 }
 
-/** Narration without its marks and the addresses in it. */
-const unmarked = (text: string) => text.replace(/\{[^{}]*\}/g, " ").replace(/\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1");
-/** All that a scene says or shows, without the marks, the addresses and the code. */
-const texts = (scene: Scene): string[] => [
+/** All that a scene shows, without the code. */
+const shown = (scene: Scene): string[] => [
   // what turns out to be wrong is in no source
   scene.edit ? sentence(scene.edit, true) : scene.title, scene.sub, scene.opts.limit ?? "", scene.opts.left ?? "", scene.opts.right ?? "",
   // how long a gap is has been worked out here
   scene.change?.old ?? "", scene.change?.now ?? "", ...[...(scene.choice?.cases ?? []), ...(scene.know?.facts ?? [])].map(({ label }) => label),
   ...scene.items.filter(({ gap }) => !gap).flatMap((x) => [x.label, x.detail, x.left?.label ?? "", x.right?.label ?? "", ...(x.cells ?? []).map(({ label }) => label), x.kept ? "" : (x.written ?? ""), x.when ?? ""]),
-  ...scene.prose.map((text) => (scene.edit ? text.replace(sentence(scene.edit, false), " ") : text)).map((text) => unmarked(scene.items.reduce((rest, { gap }) => (gap ? rest.replace(longSaid(gap.minutes), " ") : rest), text))),
 ];
+/** What the voice says, sentence by sentence, without what is wrong in it or has been worked out here. */
+const spoken = (scene: Scene) => sentencesOf(scene).map((one) => ({ ...one, text: scene.items.reduce((rest, { gap }) => (gap ? rest.replace(longSaid(gap.minutes), " ") : rest), scene.edit ? one.text.replace(sentence(scene.edit, false), " ") : one.text) }));
+const texts = (scene: Scene): string[] => [...shown(scene), ...spoken(scene).map(({ text }) => text)];
 
 /** The files that `facts:` names, or what is wrong with them. */
 export function factsOf(facts: string, dir: string): { names: string[]; text: string; wrong: string } {
@@ -118,7 +121,7 @@ export function factsOf(facts: string, dir: string): { names: string[]; text: st
 }
 
 /** The numbers of a scene, without those that only count: "two of them", "3 reasons". */
-const quoted = (scene: Scene): Found[] => texts(scene).flatMap(numbersIn).filter(({ values, spelled }) => (spelled ? values[0] > 12 : values[0] !== scene.items.length) && !values.some((x) => reckoned(scene).includes(x)));
+const quoted = (scene: Scene, from = texts(scene)): Found[] => from.flatMap(numbersIn).filter(({ values, spelled }) => (spelled ? values[0] > 12 : values[0] !== scene.items.length) && !values.some((x) => reckoned(scene).includes(x)));
 /** What has been worked out here: how far a limit has moved, what an offer costs in each case and how much too much that is. */
 const reckoned = ({ change, items }: Scene): number[] => [...(change?.limit?.apart ? [numberIn(change.limit.apart)] : []), ...items.flatMap(({ totals = [], extra = [] }) => [...totals, ...extra])];
 const isIn = ({ values, times }: Found, known: ReturnType<typeof knownFrom>): boolean => values.some((x) => known.values.some((y) => stands(x, y))) || times.some((time) => known.times.has(time));
@@ -130,7 +133,7 @@ const topic = (text: string) => new Set(text.toLowerCase().match(/\p{L}{6,}/gu))
  *  nearly any number by chance, so it has to be about the same thing: a source has 43 to 100 percent of the longer words of
  *  its script, another text 32 at most (measured on 20 scripts). */
 function source(video: Video): string {
-  const mine = video.scenes.flatMap(quoted).filter(({ values, times }) => times.length || values[0] > 12);
+  const mine = video.scenes.flatMap((scene) => quoted(scene)).filter(({ values, times }) => times.length || values[0] > 12);
   const telling = [...new Map(mine.map((x) => [x.said, x])).values()];
   if (telling.length < 3) return "";
   const words = [...topic(video.scenes.flatMap(texts).join(" "))];
@@ -146,23 +149,36 @@ function source(video: Video): string {
   return best && best.count >= 3 && best.count >= telling.length * 0.6 ? best.name : "";
 }
 
-/** One line about the numbers that are not in the files, or "" when all are, or when there is no such file. */
+/** One line about the numbers that are not in the files or in what is quoted, or "" when all are, or when nobody can tell. */
 export function lookUp(video: Video, script: string): string {
-  const given = video.settings.facts || source(video);
-  if (!given) return "";
-  const { names, text } = factsOf(given, video.dir);
-  const known = knownFrom(text);
+  const { dir, settings, sources } = video;
+  // the sections of its page say things as well
+  const scenes = [...video.scenes, ...video.aside.sections.map(({ scene }) => scene)];
+  const starts = scenes.map(({ line }) => line).sort((a, b) => a - b);
+  const guessed = settings.facts || sources.length ? "" : source(video);
+  const read = [...sources.map((one) => ({ id: one.id, name: one.kind === "file" ? one.to.replace(/:[\d-]+$/, "") : one.title, text: [textOf(one, dir)].map((text) => (text && one.kind !== "file" ? `${one.title}\n${text}` : text))[0] })), ...(guessed ? [{ id: guessed, name: guessed, text: factsOf(guessed, dir).text }] : [])];
+  const open = read.filter(({ text }) => text);
+  if (!open.length) return "";
+  const known = knownFrom(open.map(({ text }) => text).join("\n"));
+  const names = new Set<string>();
   const lines = script.split("\n");
   const strange = new Map<string, Set<number>>();
-  for (const scene of video.scenes) {
-    for (const x of quoted(scene)) {
-      if (isIn(x, known)) continue;
-      const { said } = x;
-      const to = video.scenes[scene.index + 1]?.line ?? Infinity;
-      const at = lines.flatMap((text, i) => (i + 1 >= scene.line && i + 1 < to && numbersIn(text).some((y) => y.said === said) ? [i + 1] : []));
-      strange.set(said, new Set([...(strange.get(said) ?? []), ...(at.length ? at : [scene.line])]));
+  for (const scene of scenes) {
+    const all = scene.cites.filter(({ after }) => after < 0).map(({ id }) => id);
+    const parts = [{ texts: shown(scene), ids: all }, ...spoken(scene).map((one) => ({ texts: [one.text], ids: citesOf(scene, one).map(({ id }) => id) }))];
+    for (const { texts, ids } of parts) {
+      // what is from a page that is not here, or was worked out, is in none of them
+      if (ids.some((id) => !open.some((one) => one.id === id)) || (!ids.length && !guessed && !settings.facts && sources.length > open.length)) continue;
+      for (const x of quoted(scene, texts)) {
+        if (isIn(x, known)) continue;
+        for (const { name } of ids.length ? open.filter(({ id }) => ids.includes(id)) : open) names.add(name);
+        const { said } = x;
+        const to = starts.find((line) => line > scene.line) ?? Infinity;
+        const at = lines.flatMap((text, i) => (i + 1 >= scene.line && i + 1 < to && numbersIn(text).some((y) => y.said === said) ? [i + 1] : []));
+        strange.set(said, new Set([...(strange.get(said) ?? []), ...(at.length ? at : [scene.line])]));
+      }
     }
   }
   const list = [...strange].slice(0, 15).map(([said, at]) => `${said} (line ${[...at].join(", ")})`);
-  return list.length ? `N facts: not in ${names.join(" or ")}${video.settings.facts ? "" : ", which has the others"}: ${list.join(", ")}${strange.size > 15 ? ", ..." : ""}. Worked out, or made up?` : "";
+  return list.length ? `N facts: not in ${[...names].join(" or ")}${guessed ? ", which has the others" : ""}: ${list.join(", ")}${strange.size > 15 ? ", ..." : ""}. Worked out, or made up?` : "";
 }

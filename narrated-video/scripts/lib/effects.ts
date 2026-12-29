@@ -118,6 +118,7 @@ export const lengthOf = ({ name, seconds = MOST }: { name: string; seconds?: num
 const ACTIONS: Record<string, [name: Effect["name"], pitch?: number]> = {
   stamp: ["thud"], hop: ["boing"], shake: ["rattle"], swap: ["plip"], becomes: ["slide"], hide: ["puff"], show: ["pop", 520], say: ["pop", 330], count: ["ticks"], spin: ["slide"], grow: ["plip"], shrink: ["puff"],
   set: ["plip"], strike: ["slide"], clear: ["puff"], off: ["thud"], on: ["pop", 330], again: ["pop", 520],
+  draw: ["pencil", 1], along: ["slide"], by: ["slide"], turn: ["slide"], level: ["slide"], color: ["plip"],
 };
 /** Things that arrive one after the other climb this scale, so a list sounds like it is getting somewhere. */
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16];
@@ -190,10 +191,10 @@ export function effectsOf(video: Video): Effect[] {
       if (scene.choice.winners.length === 1) add(scene.choice.picked, "right", 0, 3);
     }
     if (scene.know) for (const t of [scene.know.replay, scene.know.cover, scene.know.open]) if (Number.isFinite(t)) add(t, "whoosh", 0, 3);
-    if (scene.kind === "dots" || scene.kind === "atlas") for (const { t } of scene.camera) add(t, "slide", 0, 2);
+    if (/^(?:dots|atlas|drawing)$/.test(scene.kind)) for (const { t } of scene.camera) if (t >= scene.start) add(t, "slide", 0, 2);
     // what happens only now and then is heard each time
     for (const { rate, cue } of scene.items) if (rate && !rate.places && rate.per < 4) for (let k = Math.ceil((cue + 0.3) * rate.per); k / rate.per < scene.end - 0.1; k++) all.push({ t: k / rate.per, name: "plip", pitch: 0, weight: 0, db: -7 });
-    for (const item of scene.items) for (const { verb, arg, t } of item.acts) {
+    for (const item of scene.items) for (const { verb, arg, t } of item.acts) if (t >= scene.start) {
       if (verb === "to") add(t, scene.kind === "stage" && !item.on && walks(item.icon) ? "steps" : "slide", 0, 2);
       else if (ACTIONS[verb] && !(verb === "show" && arg)) add(t + (verb === "stamp" ? 0.16 : 0), ACTIONS[verb][0], ACTIONS[verb][1], verb === "stamp" ? 3 : 2);
     }

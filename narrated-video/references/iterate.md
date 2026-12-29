@@ -15,7 +15,8 @@ time, nothing else). A copy of the script under another name in the same folder 
 | `sounds:`, `music:`, `{sound: ...}` | only the sound |
 | the voice of one speaker in `voices:` | the scenes in which they speak |
 | voice, speed, approach | everything |
-| links, on words or as `link:` lines, `title:`, `note:`, `before:`, `next:`, `{poster}`, `facts:`, `artifact:` | nothing: only `nv page` |
+| `[^sources]`, links, on words or as `link:` lines, `title:`, `note:`, `before:`, `next:`, `{poster}`, `facts:`, `artifact:`, `## terms`, `## versions` | nothing: only `nv page` |
+| a `## page:` section | nothing in the film; `nv page` reads the changed paragraph aloud |
 
 ## The loop
 

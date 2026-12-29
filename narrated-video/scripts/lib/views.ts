@@ -49,7 +49,6 @@ export function readViews(scene: Scene, problems: Problems): void {
   else if (outside) wrong(`"${outside.name}" does not lie in the picture`, "left, top, width and height in percent: Hands 40,55,30,40");
   else if (lost) wrong(`nothing here is called "${lost.name}"`, names.filter(Boolean).length ? `one of: ${names.filter(Boolean).join(", ")}, ${place}` : place.slice(3));
   else if (scene.kind === "custom" && views.length < 2 && !views[0]?.place) wrong("one view alone is the whole picture", "views: Window | Stage, or views: Hands 40,55,30,40");
-  else if (scene.bet?.grid) wrong("the bet: of this scene has focus:, which already lets everybody look at the picture that they chose", "take out one of the two");
   else scene.views = views;
 }
 
@@ -58,6 +57,14 @@ export function gridOf({ views, opts }: Scene, upright: boolean): [cols: number,
   if (!views || views.some(({ place }) => place)) return undefined;
   const [, cols, rows] = /^(\d)\s*(?:x|×|by|\*)\s*(\d)$/i.exec(opts.focus?.trim() ?? "") ?? [];
   return Number(cols) * Number(rows) >= views.length ? [Number(cols), Number(rows)] : upright ? [1, views.length] : [views.length, 1];
+}
+
+/** The boxes of the pictures, in the units of the pen: they fill all of the sheet above the captions. */
+export function partsOf([cols, rows]: [number, number], width: number, height: number, captions: boolean): Rect[] {
+  const k = 1080 / Math.min(width, height);
+  const sheet = { W: width * k, H: height * k };
+  const [w, h] = [sheet.W / cols, (captions ? floorOf(sheet) : sheet.H) / rows];
+  return Array.from({ length: cols * rows }, (_, i) => ({ x: (i % cols) * w, y: Math.floor(i / cols) * h, w, h }));
 }
 
 /** Shares of the picture at a moment: what stands between two of them lies between them, too. */

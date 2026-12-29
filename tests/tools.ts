@@ -28,12 +28,14 @@ export function temporary(name = "film"): string {
   return folder;
 }
 
-/** Everything that is known about a script before anything is spoken or drawn. */
-export function planned(source: string, file = join(temporary(), "test.md")) {
+/** Everything that is known about a script before anything is spoken or drawn. `asked`: whether facts need a source, which small films made for a
+ *  test have no use for unless they name one. */
+export function planned(source: string, file = join(temporary(), "test.md"), asked = /\[\^|^facts:/m.test(source)) {
   const problems = new Problems();
   const { track } = assemble(parse(file, source, new Problems()), new Log(file), false);
   const { video, plan: made } = plan({ file, source, track }, problems);
   lintStory(video, made, problems);
+  if (!asked) problems.list.splice(0, Infinity, ...problems.list.filter(({ code }) => code !== "source"));
   const codes = problems.list.map(({ code }) => code);
   /** What is on screen in a scene, in order, each with the word it comes with. */
   const shown = (scene: number) => video.scenes[scene].items.map((item) => `${item.label || `${item.from?.label} > ${item.to?.label}`}: ${item.said || "guessed"}`);
@@ -41,8 +43,8 @@ export function planned(source: string, file = join(temporary(), "test.md")) {
 }
 
 /** A script, ready to be asked where a picture or a text is at a time: its middle and its size, or undefined. */
-export async function staged(source: string, size = "1080p") {
-  const { video, plan, codes } = planned(`---\nvoice: none\nsize: ${size}\n---\n${source}`);
+export async function staged(source: string, size = "1080p", top = "") {
+  const { video, plan, codes } = planned(`---\nvoice: none\nsize: ${size}\n${top}---\n${source}`);
   const composer = await Composer.open(video, plan, Math.round(video.width / 3), Math.round(video.height / 3));
   const all = (text: string, t: number) => {
     composer.draw(t);

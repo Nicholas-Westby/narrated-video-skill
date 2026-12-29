@@ -2,7 +2,7 @@
 // shirt, arms and legs, and clothes that are cut off go on downwards. So actors stand, walk and wave, and a
 // smiley with a body changes its mood with {Sam: swap 😱}. Nobody has to ask for any of this.
 import { createSurface } from "../canvas.ts";
-import { icon } from "../icons.ts";
+import { editionOf, icon } from "../icons.ts";
 import type { Pen } from "../pen.ts";
 
 /** Faces that belong to people, then to animals and other creatures. */
@@ -80,10 +80,10 @@ export function bodyOf(name: string): Body | undefined {
 const bottoms = new Map<string, number>();
 /** Where the picture of an icon ends, in parts of its size: most have an empty margin, on which nothing can stand. */
 export function bottomOf(name: string): number {
-  let bottom = bottoms.get(name);
+  let bottom = bottoms.get(editionOf(name));
   if (bottom === undefined) {
     bottom = (measure(name)?.last.y ?? N * 0.94) / N;
-    bottoms.set(name, bottom);
+    bottoms.set(editionOf(name), bottom);
   }
   return bottom;
 }

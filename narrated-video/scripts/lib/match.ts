@@ -295,9 +295,9 @@ export function matchItems(items: Item[], words: Word[], from: number, to: numbe
   const crossed = new Map<Item, number>();
   const arrows = items.filter((item) => item.from && item.to);
   const rest = items.filter((item) => !(item.from && item.to));
-  const free = arrows.length > 0 || items.some((item) => item.at || item.near || item.legs || item.geo || item.verb === "term");
+  const free = arrows.length > 0 || items.some((item) => item.at || item.near || item.was || item.legs || item.geo || /^(?:term|part|name)$/.test(item.verb ?? ""));
   if (free) {
-    // boxes of a diagram may be said in any order
+    // boxes of a diagram and parts of a drawing may be said in any order
     for (const item of rest) {
       if (fixed.has(item)) continue;
       const best = sayings(item, heard, code, rest).filter((c) => c.score >= 0.4).reduce<Candidate | undefined>((a, b) => (!a || b.score > a.score + 0.01 ? b : a), undefined);

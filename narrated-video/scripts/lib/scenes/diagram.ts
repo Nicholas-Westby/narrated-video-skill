@@ -5,6 +5,7 @@ import { type Ease, inOutCubic, linear, outBack } from "../clock.ts";
 import type { Pen, Side } from "../pen.ts";
 import type { Act, Item, Rect, Scene } from "../types.ts";
 import { mix } from "../canvas.ts";
+import { isBack, visitBefore } from "../home.ts";
 import { takeIcon } from "../loose.ts";
 import { findItem } from "../script.ts";
 import { type View, cornerOf, focus, ghost, heading, heads, hueOf, inkOn, quietly, safeArea, signAt, upright, wide } from "./common.ts";
@@ -436,6 +437,15 @@ function carried(pen: Pen, scene: Scene, view: View): Map<Item, Brought> {
   const before = view.video.scenes[scene.index - 1];
   const kept = new Map<Item, Brought>();
   brought.set(scene, kept);
+  if (visitBefore(scene, view.video.scenes)) {
+    // all that has been done there is done again, long ago: only the places can be others, when boxes have come in between
+    const old = place(pen, visitBefore(scene, view.video.scenes)!, view);
+    for (const node of place(pen, scene, view)) {
+      const same = isBack(scene, node.item) && old.find(({ item }) => item === node.item.was);
+      if (same) kept.set(node.item, { x: same.x, y: same.y, k: same.w / node.w, was: same.item, heading: 0 });
+    }
+    return kept;
+  }
   if (!isDiagram(before) || scene.opts.enter === "cut") return kept;
   const earlier = carried(pen, before, view);
   const old = place(pen, before, view);
@@ -468,7 +478,7 @@ const rests = (scene: Scene, nodes: Node[]): number[] => [scene.start + 0.6, ...
 /** What hovers steps aside for whoever walks behind it later on: a face is worth more than an exact place. */
 function clearFaces(pen: Pen, scene: Scene, nodes: Node[]): void {
   for (const node of nodes) {
-    if (node.firm || node.item.on || node.item.near || node.x < 0 || node.x > pen.W || node.item.acts.some((act) => act.verb === "to")) continue;
+    if (node.firm || node.item.on || node.item.near || node.item.was || node.x < 0 || node.x > pen.W || node.item.acts.some((act) => act.verb === "to")) continue;
     const heads = rests(scene, nodes).filter((t) => present(node.item, t)).flatMap((t) => nodes.filter((other) => other.whole && present(other.item, t) && other.item.acts.some((act) => act.verb === "to" && act.t < t)).map((other) => {
       const [x, y] = standing(pen, scene, nodes, other, t);
       return { x, y: y - other.h * 0.3, w: other.w * 0.62, h: other.h * 0.42 };
@@ -501,13 +511,15 @@ const placed = new WeakMap<Scene, Node[]>();
 function place(pen: Pen, scene: Scene, view: View): Node[] {
   let nodes = placed.get(scene);
   if (!nodes) {
-    nodes = scene.kind === "stage" ? placeStage(pen, scene, boxes(scene)) : placeFlow(pen, scene, quietly(pen, () => heading(pen, scene, safeArea(pen, view.video.settings.captions === "on"))));
+    const last = visitBefore(scene, view.video.scenes);
+    const old = last ? place(pen, last, view) : [];
+    nodes = scene.kind === "stage" ? placeStage(pen, scene, boxes(scene), old.map((node) => ({ ...node, now: standing(pen, last!, old, node, last!.end) }))) : placeFlow(pen, scene, quietly(pen, () => heading(pen, scene, safeArea(pen, view.video.settings.captions === "on"))));
     // the labels of one diagram share a size, unless one of them is so long that it would make all the others small
     const cards = nodes.filter((node) => node.card);
     const sizes = cards.map((node) => pen.fit(node.item.label, labelRoom(node.item, Boolean(node.item.icon), node), labelStyle(node)).size);
     if (scene.kind === "stage") {
       clearFaces(pen, scene, nodes);
-      for (const node of nodes) node.over = faceBelow(pen, scene, nodes, node);
+      for (const node of nodes) if (!node.item.was) node.over = faceBelow(pen, scene, nodes, node);
     }
     for (const node of cards) node.text = Math.max(Math.min(...sizes), Math.max(...sizes) * 0.8);
     placed.set(scene, nodes);
@@ -542,15 +554,16 @@ export function diagram(pen: Pen, scene: Scene, area: Rect, view: View, leaving 
   if (!stage) heading(pen, scene, area);
   const nodes = place(pen, scene, view);
   const old = carried(pen, scene, view);
-  const all = [...boxes(scene), ...arrows(scene)].filter((item) => Number.isFinite(item.cue)).sort((a, b) => a.cue - b.cue);
-  const live = new Map(all.map((item, i) => [item, focus(pen, all, i)]));
+  // what is there already lights up when the voice comes to it
+  const all = [...boxes(scene), ...arrows(scene)].filter((item) => Number.isFinite(item.cue)).map((item) => ({ item, cue: !isBack(scene, item) && scene.opts.show !== "all" ? item.cue : Number.isFinite(item.heard) ? item.heard : Infinity })).sort((a, b) => a.cue - b.cue);
+  const live = new Map(all.map(({ item }, i) => [item, focus(pen, all, i)]));
   const byItem = new Map(nodes.map((node) => [node.item, node]));
   const poses = new Map<Item, Pose>();
   // whoever wears something first, then what they wear
   const after = (node: Node) => (node.item.on ? 2 : node.whole ? 0 : 1);
   for (const node of nodes.toSorted((a, b) => after(a) - after(b))) {
     const { near, on } = node.item;
-    poses.set(node.item, pose(pen, scene, nodes, node, old.get(node.item), on && near ? { node: byItem.get(near)!, pose: poses.get(near)! } : undefined, poses));
+    poses.set(node.item, pose(pen, scene, nodes, node, stage && node.item.was ? undefined : old.get(node.item), on && near ? { node: byItem.get(near)!, pose: poses.get(near)! } : undefined, poses));
   }
 
   const guises = new Map(nodes.map((node) => [node, guisesOf(pen, node, poses.get(node.item)!)]));

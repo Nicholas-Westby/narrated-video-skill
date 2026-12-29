@@ -73,7 +73,7 @@ const pictures = new Map<string, Picture>();
 /** How a picture was drawn last: those with a :name: have a colour of the look, and so are others in the next film. */
 const drawn = new Map<string, { way: string; edition: number }>();
 /** Its name for whoever remembers something about a picture. */
-const editionOf = (name: string): string => `${name}@${drawn.get(name)?.edition ?? 0}`;
+export const editionOf = (name: string): string => `${name}@${drawn.get(name)?.edition ?? 0}`;
 const draws = (name: string, way: string) => drawn.set(name, { way, edition: (drawn.get(name)?.edition ?? 0) + 1 });
 
 /** Draws every named icon once, at a few sizes, so that frames only copy pixels. */
@@ -88,6 +88,12 @@ export async function loadIcons(names: Iterable<string>, ink: string): Promise<v
     made.forEach((picture, i) => (picture ? pictures.set(`${name}@${SIZES[i]}`, picture) : pictures.delete(`${name}@${SIZES[i]}`)));
     draws(name, way);
   }));
+}
+
+/** Pictures of the script's own, by the same names. */
+export function putIcon(name: string, draw: (px: number) => Picture): void {
+  for (const px of SIZES) pictures.set(`${name}@${px}`, draw(px));
+  draws(name, "own");
 }
 
 /** The smallest loaded picture that is not blown up at `px` pixels. */

@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { Browser, findBrowser } from "../narrated-video/scripts/lib/browser.ts";
 import { ffmpegPath } from "../narrated-video/scripts/lib/ffmpeg.ts";
 import { Log } from "../narrated-video/scripts/lib/log.ts";
-import { type Made, posterOf, riddlesOf, stillOf, writePage } from "../narrated-video/scripts/lib/page.ts";
+import { type Made, posterOf, stillOf, writePage } from "../narrated-video/scripts/lib/page.ts";
 import { piecesOf } from "../narrated-video/scripts/lib/pieces.ts";
 import { drawing, planned, ready, temporary } from "./tools.ts";
 
@@ -16,26 +16,13 @@ const TWO = (mark: string) => `---\ntitle: A film\n---\n## list: Things\n- One\n
 
 describe("The picture that stands for a film", () => {
   it("is its first scene when that is complete, or what is there at {poster}", () => {
-    const { video: plain, plan: whole } = planned(TWO(""));
-    assert.equal(posterOf(plain, whole), stillOf(plain.scenes[0]));
-    const { video, plan, problems } = planned(TWO("{poster} "));
+    const { video: plain } = planned(TWO(""));
+    assert.equal(posterOf(plain), stillOf(plain.scenes[0]));
+    const { video, problems } = planned(TWO("{poster} "));
     const [one, two] = video.scenes[0].items;
     assert.deepEqual(problems.filter(({ code }) => code === "mark"), []);
-    const poster = posterOf(video, plan);
+    const poster = posterOf(video);
     assert.ok(poster > one.cue + 0.5 && poster < two.cue, `${one.cue} ${poster} ${two.cue}`);
-  });
-  it("is the question with which a film begins, and not its answer", () => {
-    const riddle = (pause: string, before = "") => {
-      const { video, plan } = planned(`---\ntitle: A film\n---\n## list: Things\n- Six\n- Nine\n\n${before}Which number fits? Keep it to yourself. ${pause} Six does. And nine does, too. Whoever said seven has to look again, and count from the other side of the table.\n`);
-      return { riddles: riddlesOf(video, plan), poster: posterOf(video, plan), plan, words: plan.words };
-    };
-    const { riddles, poster, plan, words } = riddle("{pause 1.5}");
-    const [asked, told] = ["yourself.", "Six"].map((said) => words.find(({ w }) => w === said)!);
-    assert.deepEqual(riddles, [[asked.e, plan.duration]], "all that follows is the answer");
-    assert.ok(poster >= asked.e && poster < told.s, `${asked.e} ${poster} ${told.s}`);
-    assert.deepEqual(riddle("").riddles, [], "nobody has time to think there");
-    const late = "Here is a table with two chairs, and a paper on it with a number in ink. People sit down on both sides, look at it for a while, and say what they see. ";
-    assert.deepEqual(riddle("{pause 1.5}", late.repeat(2)).riddles, [], "a question in the middle does not hide half of the text");
   });
   it("can be chosen without drawing anything again", () => {
     const [a, b] = ["", "{poster} "].map((mark) => {
@@ -65,9 +52,9 @@ describe("Several films on a page", drawing, () => {
   let html = "";
   before(async () => {
     const all = [film("first", "note: From [here](https://example.com/a)\n"), film("second"), film("third", "before: Sound on, please.\nnext: Once more?\n")];
-    html = readFileSync(await paged(all, "Three films", { note: "All [three](https://example.com/b)", credits: "Made <here>" }), "utf8");
+    html = readFileSync(await paged(all, "Three films", { given: { note: "All [three](https://example.com/b)", credits: "Made <here>" } }), "utf8");
   });
-  const section = (name: string) => new RegExp(`<section id="${name}".*?</section>`, "s").exec(html)![0];
+  const section = (name: string) => new RegExp(`<section class="nv[^"]*" id="${name}".*?</section>`, "s").exec(html)![0];
 
   it("are numbered, and each leads to the one after it", () => {
     assert.deepEqual([...html.matchAll(/class="nv-nth">(.*?)</g)].map(([, nth]) => nth), ["1 of 3", "2 of 3", "3 of 3"]);
@@ -84,7 +71,7 @@ describe("Several films on a page", drawing, () => {
   });
   it("show the text of a film only when they are asked to", async () => {
     assert.ok(!html.includes("nv-script\""));
-    const page = readFileSync(await paged([film("first")], "With its text", { scripts: true }), "utf8");
+    const page = readFileSync(await paged([film("first")], "With its text", { given: { scripts: true } }), "utf8");
     assert.match(page, /<summary>The text that it was made from: 8 lines<\/summary>\n<pre>---\ntitle: The first\n.*One, &#60;two&#62;\.<\/pre>/s);
   });
   it("need no numbers and no way back when there are only two, or one", async () => {
@@ -156,6 +143,20 @@ describe("Several films on a page", drawing, () => {
         assert.ok(Date.now() < end, JSON.stringify(first));
       }
       assert.ok(await phone.run(`document.querySelector(".nv-bar .nv-next").getBoundingClientRect().top > document.querySelector(".nv-view").getBoundingClientRect().bottom`, true));
+    });
+    it("shows all of the picture when it is played, also if its top was out of sight", async () => {
+      const wide = await browser.tab({ width: 1000, height: 800, scale: 1 });
+      await wide.goto(pathToFileURL(page).href);
+      await wide.settle();
+      const top = `document.querySelectorAll(".nv")[1].querySelector(".nv-view").getBoundingClientRect().top`;
+      await wide.run(`scrollBy({ top: ${top} + 90, behavior: "instant" })`, true);
+      assert.ok(Math.abs(((await wide.run(top, true)) as number) + 90) < 2);
+      await wide.run(`document.querySelectorAll(".nv")[1].querySelector(".nv-big").click()`, true);
+      let now = NaN;
+      for (const end = Date.now() + 8_000; !(now >= 0 && now < 60); ) {
+        now = (await wide.run(top, true)) as number;
+        assert.ok(Date.now() < end, `the picture begins at ${now}`);
+      }
     });
     it("shows no half line at the top of the text, also at its end", async () => {
       const long = await paged([film("long one, of which the title takes two lines", "", "Here is one more thing to say about it, and then another. ".repeat(6))], "Long text");

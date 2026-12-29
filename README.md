@@ -77,7 +77,7 @@ checking; the cost includes everything that Claude read.
 | The new sound of an app, filmed next to the old one | Opus 5.6 | 2,300 tokens | $0.31 | 1.8 min |
 | Eight photos, two speakers, music and a page of facts | Haiku 5.5 | 14,600 tokens | $0.02 | 4.3 min |
 | How noise-cancelling headphones work, with sound waves drawn by its own code | Opus 5.6 | 11,100 tokens | $0.56 | 6.4 min |
-| Why a silent server is not a dead one, with two guesses, on a page | Opus 5.6 | 10,400 tokens | $0.77 | 4.6 min |
+| Why a silent server is not a dead one, on a page | Opus 5.6 | 10,400 tokens | $0.77 | 4.6 min |
 | Three changes to a finished video | Haiku 5.5 | 3,300 tokens | $0.01 | 1.1 min |
 
 ## What a script looks like
@@ -113,11 +113,11 @@ Whole scripts to start from:
 - [a pencil that corrects one word](examples/sum.md)
 - [a silent teaser, upright](examples/open-evening/open-evening.md)
 - [the film about this skill](examples/skill/skill.md), which shows its own script and marks the word that it is saying
-- [how much of a QR code you can cover](examples/qr/qr.md): nearly four minutes, with four bets, a scene for those who guess
-  wrong, and a code that viewers can scan off their screen
+- [how much of a QR code you can cover](examples/qr/qr.md): nearly four minutes, with a code that viewers
+  can scan off their screen
 - [one drawing that goes on for a whole video](examples/sound/numbers.md), with [its code](examples/sound/wave.ts)
 - [two machines, of which only one will ever stop](examples/beaver/beaver.md), with a sound that is computed from their steps
-- by Codex: [each viewer picks a die, and loses](examples/dice/dice.md), [why the wait for a train is so
+- by Codex: [four dice, and whoever picks first loses](examples/dice/dice.md), [why the wait for a train is so
   long](examples/beat/beat.md); and after films by Codex: [who gets the hills?](examples/crews/crews.md) and [once
   around](narrated-video/examples/coin.md)
 
@@ -178,9 +178,8 @@ npm test           # three to four minutes; what needs `nv setup` or a browser i
 - `node dev/backup.ts` refreshes the bundled copy of local-tts.
 
 Claude wrote the skill. Codex reviewed it, and then made films of its own to show what it could not do yet. From these come
-the bets, the pictures of which each viewer follows one, the day that is told backwards, the receipt that stays empty,
-the pencil that corrects a sentence, the note that keeps what was typed, the scene for those who guessed wrong, the pause in
-which viewers do it themselves, the switch between two views, lists that show one thing at a time, the drawing tools for own
+the day that is told backwards, the receipt that stays empty, the pencil that corrects a sentence, the note that keeps what
+was typed, the pause in which viewers do it themselves, the switch between two views, lists that show one thing at a time, the drawing tools for own
 scenes, and the looks `print`, `brass` and `scope`.
 
 ## Licence

@@ -59,6 +59,23 @@ const BODY: Record<string, () => string> = {
     const act = () => pick([`${pick(things)}: ${pick([`to ${pick(panels)}`, `copy to ${pick(panels)}`, String(int(0, 2000)), "strike", "hide", "show", "shake", `stamp "${words(1, 2)}"`])}`, `${pick(panels)}: ${pick(["clear", "off", "on", "stamp OK"])}`]);
     return `${panels.map((panel) => `- ${icon()}${panel}${detail()}\n`).join("")}${things.map((thing) => `- ${icon(0.3)}${thing}${maybe(0.6, () => `: ${pick([int(0, 5000), words(1, 2)])}`)} in ${pick(panels)}\n`).join("")}\n${said(act)}`;
   },
+  drawing: () => {
+    const n = () => int(-200, 2100);
+    const ids = many(1, 7, (i) => `${pick(["pump", "cold-drop", "mainPipe", "x"])}${i}`);
+    const color = () => pick(["hi", "ink-light", "card", "none", "#A1B2C3", "url(#sky)", "tomato", "rgb(1 2 3 / 40%)"]);
+    const own = () => [maybe(0.6, () => ` fill="${color()}"`), maybe(0.5, () => ` stroke="${color()}" stroke-width="${pick([0, 0.1, 6, 90])}"`), maybe(0.2, () => ` transform="${pick([`rotate(${int(-400, 400)} ${n()} ${n()})`, `translate(${n()} ${n()}) scale(${pick([0, 0.2, -1, 3])})`, "skewX(30)"])}"`),
+      maybe(0.15, () => ` opacity="${pick([0, 0.4, 1])}"`), maybe(0.1, () => ' depth="4"'), maybe(0.1, () => ' light="200"'), maybe(0.1, () => ' level="30%"'), maybe(0.1, () => ' stroke-dasharray="9 5"'), maybe(0.1, () => ' marker-end="arrow"'), maybe(0.05, () => ' clip-path="url(#cut)"')].join("");
+    const shape = (id: string): string => pick([
+      () => `<rect ${id} x="${n()}" y="${n()}" width="${int(1, 900)}" height="${int(1, 900)}" rx="${int(0, 60)}"${own()}/>`, () => `<circle ${id} cx="${n()}" cy="${n()}" r="${int(1, 300)}"${own()}/>`, () => `<line ${id} x1="${n()}" y1="${n()}" x2="${n()}" y2="${n()}"${own()}/>`,
+      () => `<path ${id} d="M${n()} ${n()}${many(1, 4, () => pick([`L${n()} ${n()}`, `h${n()}`, `c1 2 3 4 ${n()} ${n()}`, `Q9 9 ${n()} ${n()}`, `a${int(0, 90)} 40 ${int(0, 90)} 0 1 ${n()} ${n()}`, `M${n()} ${n()}`, "z"])).join("")}"${own()}/>`, () => `<text ${id} x="${n()}" y="${n()}" font-size="${int(8, 200)}"${own()}>${icon()}${words(1, 5)}</text>`,
+      () => `<g ${id}${own()}>${many(0, 3, () => shape("")).join("")}</g>`, () => `<use ${id} href="#one" x="${n()}"${own()}/>`, () => `<image ${id} href="wide.png" x="${n()}" y="${n()}" width="${int(1, 900)}"${own()}/>`,
+    ])();
+    const place = () => pick([`${n()},${n()}`, pick(ids)]);
+    const act = () => pick([`zoom ${pick(ids)}`, "zoom out", pick(ids), `${pick(ids)}, ${pick(ids)}: glow`, `${pick(ids)}: ${pick(["show", "hide", "draw", `to ${place()}`, `by ${n()},${n()}`, `along ${pick(ids)}`, `along ${pick(ids)} back`, `turn ${int(-400, 400)}`, "spin", "flow", "flow back", "stop", `level ${int(0, 100)}%`, "color bad", `becomes ${pick(ids)}`, `say "${words(1, 8)}"`, "glow", "dim", "pulse", "shake", "hop", "grow", "shrink 0.2"])}`]);
+    return `${maybe(0.2, () => "show: draw\n")}${[...new Set(many(0, 4, () => pick(ids)))].map((id) => `- ${id}${maybe(0.3, () => ` at ${pick(["left", "right", "above", "below", "inside"])}`)} | ${name()}${detail(0.3)}\n`).join("")}\n\`\`\`svg\n<svg viewBox="${pick(["0 0 1920 1080", "0 0 1600 800", "-100 -100 300 2000", "0 0 10 10"])}">
+<defs><linearGradient id="sky"><stop offset="0" stop-color="hi"/><stop offset="1" stop-color="card" stop-opacity="0.3"/></linearGradient><g id="one"><rect width="90" height="50"/></g><clipPath id="cut"><circle cx="300" cy="300" r="200"/></clipPath></defs>
+${ids.map((id) => shape(`id="${id}"`)).join("\n")}\n</svg>\n\`\`\`\n\n${said(act)}`;
+  },
   compare: () => `left: ${icon()}${name()}\nright: ${name()}\n${points(7, () => `${maybe(0.4, () => `${name()} | `)}${icon(0.3)}${name()} | ${name()}`)}\n${said()}`,
   map: () => `${points(7, () => `${icon()}${name()} = ${icon()}${name()}`)}limit: ${words(2, 14)}\n\n${said()}`,
   chart: () => `type: ${pick(["bars", "columns", "line"])}\n${maybe(0.5, () => "unit: ms\n")}${points(10, () => `${name()}: ${pick(["0", "-12", "3.5", "1,200", "0.0001", "99999999", int(1, 100)])}`)}\n${said()}`,
@@ -81,7 +98,7 @@ const BODY: Record<string, () => string> = {
     const cases = Array.from({ length: int(1, 6) }, (_, i) => `${icon(0.4)}${name()} ${i}`);
     const amount = pick([() => `${int(7, 22)}:${int(10, 59)}`, () => `€${int(1, 400)}`, () => `${int(1, 90)} kg`, () => String(int(1, 5000))]);
     const rule = limited ? `${pick(["by", "before", "from", "over"])} ${amount()} -> ${amount()}` : `${words(1, 12)} -> ${words(1, 12)}`;
-    return `rule: ${rule}\noutcomes: ${sides.map((side) => `${icon(0.3)}${side}`).join(" | ")}\n${maybe(0.2, () => "bet: Who changes sides?\n")}${cases.map((x) => `- ${x} | ${limited ? amount() : `${pick(sides)}${maybe(0.5, () => ` -> ${pick(sides)}`)}`}${detail(0.3)}\n`).join("")}\n${said(() => pick(["new", "old", pick(cases).replace(/^\P{L}+/u, "")]))}`;
+    return `rule: ${rule}\noutcomes: ${sides.map((side) => `${icon(0.3)}${side}`).join(" | ")}\n${cases.map((x) => `- ${x} | ${limited ? amount() : `${pick(sides)}${maybe(0.5, () => ` -> ${pick(sides)}`)}`}${detail(0.3)}\n`).join("")}\n${said(() => pick(["new", "old", pick(cases).replace(/^\P{L}+/u, "")]))}`;
   },
   choose: () => {
     const cases = Array.from({ length: int(2, 4) }, (_, i) => `${words(1, 2)} c${i}, ${int(1, 40)} films`);
@@ -93,7 +110,7 @@ const BODY: Record<string, () => string> = {
     const people = Array.from({ length: int(0, 3) }, (_, i) => `${words(1, 2)} p${i}`);
     const told = (from: string, to: string) => `- ${from} -> ${to}${maybe(0.8, () => ` | ${pick([facts[0], words(1, 4), words(1, 12)])}`)}${maybe(0.3, () => " | lost")}\n`;
     const step = () => (people.length > 1 && random() < 0.7 ? told(...(people.toSorted(() => random() - 0.5) as [string, string])) : `- ${maybe(0.6, () => (people.length ? `${pick(people)}: ` : ""))}not ${pick(facts.slice(1))}${detail()}\n`);
-    return `what: ${random() < 0.2 ? `1 to ${int(2, 70)}` : facts.map((fact) => `${icon(0.4)}${fact}`).join(" | ")}\n${maybe(0.4, () => `truth: ${facts[0]}\n`)}${maybe(0.4, () => `loss: ${pick(["possible", "none"])}\n`)}${people.length > 1 ? `bet: Does ${people[0]} know that ${people[1]} knows?\n- ${icon(0.5)}${people[0]} sees ${facts[0]}\n` : ""}${many(1, 7, step).join("")}\n${said(() => pick(["replay", "cover", "open", "pause 1"]))}`;
+    return `what: ${random() < 0.2 ? `1 to ${int(2, 70)}` : facts.map((fact) => `${icon(0.4)}${fact}`).join(" | ")}\n${maybe(0.4, () => `truth: ${facts[0]}\n`)}${maybe(0.4, () => `loss: ${pick(["possible", "none"])}\n`)}${people.length > 1 ? `${maybe(0.5, () => `ask: Does ${people[0]} know that ${people[1]} knows?\n`)}- ${icon(0.5)}${people[0]} sees ${facts[0]}\n` : ""}${many(1, 7, step).join("")}\n${said(() => pick(["replay", "cover", "open", "pause 1"]))}`;
   },
   timeline: () => `${many(1, 8, (i) => `- ${pick([`${8 + i}:00`, 1950 + i * 7, `Week ${i}`])} ${icon()}${name()}${detail()}\n`).join("")}\n${said()}`,
   code: () => `\`\`\`ts\n${many(1, 24, () => `${"  ".repeat(int(0, 4))}const x = ${words(0, 9)};`).join("\n")}\n\`\`\`\n- 1 | ${words(1, 5)}\n\n${said()}`,
@@ -130,6 +147,15 @@ const BODY: Record<string, () => string> = {
   terminal: () => `\`\`\`\n${many(1, 4, () => `$ ${words(1, 12)}\n${many(0, 5, () => words(1, 14)).join("\n")}`).join("\n")}\n\`\`\`\n\n${said(() => "pause 1")}`,
 };
 
+const scene = (kind: string) => `\n## ${kind}: ${kind === "edit" ? change() : name()}${detail(0.3)}\n${BODY[kind]()}\n`;
+/** A film with a home: a visit, something else, and another visit, which brings some more and does again what has been done before. */
+const visits = (kind: string) => {
+  const first = BODY[kind]();
+  const marks = first.match(/\{[^{}]+\}/g)?.map((mark) => mark.slice(1, -1)) ?? ["pause 1"];
+  const more = kind === "drawing" ? [] : (BODY[kind]().match(/^- .*$/gm) ?? []).slice(0, int(0, 3));
+  return `\n## home: ${name()}\n${first}\n${scene(pick(Object.keys(BODY)))}\n## home${maybe(0.5, () => `: ${name()}`)}\n${more.join("\n")}\n\n${said(() => pick(marks))}\n`;
+};
+
 it("whatever the reader accepts can be drawn", drawing, async () => {
   assert.deepEqual(Object.keys(KINDS).filter((kind) => !BODY[kind]), ["shot", "clip", "custom"], "every other kind is tried");
   const folder = temporary();
@@ -139,7 +165,8 @@ it("whatever the reader accepts can be drawn", drawing, async () => {
   for (let i = 0; i < 340; i++) {
     const kinds = [Object.keys(BODY)[i % Object.keys(BODY).length], ...many(0, 1, () => pick(Object.keys(BODY)))];
     cast = random() < 0.3 ? [...new Set([pick(PEOPLE), pick(PEOPLE)])] : [];
-    const source = `---\nvoice: none\n${cast.length ? `voices: ${cast.map((who, k) => `${who} = ${["af_bella", "am_fenrir"][k]}`).join(", ")}\n` : ""}size: ${pick([...Object.keys(SIZES), "1920x640", "640x1920", "320x320"])}\nlook: ${pick(LOOK_NAMES)}\nmotion: ${pick(["calm", "lively", "bouncy"])}\ncaptions: ${pick(["on", "off"])}\nfps: 10\n---\n${kinds.map((kind) => `\n## ${kind}: ${kind === "edit" ? change() : name()}${detail(0.3)}\n${BODY[kind]()}\n`).join("")}`;
+    const back = /^(?:stage|flow|board|atlas|drawing)$/.test(kinds[0]) && random() < 0.5;
+    const source = `---\nvoice: none\n${cast.length ? `voices: ${cast.map((who, k) => `${who} = ${["af_bella", "am_fenrir"][k]}`).join(", ")}\n` : ""}size: ${pick([...Object.keys(SIZES), "1920x640", "640x1920", "320x320"])}\nlook: ${pick(LOOK_NAMES)}\nmotion: ${pick(["calm", "lively", "bouncy"])}\ncaptions: ${pick(["on", "off"])}\nfps: 10\n${back ? `home: ${kinds[0]}\n` : ""}---\n${back ? visits(kinds[0]) : kinds.map(scene).join("")}`;
     if (errors(source, file).length) continue;
     drawn++;
     try {

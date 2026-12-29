@@ -112,7 +112,9 @@ export function setFormula(pen: Pen, formula: Formula, x: number, y: number, k: 
     }
     if (text) {
       g.font = font(look.body, size, 500);
+      pen.writes = true;
       g.fillText(text, 0, 0);
+      pen.writes = false;
     }
     g.restore();
   }
@@ -136,7 +138,7 @@ export function formula(pen: Pen, scene: Scene, area: Rect): void {
     });
     setFormula(pen, set, x, y, k, (term) => (term < 0 ? look.ink : now[term] > 0.5 ? look.hiInk : known[term] > 0.5 ? look.mark : look.ink));
     // for the lints: its small letters are half as large
-    pen.drawn.push({ kind: "text", text: tex, x, y: y - set.up * k, w: set.w * k, h: (set.up + set.down) * k, size: k * 700, alpha: 1, cut: false, layer: pen.layer });
+    pen.words(tex, { x, y: y - set.up * k, w: set.w * k, h: (set.up + set.down) * k }, k * 700);
   });
   scene.items.forEach((item: Item, i) => {
     const { from, up, x: left, y: top, w, h } = spots[i];

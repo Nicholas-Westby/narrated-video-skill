@@ -1,4 +1,4 @@
-// Four games share the frame. A choice changes which window the viewer looks through: focus: 2 x 2 in dice.md.
+// Four games share the frame, and on the page a switch shows one of them alone: views: with focus: 2 x 2 in dice.md.
 import type {DrawCustom} from "../../narrated-video/scripts/lib/scenes/common.ts"
 export const seamless=true
 export const names=["Sun","Leaf","Star","Moon"],cycle=[0,1,3,2]
@@ -96,7 +96,7 @@ export const draw:DrawCustom=(p,s)=>{
    },{alpha:z})
  }
  rect(0,0,1920,1080,navy,0)
- place(0,0,()=>s.parts!.forEach((screen,i)=>p.frame(tile,screen,()=>game(i))),{alpha:1-end})
+ place(0,0,()=>(s.parts??p.cells({x:0,y:0,w:1920,h:942},2,2)).forEach((screen,i)=>p.frame(tile,screen,()=>game(i))),{alpha:1-end})
  if(end)place(0,0,()=>{
    rect(0,0,1920,944,navy,0)
    for(let i=0;i<4;i++){

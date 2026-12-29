@@ -208,10 +208,7 @@ export function readKnow(scene: Scene, problems: Problems): void {
     if (early !== undefined) return cannot(`it is not "${facts[early].label}"`, `- ${label}: not ${facts[early].label} | why`);
     if (!sent[i][real]) return wrong(`${label} answers a message that never came`, "leave the answer out, or let the message arrive", kept[i].line);
   }
-  if (opts.bet !== undefined && /\?\s*$/.test(opts.bet)) {
-    if (chainIn(opts.bet, people)) opts.bet += " Yes, No";
-    else if (facts.length <= 5) opts.bet += ` ${facts.map(({ label }) => label.replaceAll(",", "")).join(", ")}${Number.isNaN(truth) ? "" : ` | ${facts[truth].label.replaceAll(",", "")}`}`;
-  }
+  if (opts.ask !== undefined && !chainIn(opts.ask, people)) wrong(`ask: ${opts.ask} asks for nothing that somebody here can know`, `ask: Does ${people[0]?.label ?? "Ana"} know${people.length > 1 ? ` that ${people[1].label} knows` : ""}?`);
 }
 
 // ---- who can know what
@@ -351,7 +348,7 @@ const UNREAL = /\b(?:if|would|could|might|suppose|imagine|unless)\b/i;
 
 /** The word at which each step is told: "June *radios* Kit: pier two." Better a verb beside the right names than the name of the pier alone, which
  *  may be said at any time. */
-export function matchClues({ items, know, bet }: Scene, words: Word[], from: number, to: number, fixed: Map<Item, number>): { at: Map<Item, number | undefined>; crossed: Map<Item, number> } {
+export function matchClues({ items, know }: Scene, words: Word[], from: number, to: number, fixed: Map<Item, number>): { at: Map<Item, number | undefined>; crossed: Map<Item, number> } {
   const { people, facts, truth } = know!;
   const heard = listen(words, from, to);
   const names = new Map<number, number>();
@@ -361,8 +358,7 @@ export function matchClues({ items, know, bet }: Scene, words: Word[], from: num
     const [a, b] = [next, (next += said.length) - 1];
     const text = said.map(({ w }) => w).join(" ");
     const chain = asks && Boolean(chainIn(text, people));
-    const puzzle = chain || (asks && bet !== undefined && says(text, bet.asks, 0.6));
-    return { a, b, asks, puzzle, chain, worth: asks || UNREAL.test(text) ? 0.4 : 1 };
+    return { a, b, asks, chain, worth: asks || UNREAL.test(text) ? 0.4 : 1 };
   });
   // behind the question what somebody knows comes the answer, and nothing new
   const last = sentences.findLast(({ chain }) => chain);
@@ -373,7 +369,7 @@ export function matchClues({ items, know, bet }: Scene, words: Word[], from: num
     const { from: teller, to: who, text, tells, out } = item.clue!;
     const own = teller === undefined ? who : [teller];
     const repeats = teller !== undefined && items.slice(0, items.indexOf(item)).some(({ clue }) => clue!.from === teller && clue!.text === text);
-    return sentences.flatMap(({ a, b, asks, puzzle, worth }) => {
+    return sentences.flatMap(({ a, b, asks, chain, worth }) => {
       const late = last && a > last.b ? 0.5 : 1;
       const weigh = worth * late;
       const near = (word: number) => {
@@ -396,7 +392,7 @@ export function matchClues({ items, know, bet }: Scene, words: Word[], from: num
       }
       const by = (word: number) => (people.length ? Math.min(0.2, near(word)) : 0);
       // "Is it bigger than eight? No." is known with the answer
-      if (asks && !puzzle && b < to) return quoted.map(({ score }) => ({ word: b + 1, score: (score * 0.75 + by(b)) * late }));
+      if (asks && !chain && b < to) return quoted.map(({ score }) => ({ word: b + 1, score: (score * 0.75 + by(b)) * late }));
       // "sixteen" is not yet "9 to 16"
       const labels = facts.length > 8 ? said(item.label).filter(({ score }) => score > 0.9) : [item.label, ...out.map((i) => facts[i].label)].flatMap(said);
       return [...labels.map(({ word, score }) => at(word, score * 0.8 + by(word))), ...quoted.map(({ word, score }) => at(word, score * 0.7 + by(word)))];
@@ -426,10 +422,10 @@ export function replayed(scene: Scene): { sent: number; come: number }[] {
 const shownBy = (scene: Scene): number => Math.max(scene.know!.replay + UNROLLS, ...replayed(scene).map(({ come }) => come)) + 0.75;
 
 /** Seconds from the start of a scene in which nobody speaks. */
-export function knowInSilence({ items, know, bet }: Scene): { at: number[]; asked: number; seconds: number } {
+export function knowInSilence({ items, know, opts }: Scene): { at: number[]; asked: number; seconds: number } {
   const at = items.map((_, i) => 1 + i * 2);
   const asked = (at.at(-1) ?? 0) + 2.4;
-  return { at, asked, seconds: bet && chainIn(bet.asks, know!.people) ? asked + 11 : asked };
+  return { at, asked, seconds: opts.ask && chainIn(opts.ask, know!.people) ? asked + 11 : asked };
 }
 
 /** What is asked about whom, the answer, and the other way it could have been. */
@@ -438,15 +434,12 @@ function answerIt(scene: Scene, chain: number[], asked: number): void {
   const step = scene.items.findLastIndex(({ cue }) => cue <= asked);
   const yes = certain(model, chain, step, model.real);
   Object.assign(scene.know!, { chain, asked, step, yes, other: yes ? undefined : counterexample(model, chain, step) });
-  const { bet } = scene;
-  if (bet?.answers.length === 2 && bet.answers.every((answer) => /^(?:yes|no)$/i.test(answer))) bet.right ??= bet.answers.find((answer) => /^yes$/i.test(answer) === yes)!;
 }
 /** What can be asked is asked at `asked`, and all the rest follows. */
 export function answerInSilence(scene: Scene, asked: number): void {
   const know = scene.know!;
-  const chain = scene.bet && chainIn(scene.bet.asks, know.people);
+  const chain = scene.opts.ask && chainIn(scene.opts.ask, know.people);
   if (!chain) return;
-  if (Number.isNaN(scene.bet!.stop)) scene.bet!.stop = asked;
   answerIt(scene, chain, asked);
   Object.assign(know, { told: asked + 1.4, replay: asked + 1.4, cover: asked + 5.6, open: asked + 7.8 });
 }
@@ -458,15 +451,12 @@ const SAME = /\b(?:hears?|heard|sees?|saw|looks?|same|identical|exactly|silence|
 /** Which question the voice asks, what the answer is, and when the other way it could have been is shown. In seconds of the recording. */
 export function whenKnown(scene: Scene, words: Word[], a: number, b: number): void {
   const know = scene.know!;
-  const { bet } = scene;
-  const [start] = scene.spoken;
-  const chosen = bet && Number.isFinite(bet.stop) ? bet.stop : undefined;
-  if (!words[a].w) return answerInSilence(scene, chosen ?? start + knowInSilence(scene).asked);
+  if (!words[a].w) return answerInSilence(scene, scene.spoken[0] + knowInSilence(scene).asked);
   const sentences = sentencesOf(words, a, b).map((sentence) => ({ ...sentence, text: sentence.words.map(({ w }) => w).join(" ") }));
   if (!know.people.length) {
     // the last lamp is not named before the question is over
     const only = Math.max(...scene.items.map(({ cue }) => cue));
-    const asked = chosen ?? sentences.findLast(({ asks, t, text }) => asks && t > only && /\b(?:which|what|who|whom|where|when|so)\b/i.test(text))?.t;
+    const asked = sentences.findLast(({ asks, t, text }) => asks && t > only && /\b(?:which|what|who|whom|where|when|so)\b/i.test(text))?.t;
     if (asked === undefined || Number.isNaN(know.truth)) return;
     const from = words.findIndex(({ s }) => s >= asked - 0.01);
     if (from < 0 || from > b) return;
@@ -476,7 +466,7 @@ export function whenKnown(scene: Scene, words: Word[], a: number, b: number): vo
   }
   const said = sentences.findLast(({ asks, text }) => asks && chainIn(text, know.people));
   // "The patient doesn't know. Neither does the doctor."
-  const over = chosen ?? said?.s ?? Infinity;
+  const over = said?.s ?? Infinity;
   let told = false;
   for (const { asks, s, text, words: all } of sentences) {
     const speaks = /\b(?:know|knows|knew|sure|certain|idea|clue|guess|wonders?|tell (?:which|whether|if|what))\b/i.test(text) && !/\b(?:know|knows|knew|sure|certain|wonders?) (?:that|whether|if)\b/i.test(text);
@@ -486,15 +476,14 @@ export function whenKnown(scene: Scene, words: Word[], a: number, b: number): vo
     }
     told = speaks;
   }
-  const chain = (bet && chainIn(bet.asks, know.people)) || (said && chainIn(said.text, know.people));
+  const chain = (scene.opts.ask && chainIn(scene.opts.ask, know.people)) || (said && chainIn(said.text, know.people));
   if (!chain) return;
-  const asked = chosen ?? said?.t ?? scene.spoken[1];
+  const asked = said?.t ?? scene.spoken[1];
   answerIt(scene, chain, asked);
   if (chain.length < 2) know.named.push({ t: asked, at: chain[0] });
   const after = sentences.filter(({ s }) => s >= asked - 0.01);
   if (after.length) know.told = Math.max(asked + 0.3, (after.find(({ text }) => /\b(?:yes|no|not|cannot|does|can|knows?|\p{L}+n['’]t)\b/iu.test(text)) ?? after[0]).s + 0.4);
   if (chain.length < 2) know.named.at(-1)!.t = Number.isNaN(know.told) ? asked + 1 : know.told;
-  if (bet && after.length) bet.told ??= know.told;
   if (know.other === undefined) return;
   if (Number.isNaN(know.replay)) know.replay = (after.find(({ text }) => REWINDS.test(text)) ?? after[0])?.s ?? asked + 1.2;
   if (Number.isNaN(know.cover)) know.cover = after.find(({ s, text }) => s > know.replay + 0.5 && SAME.test(text))?.s ?? NaN;

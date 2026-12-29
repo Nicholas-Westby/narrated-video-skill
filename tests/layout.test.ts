@@ -197,6 +197,27 @@ describe("a page", drawing, () => {
   });
 });
 
+describe("a flow that is all there from the start", drawing, () => {
+  it("lights up what the voice names, and nothing before", async () => {
+    const { video, plan } = planned("---\nlook: pop\ncaptions: off\n---\n## flow: A letter\nshow: all\n- Writer\n- Mailbox\n- Friend\n- Writer -> Mailbox\n- Mailbox -> Friend\n\nThis is about how a letter gets to somebody who lives far away. The writer has a stamp. Then there is the mailbox at the corner. And the friend waits.\n");
+    const composer = await Composer.open(video, plan, 960, 540);
+    const [scene] = video.scenes;
+    const wanted = [1, 3, 5].map((at) => parseInt(LOOKS.pop.hi.slice(at, at + 2), 16));
+    /** Those with a line around them in the colour of what is important. */
+    const lit = (t: number) => {
+      composer.draw(t);
+      const { drawn } = composer.pen;
+      return scene.items.filter(({ label, from }) => label && !from).filter(({ label }) => {
+        const card = drawn.find((d) => d.kind === "box" && d.layer === drawn.find(({ text }) => text === label)?.layer)!;
+        const across = Array.from({ length: 24 }, (_, i) => [...composer.surface.data().slice((Math.round((card.y + card.h / 2) / 2) * 960 + Math.round(card.x / 2) - 12 + i) * 4)].slice(0, 3));
+        return across.some((color) => color.reduce((sum, x, i) => sum + Math.abs(x - wanted[i]), 0) < 40);
+      }).map(({ label }) => label);
+    };
+    const heard = scene.items.map(({ heard }) => heard);
+    assert.deepEqual([lit(1.5), lit(heard[0] + 0.8), lit(heard[1] + 0.8), lit(heard[2] + 0.8)], [[], ["Writer"], ["Mailbox"], ["Friend"]]);
+  });
+});
+
 describe("words on arrows", drawing, () => {
   const [row, loop] = ["", "layout: circle\n"].map((layout) => `## flow: The way\n${layout}- 💻 Browser\n- 🔎 Resolver\n- 🗂️ Name server\n- Browser -> Resolver: where is it?\n- Resolver -> Name server: who knows?\n- ${layout ? "Name server -> Browser" : "Resolver -> Browser"}: an address\n\nYour browser asks the resolver. The resolver asks a name server. Then the browser gets an address.\n`);
   for (const [name, source] of [["in a row", row], ["in a loop", loop]]) for (const [size, w, h] of [["1080p", 320, 180], ["square", 240, 240], ["vertical", 180, 320]] as const) it(`${name} stand beside the boxes, large enough to read (${size})`, async () => {

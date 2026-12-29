@@ -125,11 +125,6 @@ describe("the pencil", () => {
     assert.ok(items[0].cue > five.s - 0.3 && items[0].cue < five.s + 0.6, `${items[0].cue} ${five.s}`);
     assert.deepEqual(problems, []);
   });
-  it("answers a bet with the corrected sentence", () => {
-    const { video, problems } = film(`{claim} {bet} But the organiser wrote: we've moved the picnic into the greenhouse. {edit} Wait. {corrected}`, PICNIC.replace("\n", "\nbet: Is it off? yes, no | no\n"));
-    const [{ bet, edit }] = video.scenes;
-    assert.deepEqual([problems, bet!.told], [[], edit!.read + 0.4]);
-  });
   it("works in a film without a voice, too", () => {
     const { scene, t, read } = (({ video }) => ({ scene: video.scenes[0], ...video.scenes[0].edit! }))(planned(`---\nvoice: none\ncaptions: off\n---\n${PICNIC}`));
     assert.ok(t > scene.items[0].cue + 0.5 && read > t && scene.end - read > 1, `${scene.items[0].cue} ${t} ${read} ${scene.end}`);

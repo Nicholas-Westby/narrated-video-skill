@@ -2,7 +2,8 @@
 // get is plain JavaScript. It never changes the transcript's text: selections and comments keep their places.
 {
   const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-  const videos = [...document.querySelectorAll<HTMLVideoElement>(".nv video")];
+  /** All that has a voice: one at a time. */
+  const voices = [...document.querySelectorAll<HTMLMediaElement>(".nv video, .nv-voice")];
   const recall = (key: string) => {
     try {
       return localStorage.getItem(key);
@@ -16,14 +17,77 @@
     } catch {}
   };
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  /** Only pages opened from disk share one storage. */
+  const here = location.protocol === "file:" ? location.pathname : "";
   let speed = Number(recall("nv-speed")) || 1;
+  const setSpeed = (value: number) => {
+    speed = value;
+    for (const each of voices) each.playbackRate = each.defaultPlaybackRate = value;
+    for (const button of document.querySelectorAll<HTMLElement>(".nv-speed button")) button.setAttribute("aria-pressed", String(Number(button.dataset.speed) === value));
+    remember("nv-speed", String(value));
+  };
+  /** A slower or a faster one. */
+  const other = (by: number) => {
+    const all = [1, 1.25, 1.5, 1.75, 2, 2.5];
+    setSpeed(all[Math.max(0, Math.min(all.length - 1, all.indexOf(speed) + by))]);
+  };
+  const quiet = (but: HTMLMediaElement) => {
+    for (const each of voices) if (each !== but) each.pause();
+  };
+  /** One range per word, over text that is on the page anyway. A word may begin in bold and end behind it. */
+  const wordsIn = (texts: HTMLElement[]): Range[] => texts.flatMap((text) => {
+    const walk = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+    const nodes: { node: Node; from: number }[] = [];
+    let all = "";
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      // the name of a speaker is not spoken, nor are the numbers of the sources
+      if (node.parentElement!.closest("b:not([data-read]), sup")) continue;
+      nodes.push({ node, from: all.length });
+      all += node.nodeValue;
+    }
+    const at = (place: number, end: boolean): [Node, number] => {
+      const { node, from } = nodes.findLast(({ from }) => (end ? from < place : from <= place))!;
+      return [node, place - from];
+    };
+    return [...all.matchAll(/[^ \n\t]+/g)].map(({ index, 0: word }) => {
+      const range = document.createRange();
+      range.setStart(...at(index, false));
+      range.setEnd(...at(index + word.length, true));
+      return range;
+    });
+  });
+  const light = (word?: Range) => {
+    if (typeof Highlight !== "function") return;
+    if (word) CSS.highlights.set("nv-word", new Highlight(word));
+    else CSS.highlights.delete("nv-word");
+  };
+  /** Code and commands, without the prompt and without what they print. */
+  const copy = (button: HTMLElement, source: Element) => {
+    const text = [...source.querySelectorAll("code")].map((code) => code.textContent).join("\n");
+    const copied = () => {
+      button.classList.add("nv-copied");
+      setTimeout(() => button.classList.remove("nv-copied"), 1800);
+    };
+    // where a page may not write to the clipboard by itself, it can do what Ctrl+C does
+    const byHand = () => {
+      const field = document.createElement("textarea");
+      field.value = text;
+      field.style.cssText = "position:fixed;opacity:0";
+      button.after(field);
+      field.select();
+      if (document.execCommand("copy")) copied();
+      field.remove();
+      button.focus();
+    };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(copied, byHand);
+    else byHand();
+  };
   /** Whether the text stays beside or below the picture when a film fills the window. */
   let texts = recall("nv-text") !== "off";
-  /** What is covered in the texts of all films. */
-  const covers = typeof Highlight === "function" ? new Highlight() : undefined;
-  if (covers) CSS.highlights.set("nv-later", covers);
   /** How each film of the page begins for those who come from the one before it. */
   const films: Record<string, (full: boolean) => void> = {};
+  /** Plays a film from a moment that something else on the page tells about. */
+  const from: Record<string, (t: number) => void> = {};
 
   for (const root of document.querySelectorAll<HTMLElement>(".nv")) {
     const one = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
@@ -33,27 +97,12 @@
     const [box, bar, seek, time, grow, text, said, more] = [one(".nv-box"), one(".nv-bar"), one<HTMLInputElement>(".nv-seek"), one(".nv-time"), one(".nv-grow"), one(".nv-text"), one(".nv-said"), one<HTMLButtonElement>(".nv-all")];
     const [speeds, scenes] = [all(".nv-speed button"), all(".nv-said li")];
     const links = all("[data-from]").map((link) => ({ link, from: link.dataset.from!.split(",").map(Number), to: link.dataset.to!.split(",").map(Number) }));
-    const asks = all(".nv-ask").map((panel) => ({ panel, stop: Number(panel.dataset.stop), go: Number(panel.dataset.go), end: Number(panel.dataset.end), ways: JSON.parse(panel.dataset.ways ?? "[]") as [from: number, to: number][][], way: [] as [from: number, to: number][], choices: [...panel.querySelectorAll<HTMLButtonElement>(".nv-choice")] }));
+    const steps = all(".nv-step").map((panel) => ({ panel, stop: Number(panel.dataset.stop), go: Number(panel.dataset.go), end: Number(panel.dataset.end) }));
     const length = Number(seek.max);
     const ratio = Number(root.style.getPropertyValue("--w")) / Number(root.style.getPropertyValue("--h"));
 
-    // one range per spoken word, over text that is on the page anyway
     const starts = JSON.parse(one("script[type='application/json']").textContent!) as number[];
-    const words: Range[] = [];
-    for (const paragraph of all(".nv-said p")) {
-      const walk = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
-      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-        // the name of a speaker is not spoken
-        if (node.parentElement!.localName === "b") continue;
-        for (const found of node.nodeValue!.matchAll(/[^ \n]+/g)) {
-          const range = document.createRange();
-          range.setStart(node, found.index);
-          range.setEnd(node, found.index + found[0].length);
-          words.push(range);
-        }
-      }
-    }
-    const canMark = typeof Highlight === "function" && words.length === starts.length;
+    const words = wordsIn(all(".nv-said p"));
 
     // the text goes along with the voice, but never away from under somebody who is reading or selecting in it
     let busy = 0;
@@ -74,8 +123,8 @@
       said.scrollBy({ top: Math.round(top - room.top), behavior: anew || calm.matches || video.paused ? "auto" : "smooth" });
     };
 
-    /** A question stops the film until somebody has chosen, or wants to go on. */
-    let asking: (typeof asks)[number] | undefined;
+    /** The step at which the film waits, for those who do it at the same time. */
+    let doing: (typeof steps)[number] | undefined;
     let last = 0;
     /** Whether the film stands where this viewer left it on an earlier visit, and has not been touched since. */
     let resumed = false;
@@ -99,94 +148,18 @@
       }
       go(t);
     };
-    /** What the page says with the answer: what this viewer has said. */
-    const reminder = ({ stop }: (typeof asks)[number]) => links.find(({ link, from }) => link.classList.contains("nv-said-so") && from[0] >= stop)?.link;
-    /** Whether a tutorial stops after each step until the viewer has done it, too. */
+    /** Whether the film stops after each step until the viewer has done it, too. */
     let waits = false;
-    const isStep = ({ panel }: (typeof asks)[number]) => panel.classList.contains("nv-step");
-    const ask = (one: (typeof asks)[number]) => {
-      asking = one;
-      one.way = [];
-      one.panel.classList.remove("nv-done");
-      for (const choice of one.choices) choice.classList.remove("nv-chosen");
-      one.panel.hidden = false;
+    const wait = (step: (typeof steps)[number]) => {
+      doing = step;
+      step.panel.hidden = false;
       video.pause();
       lay();
-      if (isStep(one)) return;
-      // of a bet that is made anew
-      if (!one.go) delete reminder(one)?.dataset.says;
-      said.classList.add("nv-asking");
-      cover();
     };
-    const answered = () => {
-      asking?.panel.classList.add("nv-done");
-      asking = undefined;
-      said.classList.remove("nv-asking");
-      cover();
+    const done = () => {
+      if (doing) doing.panel.hidden = true;
+      doing = undefined;
       lay();
-    };
-
-    /** Until the film has told an answer, nothing below gives it away: from the first question on that is still open, all that has not
-     *  been said yet is covered, with the titles and pictures of later scenes. How far somebody has come is kept, so that nothing is
-     *  covered again when they return to comment on it. */
-    const riddles = JSON.parse(said.dataset.riddles ?? "[]") as [from: number, to: number][];
-    const ahead = root.querySelector<HTMLElement>(".nv-ahead");
-    const known = `nv-seen-${root.id}-${length}`;
-    let reach = Number(recall(known)) || 0;
-    const later = document.createRange();
-    let covered = -1;
-    const cover = () => {
-      const open = riddles.find(([, to]) => to > reach);
-      const t = asking && !isStep(asking) ? asking.stop : open ? Math.max(open[0], reach + 0.05) : Infinity;
-      const from = canMark ? starts.findIndex((start) => start >= t) : -1;
-      if (from === covered) return;
-      covered = from;
-      for (const scene of scenes) scene.classList.toggle("nv-later", from >= 0 && Number(scene.querySelector("button")!.dataset.t) > t);
-      if (from < 0) covers?.delete(later);
-      else {
-        const scene = words[from].startContainer.parentElement!.closest("li")!;
-        if (scene.classList.contains("nv-later")) later.setStartBefore(scene.lastElementChild!);
-        else later.setStart(words[from].startContainer, words[from].startOffset);
-        later.setEndAfter(scenes.at(-1)!);
-        covers!.add(later);
-      }
-      offerAhead();
-    };
-    /** The way to read on stands on the first words that are covered, or at the top if these have been scrolled away. */
-    const offerAhead = () => {
-      if (!ahead) return;
-      ahead.hidden = covered < 0;
-      if (ahead.hidden || !ahead.offsetWidth) return;
-      const [room, sheet] = [said.getBoundingClientRect(), box.getBoundingClientRect()];
-      const first = words[covered].startContainer.parentElement!.closest("li")!;
-      const title = first.classList.contains("nv-later") && first.querySelector("h3");
-      // not over what can be read: at the end of a line there is no room for it
-      const spot = title ? title.getBoundingClientRect() : (words.slice(covered).find((word) => word.getBoundingClientRect().left + ahead.offsetWidth < room.right) ?? words[covered]).getBoundingClientRect();
-      const y = Math.max(room.top + 4, spot.top + (Math.min(spot.height, 24) - ahead.offsetHeight) / 2);
-      ahead.style.visibility = y > room.bottom - ahead.offsetHeight ? "hidden" : "";
-      ahead.style.transform = `translate(${Math.round(spot.left - sheet.left) + 4}px,${Math.round(y - sheet.top)}px)`;
-    };
-    const readAhead = () => {
-      reach = length + 1;
-      remember(known, String(reach));
-      cover();
-    };
-    const choose = (one: (typeof asks)[number], choice: HTMLButtonElement) => {
-      choice.classList.add("nv-chosen");
-      answered();
-      const n = one.choices.indexOf(choice);
-      views.find(({ ask }) => ask === one)?.choose(n);
-      // from here on, those who have said this may see something else than others, until all of them meet again
-      one.way = one.ways[n] ?? [];
-      if (one.go) go(one.go - 0.25);
-      else {
-        // a bet: the film goes on, and comes back to it with the answer
-        const said = reminder(one);
-        if (said) said.dataset.says = `You said ${choice.textContent}${choice.classList.contains("nv-right") ? " \u2713" : ""}`;
-        const now = one.way.find(([from]) => from <= one.stop + 0.01);
-        if (now) cross(now[1]);
-      }
-      play(true);
     };
 
     /** A sheet over the film, on which one part of it is as large as all that is above the captions. */
@@ -210,32 +183,6 @@
     const ease = (x: number) => (1 - Math.cos(Math.PI * Math.max(0, Math.min(1, x)))) / 2;
     /** Between two boxes. */
     const mix = (a: number[], b: number[], k: number) => a.map((x, i) => x + (b[i] - x) * k);
-
-    /** A film that is several pictures at once, one for each answer. From the question to the answer viewers see only the one that they
-     *  chose, as large as all of them together. There is one film with one voice, and only the view differs. */
-    const views = asks.filter(({ panel }) => panel.dataset.parts).map((ask) => {
-      const { panel, stop, end, choices } = ask;
-      const parts = JSON.parse(panel.dataset.parts!) as [x: number, y: number, w: number, h: number][];
-      const back = Number(panel.dataset.back);
-      const floor = Math.max(...parts.map(([, y, , h]) => y + h));
-      const draw = lens(floor);
-      let pick = -1;
-      return {
-        ask,
-        choose: (i: number) => {
-          // another one, after the film has told the answer: once more from the question on
-          if (video.currentTime > stop + 1) video.currentTime = stop + 0.05;
-          pick = i;
-          choices.forEach((choice, n) => choice.classList.toggle("nv-chosen", n === i));
-        },
-        show: (t: number) => {
-          if (t < stop - 0.4) pick = -1;
-          if (asking !== ask) panel.hidden = pick < 0 || t < back + 1.1 || t >= end - 0.1;
-          const near = pick < 0 ? 0 : ease((t - stop - 0.1) / 0.9) * (1 - ease((t - back) / 1.1));
-          draw(near ? mix([0, 0, 1, floor], parts[pick], near) : undefined);
-        },
-      };
-    });
 
     /** The same moment, seen another way. Neither the time nor the sound notices when somebody changes their mind. */
     const switches = all(".nv-views").map((panel) => {
@@ -281,7 +228,7 @@
         jump(from + (from > 0.1 ? 0.7 : 0));
         play(true);
       };
-      panel.querySelector(".nv-later")!.addEventListener("click", begin);
+      panel.querySelector(".nv-soon")!.addEventListener("click", begin);
       buttons.forEach((button, n) => button.addEventListener("click", () => {
         const t = video.currentTime;
         if (!inside(t) || t > to - 0.5) {
@@ -326,7 +273,7 @@
         left ??= { t: video.currentTime, on: !video.paused };
         for (const other of dials) other.back.disabled = false;
         for (const other of dials) other.back.title = `${clock(left.t)}`;
-        if (asking) answered();
+        if (doing) done();
         video.pause();
         hold(60_000);
         go(stops[i][0]);
@@ -344,11 +291,14 @@
     });
 
     /** Where this viewer is in the film, and whether they have seen it to its end. By name alone, so that both outlast an update of
-     *  the page. Only pages opened from disk share one storage. */
-    const visit = `nv-at-${location.protocol === "file:" ? location.pathname : ""}${root.id}`;
-    const [at, flag] = (recall(visit) ?? "").split(" ");
-    let [place, watched] = [Number(at) || 0, flag === "watched"];
+     *  the page: only a film that is another one now has not been seen. */
+    const visit = `nv-at-${here}${root.id}`;
+    const changed = Number(root.dataset.changed) || 1;
+    const [at, flag = ""] = (recall(visit) ?? "").split(" ");
+    const before = Number(flag.split("@")[1]) || 1;
+    let [place, watched] = [Number(at) || 0, flag.startsWith("watched") && before >= changed];
     const mark = one(".nv-watched");
+    mark.classList.toggle("nv-another", flag.startsWith("watched") && !watched);
     const entry = document.querySelector<HTMLElement>(`.index li:has(a[href="#${root.id}"]) span`);
     /** Marks the film, here and in the list of the page. The style sheet writes the words there. */
     const tell = () => {
@@ -359,19 +309,20 @@
       document.querySelector<HTMLElement>(".index summary")!.dataset.mark = seen ? `${seen} watched` : "";
     };
     const save = () => {
-      remember(visit, `${place} ${watched ? "watched" : ""}`);
+      remember(visit, `${place} ${watched ? `watched@${changed}` : mark.classList.contains("nv-another") ? flag : ""}`);
       tell();
     };
     const finish = (on = true) => {
       watched = on;
+      mark.classList.remove("nv-another");
       save();
     };
     /** The end is no place to come back to, nor are the first seconds. */
     const worth = (t: number) => (t < 3 || t > length * 0.95 ? 0 : t);
     const keep = () => {
       if (resumed) return;
-      // before a question that is still open, so that it is asked again; and not where a dial has led
-      const now = worth(left?.t ?? (asking ? asking.stop - 0.5 : video.currentTime));
+      // before a step that is still to be done; and not where a dial has led
+      const now = worth(left?.t ?? (doing ? doing.stop - 0.5 : video.currentTime));
       if (Math.abs(now - place) < (video.paused || !now ? 0.1 : 2)) return;
       place = Math.round(now * 10) / 10;
       save();
@@ -380,21 +331,13 @@
     const show = () => {
       const t = video.currentTime;
       keep();
-      if (t > reach) reach = t;
-      if (riddles.length) cover();
       // a dial goes along with the film
       if (!video.paused) for (const { turn, stops, at } of dials) {
         const i = t < stops[0][0] - 1 || t > stops.at(-1)![0] + 1 ? -1 : Math.max(0, stops.findLastIndex(([stop]) => stop <= t + 0.02));
         if (i >= 0 && String(i) !== turn.value) at(i);
       }
-      for (const view of views) view.show(t);
       if (switches.length) offer(t);
-      for (const { panel, stop, end, choices } of asks) if (!panel.dataset.parts && !panel.hidden && (t < stop - 0.4 || t >= end - 0.3)) {
-        panel.hidden = true;
-        panel.classList.remove("nv-done");
-        for (const choice of choices) choice.classList.remove("nv-chosen");
-        if (asking?.panel === panel) answered();
-      }
+      if (doing && (t < doing.stop - 0.4 || t >= doing.end - 0.3)) done();
       seek.value = String(t);
       seek.style.setProperty("--p", `${(t / length) * 100}%`);
       time.textContent = `${clock(t)} / ${clock(length)}`;
@@ -409,23 +352,21 @@
       if (words.length !== starts.length) return;
       const word = t > 0.05 && !video.ended ? starts.findLastIndex((start) => start <= t + 0.04) : -1;
       along(word);
-      if (!canMark) return;
-      if (word >= 0) CSS.highlights.set("nv-word", new Highlight(words[word]));
-      else CSS.highlights.delete("nv-word");
+      // while something else on the page is heard, its words are lit up
+      if (!video.paused || !voices.some((each) => !each.paused)) light(words[word]);
     };
     /** Whether the film has just come past this moment by itself. */
     const passed = (t: number) => last < t && video.currentTime >= t && video.currentTime < t + 3;
     const step = () => {
       if (video.paused || video.seeking) return;
-      const due = asks.find((one) => (waits || !isStep(one)) && passed(one.stop));
-      const turn = asks.flatMap(({ way }) => way).find(([from]) => passed(from));
+      const due = waits ? steps.find(({ stop }) => passed(stop)) : undefined;
       if (!watched && passed(length * 0.95)) finish();
       last = video.currentTime;
       if (due) {
         // in a tab that nobody looks at, this comes late
         if (last > due.stop + 0.3) go(due.stop);
-        ask(due);
-      } else if (turn) cross(turn[1]);
+        wait(due);
+      }
     };
     const follow = () => {
       step();
@@ -433,11 +374,11 @@
       if (!video.paused) requestAnimationFrame(follow);
     };
     const play = (on = video.paused) => {
-      if (on && asking) {
+      if (on && doing) {
         // whoever has done it need not wait for the rest of the silence
-        const done = isStep(asking) && asking.go;
-        answered();
-        if (done) cross(done);
+        const { go } = doing;
+        done();
+        if (go) cross(go);
       }
       if (on) video.play().catch(() => {});
       else video.pause();
@@ -447,21 +388,15 @@
       go(Math.max(0, Math.min(length - 0.05, t)));
       show();
     };
-    const setSpeed = (value: number) => {
-      speed = value;
-      for (const each of videos) each.playbackRate = each.defaultPlaybackRate = value;
-      for (const button of document.querySelectorAll<HTMLElement>(".nv-speed button")) button.setAttribute("aria-pressed", String(Number(button.dataset.speed) === value));
-      remember("nv-speed", String(value));
-    };
 
     /** Puts the text beside the picture where that leaves the picture larger than text below it. */
     const lay = () => {
       const full = box.classList.contains("nv-full");
       const [w, h] = [box.clientWidth, box.clientHeight];
-      // answers that need more than one row cover nothing: the picture keeps its size, and the text below it gives way
+      // a step that needs more than one row covers nothing: the picture keeps its size, and the text below it gives way
       bar.style.minHeight = "";
       const low = bar.offsetHeight;
-      if (asking && bar.contains(asking.panel)) bar.style.minHeight = `${asking.panel.offsetHeight}px`;
+      if (doing) bar.style.minHeight = `${doing.panel.offsetHeight}px`;
       const bare = box.classList.contains("nv-bare");
       const beside = full ? !bare && w - 320 > (h - low - 104) * ratio : ratio < 1 && w >= 700;
       box.classList.toggle("nv-side", beside);
@@ -480,7 +415,6 @@
       }
       if (next) said.style.paddingBottom = `${parseFloat(getComputedStyle(said).paddingBottom) + next - rest}px`;
       seen = -1;
-      offerAhead();
     };
     const observer = new ResizeObserver(() => requestAnimationFrame(lay));
     observer.observe(box);
@@ -520,7 +454,7 @@
 
     video.addEventListener("play", () => {
       resumed = false;
-      for (const other of videos) if (other !== video) other.pause();
+      quiet(video);
       busy = 0;
       together();
       follow();
@@ -532,62 +466,33 @@
       jump(0);
       play(true);
     });
-    video.addEventListener("pause", () => {
-      if (!riddles.length) return;
-      remember(known, String(reach));
-      offerAhead();
-    });
-    said.addEventListener("scroll", offerAhead, { passive: true });
-    ahead?.addEventListener("click", () => {
-      readAhead();
-      said.focus({ preventScroll: true });
-    });
     video.addEventListener("seeking", () => (last = video.currentTime));
     video.addEventListener("timeupdate", step);
-    for (const one of asks) {
-      for (const choice of one.choices) choice.addEventListener("click", () => (asking === one || one.panel.dataset.parts) && choose(one, choice));
-      one.panel.querySelector(".nv-on-with-it")!.addEventListener("click", () => play(true));
-    }
-    const wait = (on: boolean) => {
+    for (const { panel } of steps) panel.querySelector(".nv-on-with-it")!.addEventListener("click", () => play(true));
+    const byStep = (on: boolean) => {
       waits = on;
       one(".nv-steps").setAttribute("aria-pressed", String(on));
     };
-    for (const button of all(".nv-steps")) button.addEventListener("click", () => wait(!waits));
+    for (const button of all(".nv-steps")) button.addEventListener("click", () => byStep(!waits));
     for (const button of all(".nv-waits")) button.addEventListener("click", () => {
-      wait(true);
+      byStep(true);
       play(true);
     });
     for (const button of all(".nv-again")) button.addEventListener("click", () => {
-      answered();
+      done();
       jump(Number(button.dataset.t));
       play(true);
     });
-    /** Code and commands, without the prompt and without what they print. */
     const listings = all(".nv-code");
-    for (const button of all(".nv-copy")) button.addEventListener("click", () => {
-      const source = button.dataset.listing ? listings[Number(button.dataset.listing)] : button.closest(".nv-code")!;
-      const text = [...source.querySelectorAll("code")].map((code) => code.textContent).join("\n");
-      const done = () => {
-        button.classList.add("nv-copied");
-        setTimeout(() => button.classList.remove("nv-copied"), 1800);
-      };
-      // where a page may not write to the clipboard by itself, it can do what Ctrl+C does
-      const byHand = () => {
-        const field = document.createElement("textarea");
-        field.value = text;
-        field.style.cssText = "position:fixed;opacity:0";
-        box.append(field);
-        field.select();
-        if (document.execCommand("copy")) done();
-        field.remove();
-        button.focus();
-      };
-      if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, byHand);
-      else byHand();
-    });
+    for (const button of all(".nv-copy")) button.addEventListener("click", () => copy(button, button.dataset.listing ? listings[Number(button.dataset.listing)] : button.closest(".nv-code")!));
     video.addEventListener("click", () => play());
     one(".nv-play").addEventListener("click", () => play());
-    big.addEventListener("click", () => play(true));
+    big.addEventListener("click", () => {
+      // whoever has scrolled as far as this button may have pushed the top of the picture out of view
+      const { top } = one(".nv-view").getBoundingClientRect();
+      if (top < 0) scrollBy({ top: top - 12, behavior: calm.matches ? "auto" : "smooth" });
+      play(true);
+    });
     films[root.id] = (full) => {
       if (full) fill(true);
       // also behind the filled window: whoever leaves it is where this film is
@@ -596,6 +501,11 @@
       // what has to be at hand comes first
       if (root.querySelector(".nv-before")) big.focus({ preventScroll: true });
       else play(true);
+    };
+    from[root.id] = (t) => {
+      jump(t);
+      play(true);
+      one(".nv-view").scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" });
     };
     for (const next of root.querySelectorAll<HTMLAnchorElement>(".nv-next")) next.addEventListener("click", (event) => {
       event.preventDefault();
@@ -609,16 +519,11 @@
       const open = box.classList.toggle("nv-open");
       more.setAttribute("aria-expanded", String(open));
       more.textContent = open ? "Show less" : "Show all of the text";
-      if (open) readAhead();
       lay();
     });
     seek.addEventListener("input", () => jump(Number(seek.value)));
     for (const button of speeds) button.addEventListener("click", () => setSpeed(Number(button.dataset.speed)));
-    for (const button of all(".nv-said button")) button.addEventListener("click", () => {
-      jump(Number(button.dataset.t));
-      play(true);
-      one(".nv-view").scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" });
-    });
+    for (const button of all(".nv-said button")) button.addEventListener("click", () => from[root.id](Number(button.dataset.t)));
     // whoever selects words wants to copy or comment on them, and not to be talked to meanwhile
     document.addEventListener("selectionchange", () => {
       const chosen = getSelection();
@@ -632,14 +537,17 @@
     for (const event of ["wheel", "touchmove"]) said.addEventListener(event, () => hold(5000), { passive: true });
     for (const link of root.querySelectorAll<HTMLAnchorElement>("a:not(.nv-next)")) {
       // somebody who follows a link comes back to the same moment
-      link.addEventListener("click", () => video.pause());
-      if (location.protocol === "file:") link.target = "_blank";
+      link.addEventListener("click", () => {
+        video.pause();
+        // what it leads to on this page would be behind the filled window
+        if (link.hash && box.classList.contains("nv-full") && link.getAttribute("href")!.startsWith("#")) fill(false);
+      });
+      if (location.protocol === "file:" && !link.getAttribute("href")!.startsWith("#")) link.target = "_blank";
     }
     root.addEventListener("keydown", (event) => {
       const target = event.target as HTMLElement;
       if (event.ctrlKey || event.metaKey || event.altKey || (target.closest(".nv-dial") && target.matches("input") && event.key.startsWith("Arrow"))) return;
       if (event.key === " " && target.matches("button, a")) return;
-      const step = [1, 1.25, 1.5, 1.75, 2, 2.5];
       const actions: Record<string, () => void> = {
         " ": () => play(), k: () => play(), f: () => fill(),
         ArrowLeft: () => jump(video.currentTime - 5), ArrowRight: () => jump(video.currentTime + 5),
@@ -648,11 +556,9 @@
           now?.next();
           now?.settle();
         },
-        "<": () => setSpeed(step[Math.max(0, step.indexOf(speed) - 1)]), ">": () => setSpeed(step[Math.min(step.length - 1, step.indexOf(speed) + 1)]),
+        "<": () => other(-1), ">": () => other(1),
       };
-      const choice = asking?.choices["abcdef".indexOf(event.key.toLowerCase())] ?? asking?.choices[Number(event.key) - 1];
-      if (asking && choice) choose(asking, choice);
-      if (choice || !Object.hasOwn(actions, event.key)) return;
+      if (!Object.hasOwn(actions, event.key)) return;
       event.preventDefault();
       actions[event.key]();
     });
@@ -666,6 +572,131 @@
       resumed = true;
     }
     show();
-    setSpeed(speed);
   }
+  for (const button of document.querySelectorAll<HTMLElement>(".nv-at[data-t]")) button.addEventListener("click", () => from[button.dataset.film!](Number(button.dataset.t)));
+
+  // sections that can be heard: each plays its own stretch of one recording, with the controls of a film
+  const voice = document.querySelector<HTMLAudioElement>(".nv-voice");
+  /** The section that the recording stands in, and how to leave it. */
+  let reading: { root: HTMLElement; leave(): void } | undefined;
+  for (const root of voice ? document.querySelectorAll<HTMLElement>(".nv-part[data-from]") : []) {
+    const one = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
+    const [listen, bar, button, seek, time] = [one(".nv-listen"), one(".nv-bar"), one(".nv-play"), one<HTMLInputElement>(".nv-seek"), one(".nv-time")];
+    const [begin, end] = [Number(root.dataset.from), Number(root.dataset.to)];
+    const length = end - begin;
+    const starts = JSON.parse(one("script[type='application/json']").textContent!) as number[];
+    const words = wordsIn([...root.querySelectorAll<HTMLElement>("[data-read]")]);
+    /** Where this section is while another one is heard. */
+    let place = 0;
+    const mine = () => reading?.root === root;
+    const now = () => (mine() ? Math.max(0, Math.min(length, voice!.currentTime - begin)) : place);
+    const playing = () => mine() && !voice!.paused;
+    const go = (t: number) => {
+      place = Math.max(0, Math.min(length, t));
+      if (!mine()) return;
+      voice!.currentTime = begin + place;
+      // before anything of it is there, some players forget where to begin
+      if (voice!.readyState < 1) voice!.addEventListener("loadedmetadata", () => mine() && (voice!.currentTime = begin + place), { once: true });
+    };
+    // nobody who scrolls or selects has the page pulled away from under them
+    let busy = 0;
+    const hold = (ms: number) => (busy = Math.max(busy, performance.now() + ms));
+    let seen = -1;
+    const along = (word: number) => {
+      if (word === seen || !words[word] || performance.now() < busy) return;
+      seen = word;
+      const { top, bottom } = words[word].getBoundingClientRect();
+      if (top >= bar.offsetHeight + 8 && bottom <= innerHeight - 40) return;
+      scrollBy({ top: top - innerHeight * 0.3, behavior: calm.matches ? "auto" : "smooth" });
+    };
+    const show = () => {
+      const t = now();
+      seek.value = String(t);
+      seek.style.setProperty("--p", `${(t / length) * 100}%`);
+      time.textContent = `${clock(t)} / ${clock(length)}`;
+      root.classList.toggle("nv-playing", playing());
+      button.setAttribute("aria-label", playing() ? "Pause" : "Play");
+      if (!playing()) return;
+      const word = words.length === starts.length ? starts.findLastIndex((start) => start <= begin + t + 0.04) : -1;
+      light(words[word]);
+      along(word);
+    };
+    const follow = () => {
+      if (!mine()) return;
+      if (voice!.currentTime >= end - 0.02 && !voice!.seeking) {
+        // to its end, and no word of the next section
+        voice!.pause();
+        go(0);
+        light();
+      }
+      show();
+      if (!voice!.paused) requestAnimationFrame(follow);
+    };
+    const play = (on: boolean) => {
+      if (!on) return voice!.pause();
+      if (!mine()) {
+        voice!.pause();
+        reading?.leave();
+        const t = place;
+        reading = { root, leave: () => {
+          place = now();
+          reading = undefined;
+          show();
+        } };
+        go(t);
+      }
+      [bar.hidden, listen.hidden, busy, seen] = [false, true, 0, -1];
+      quiet(voice!);
+      voice!.play().catch(() => {});
+    };
+    listen.addEventListener("click", () => {
+      play(true);
+      button.focus({ preventScroll: true });
+    });
+    button.addEventListener("click", () => play(!playing()));
+    seek.addEventListener("input", () => {
+      go(Number(seek.value));
+      show();
+    });
+    for (const each of root.querySelectorAll<HTMLElement>(".nv-speed button")) each.addEventListener("click", () => setSpeed(Number(each.dataset.speed)));
+    voice!.addEventListener("play", follow);
+    // in a tab that nobody looks at there are no frames
+    voice!.addEventListener("timeupdate", () => mine() && voice!.currentTime >= end && follow());
+    for (const event of ["pause", "seeked"]) voice!.addEventListener(event, () => {
+      if (!mine()) return;
+      show();
+      if (voice!.paused && !voices.some((each) => !each.paused)) light();
+    });
+    document.addEventListener("selectionchange", () => {
+      const chosen = getSelection();
+      if (playing() && chosen && !chosen.isCollapsed && root.contains(chosen.anchorNode)) voice!.pause();
+    });
+    for (const event of ["wheel", "touchmove"]) addEventListener(event, () => hold(6000), { passive: true });
+    bar.addEventListener("keydown", (event) => {
+      const actions: Record<string, () => void> = { k: () => play(!playing()), ArrowLeft: () => go(now() - 5), ArrowRight: () => go(now() + 5), "<": () => other(-1), ">": () => other(1) };
+      if (event.ctrlKey || event.metaKey || event.altKey || !Object.hasOwn(actions, event.key)) return;
+      event.preventDefault();
+      actions[event.key]();
+      show();
+    });
+    show();
+  }
+  for (const button of document.querySelectorAll<HTMLElement>(".nv-part .nv-copy")) button.addEventListener("click", () => copy(button, button.closest(".nv-code")!));
+
+  // which version somebody saw last: what has come since is marked, until they have had a look
+  const banner = document.querySelector<HTMLElement>(".nv-version");
+  if (banner) {
+    const [now, last] = [Number(banner.dataset.version), Number(recall(`nv-seen-${here}`)) || 0];
+    if (last && last < now) {
+      banner.classList.add("nv-fresh");
+      banner.dataset.last = String(last);
+      for (const label of document.querySelectorAll<HTMLElement>(".nv-new")) label.hidden = Number(label.dataset.since) <= last;
+      for (const line of banner.querySelectorAll<HTMLElement>("li")) line.classList.toggle("nv-unseen", Number(line.dataset.n) > last);
+      if (now - last > 1) banner.querySelector("details")!.open = true;
+    }
+    const look = () => remember(`nv-seen-${here}`, String(now));
+    if (!last) look();
+    else for (const event of ["pointerdown", "keydown", "wheel"]) addEventListener(event, look, { once: true, passive: true });
+  }
+  setSpeed(speed);
 }

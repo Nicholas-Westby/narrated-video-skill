@@ -8,12 +8,11 @@ note: Every picture is computed by running the machines. The number of steps wit
 
 ## custom: Will either of them ever stop?
 module: beaver.ts#pair
-bet: Will either of them ever stop? Both, only one, neither | only one
 - two
 - million
 - line
 
-{two} These two machines have done exactly the same thing, a {million} million times. Will either of them ever stop? {bet}
+{two} These two machines have done exactly the same thing, a {million} million times. Will either of them ever stop?
 {pause 1} Take one line of the picture. {line} {pause 0.5}
 
 ## custom: How to read one line

@@ -95,17 +95,26 @@ function firstHand(pen: Pen, scene: Scene, by: Node, carried: Item[]): -1 | 1 {
   return by.x > pen.W * 0.6 ? -1 : 1;
 }
 
-export function placeStage(pen: Pen, scene: Scene, nodes: Item[]): Node[] {
+/** Finds a place for everybody. `old`: whoever was there on the last visit, and where they were in the end. */
+export function placeStage(pen: Pen, scene: Scene, nodes: Item[], old: (Node & { now: [number, number] })[] = []): Node[] {
   const box = stageArea(pen);
-  const loose = nodes.filter((node) => !node.at && !node.near);
+  const loose = nodes.filter((node) => !node.at && !node.near && !node.was);
   const ground = (pen.H * (BACKDROPS[scene.opts.bg]?.horizon ?? 70)) / 100;
   const plate = titlePlate(pen, scene).r;
   const lay = (crowd: number): Node[] => {
     const placed: Node[] = [];
     for (const item of nodes) {
+      const was = old.find((node) => node.item === item.was);
+      if (was) {
+        const { now: _, ...same } = was;
+        placed.push({ ...same, item });
+        continue;
+      }
       const unit = (upright(pen) ? 0.88 : 1) * crowd;
       const [px, py] = item.at ?? [((loose.indexOf(item) + 0.5) / loose.length) * 100, NaN];
-      const by = placed.find((node) => node.item === item.near);
+      const host = placed.find((node) => node.item === item.near);
+      const there = host && !item.on && old.find((node) => node.item === host.item.was)?.now;
+      const by = host && there ? { ...host, x: there[0], y: there[1] } : host;
       const body = bodyOf(item.icon);
       const crew = lineUp(most(item));
       const tall = 440 * unit * scale(item, false) * crew.h;
@@ -142,7 +151,7 @@ export function placeStage(pen: Pen, scene: Scene, nodes: Item[]): Node[] {
       placed.push({ item, x: away ? x : Math.min(box.x + box.w - w * 0.45, Math.max(box.x + w * 0.45, x)), y: Math.min(box.y + box.h - h * 0.5 - (item.label ? 56 : 0), Math.max(box.y + h * 0.5, y)), w, h, card: false, whole, firm, hand });
     }
     // what hovers over somebody makes room, upwards or a little to the side, rather than make everybody small
-    for (const node of placed) if (!node.firm && !node.item.on && !node.item.near && node.x > 0 && node.x < pen.W) {
+    for (const node of placed) if (!node.item.was && !node.firm && !node.item.on && !node.item.near && node.x > 0 && node.x < pen.W) {
       const { x, y } = node;
       const label = node.item.label ? 58 : 0;
       const [left, right] = [box.x + node.w / 2, box.x + box.w - node.w / 2];

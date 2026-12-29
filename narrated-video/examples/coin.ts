@@ -1,4 +1,4 @@
-// A coin that rolls around another one of the same size turns twice. First a bet, then the count, then the reason: the path of
+// A coin that rolls around another one of the same size turns twice. First a question, then the count, then the reason: the path of
 // its middle is two rims long. All lengths are true to scale in every frame, also while the path curls up.
 import type { DrawCustom } from "../scripts/lib/scenes/common.ts";
 

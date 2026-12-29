@@ -25,11 +25,14 @@ import { UserError, readJson, writeWhole } from "./lib/paths.ts";
 import type { Drawn } from "./lib/pen.ts";
 import { type Problem, Problems } from "./lib/problems.ts";
 import { engineKey, piecesOf, prune } from "./lib/pieces.ts";
-import { type Made, titleOf, writePage } from "./lib/page.ts";
+import { type Made, artifactOf, givenTo, titleOf, writePage } from "./lib/page.ts";
+import type { Given } from "./lib/parts.ts";
+import { recite } from "./lib/recite.ts";
 import { isRecording, record } from "./lib/record.ts";
 import { type Job, Room, drawPieces, plan, readJob, render } from "./lib/render.ts";
 import { captureScreen, grabber, loopback, recordScreen, soundInputs } from "./lib/screen.ts";
 import { parse } from "./lib/script.ts";
+import { lintAsides } from "./lib/sections.ts";
 import { doctor, needSetup, setup } from "./lib/setup.ts";
 import { Overview, lacking, pick, taken, writeAlbum, writeSheet } from "./lib/sheet.ts";
 import { partOf, toSrt, toVtt } from "./lib/subtitles.ts";
@@ -68,7 +71,7 @@ function finished(file: string, source: string, first: Video, log: Log, said: Na
     if (!existsSync(out)) continue;
     const { video, plan: times } = plan({ file: resolve(file), source, size, fps, track: said.track });
     const pieces = piecesOf(video, times, log);
-    if (sounds === soundsOf(video, said) && own.join() === pieces.map((piece) => piece.own).join()) return { video, plan: times, file: out };
+    if (sounds === soundsOf(video, said) && own.join() === pieces.map((piece) => piece.own).join()) return { video, plan: times, file: out, own };
   }
   return undefined;
 }
@@ -340,7 +343,7 @@ function find(quote: string, words: Word[]): number[] {
 }
 
 /** A folder with a web page around finished videos, and what to publish it with. */
-async function page(files: string[], options: Options & { title?: string; note?: string; credits?: string; scripts?: boolean }): Promise<void> {
+async function page(files: string[], options: Options & Given): Promise<void> {
   const made: Made[] = [];
   for (const file of files) {
     const { source, video: first } = open(file, options);
@@ -352,15 +355,22 @@ async function page(files: string[], options: Options & { title?: string; note?:
     if (!film) throw new UserError(`${shown(file)} ${why}. Run first: nv build ${shown(file)}`);
     made.push(film);
   }
-  const { name, dir, settings } = made[0].video;
+  const { name, dir } = made[0].video;
   const folder = resolve(options.out ?? join(dir, `${name}-page`));
-  const title = options.title ?? titleOf(made[0].video);
-  const { files: written, bytes } = await writePage(made, folder, title, options);
+  const before = givenTo(folder);
+  const kept = (["title", "note", "credits", "scripts"] as const).filter((what) => options[what] === undefined && before[what]);
+  const given = { ...before, ...Object.fromEntries((["title", "note", "credits", "scripts"] as const).flatMap((what) => (options[what] === undefined ? [] : [[what, options[what]]]))) };
+  const title = given.title || titleOf(made[0].video);
+  const { files: written, bytes, version, about, open: changed } = await writePage(made, folder, title, { given, read: (texts, out) => recite(texts, out, new Log(files[0], out)) });
   const large = written.filter((path) => statSync(path).size > 32 * 2 ** 20);
   if (large.length) console.log(`W size ${large.map((path) => basename(path)).join(", ")}: an artifact takes at most 32 MB per file. Fix: nv build --size 720p`);
   console.log(`ok  ${shown(folder)}  ${written.length} files, ${(bytes / 1e6).toFixed(1)} MB. To look at it: ${shown(written[0])}`);
-  const known = /[\da-f]{8}-[\da-f-]{27}/i.exec(settings.artifact)?.[0];
-  console.log(`${known ? "update the artifact (base_version from get_artifact)" : "publish"} with publish_files ${JSON.stringify({ ...(known ? { slug: known, base_version: "..." } : { title, icon: "video" }), files: written.map((path) => ({ as: basename(path), path: path.replaceAll("\\", "/") })) })}`);
+  for (const { code, message, fix } of lintAsides(made.map(({ video }) => video))) console.log(`W ${code} ${message} Fix: ${fix}`);
+  if (kept.length) console.log(`as before: ${kept.map((what) => (what === "scripts" ? "--scripts" : `--${what} ${JSON.stringify(before[what])}`)).join(" ")}`);
+  const known = artifactOf(made[0].video);
+  const address = /^https?:/.test(known ?? "");
+  if (known && changed.length) console.log(`W version the page has changed (${changed.slice(0, 4).join(", ")}${changed.length > 4 ? ", ..." : ""}) and is still version ${version} Fix: if version ${version} is published, add a line under ## versions: - ${version + 1} | what has changed`);
+  console.log(`${known ? `update the artifact (${address ? `slug and base_version from get_artifact ${JSON.stringify({ slug: known })}` : "base_version from get_artifact"})` : "publish"} with publish_files ${JSON.stringify({ ...(known ? { slug: address ? "..." : known, base_version: "..." } : { title, icon: "video" }), ...(version > 1 && { label: `Version ${version}${about && `: ${about}`}`.slice(0, 100) }), files: written.map((path) => ({ as: basename(path), path: path.replaceAll("\\", "/") })) })}`);
 }
 
 /** Single frames, with what is on them and where. */
@@ -521,6 +531,7 @@ async function shot(args: string[], options: TakeOptions, film = false): Promise
 
 const OPTIONS = {
   allowPositionals: true,
+  allowNegative: true,
   options: {
     out: { type: "string", short: "o" }, title: { type: "string" }, note: { type: "string" }, credits: { type: "string" }, scripts: { type: "boolean" }, size: { type: "string" }, only: { type: "string" }, fps: { type: "string" }, fresh: { type: "boolean" }, sheet: { type: "boolean" },
     login: { type: "boolean" }, "signed-in": { type: "boolean" }, browser: { type: "boolean" }, offline: { type: "boolean" }, scale: { type: "string" }, seconds: { type: "string" }, window: { type: "string" }, help: { type: "boolean", short: "h" },

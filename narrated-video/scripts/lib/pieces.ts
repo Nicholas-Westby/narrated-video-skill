@@ -4,12 +4,13 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fontFiles } from "./canvas.ts";
-import { blurs, groundOf, lookOf } from "./compose.ts";
+import { blurs, groundOf, iconsIn, lookOf, picturesIn as picturesOf } from "./compose.ts";
 import { pointedAt, totalAt } from "./rate.ts";
 import { findFfmpeg } from "./ffmpeg.ts";
 import type { Log } from "./log.ts";
 import { content } from "./made.ts";
 import { readJson } from "./paths.ts";
+import { ownPicture } from "./own.ts";
 import { drop, running } from "./temp.ts";
 import { hueOf } from "./scenes/common.ts";
 import { standOf } from "./scenes/title.ts";
@@ -32,7 +33,7 @@ const hash = (...parts: unknown[]) => createHash("sha256").update(JSON.stringify
 
 /** The code that a picture goes through once every time and place is known. What finds those is not here: its results
  *  are in the key of each scene. */
-const DRAWS = /^(scenes[\\/]\w+|art|atlas|change|choose|clips|compose|canvas|clock|day|dial|icons|know|numbers|pen|rate|render|shotinfo|styles|tex|timeline)\.ts$/;
+const DRAWS = /^(scenes[\\/]\w+|art|atlas|change|choose|clips|compose|canvas|clock|day|dial|drawing|icons|know|numbers|pen|rate|render|shotinfo|own|styles|svg|tex|timeline)\.ts$/;
 let engine = "";
 /** Changes with a version of the skill that draws differently. */
 export function engineKey(): string {
@@ -44,7 +45,7 @@ export function engineKey(): string {
 }
 
 /** What does not change the picture, or is in the key in a form of its own. */
-const APART = new Set(["index", "line", "n", "prose", "who", "links", "sounds", "poster", "rests", "dial", "bet", "way", "views", "clip", "earlier", "behind", "echo"]);
+const APART = new Set(["index", "line", "drawing", "n", "prose", "who", "links", "cites", "sounds", "poster", "rests", "dial", "views", "clip", "earlier", "behind", "echo"]);
 /** Seconds of the video. They count from the start of the scene: one that only comes later stays as it is. */
 const TIMES = new Set(["t", "start", "end", "spoken", "turns", "cue", "heard", "noted", "counted", "until", "limit", "answer", "read", "told", "shown", "lit", "picked", "asked", "replay", "cover", "open", "come", "sides", "after"]);
 
@@ -68,7 +69,11 @@ function ownKey(video: Video, plan: Plan, scene: Scene): string {
   const voices = [...new Set(plan.words.filter((word) => word.who && word.s >= scene.start - 1e-3 && word.s < scene.end).map((word) => word.who!))];
   // and what lies on the note beside a screenshot comes from other pictures
   const photos = scene.kind === "photos" ? scene.items.map((item) => item.target!) : [...new Set((scene.note?.rows ?? []).map((row) => row.image))];
-  const files = [image, image && infoPath(image), clip ? file! : "", clip ? infoPath(file!) : "", bg && /\.\w+$/.test(bg) ? bg : "", module?.split("#")[0], ...photos, ...photos.map(infoPath)].filter(Boolean);
+  const own = iconsIn(scene).flatMap(({ name }) => {
+    const found = ownPicture(video, name);
+    return found && "part" in found ? [found.file ?? "", ...picturesOf(found.part)] : [];
+  });
+  const files = [image, image && infoPath(image), clip ? file! : "", clip ? infoPath(file!) : "", scene.drawing && file ? file : "", ...(scene.drawing ? picturesOf(scene.drawing.root) : []), ...own, bg && /\.\w+$/.test(bg) ? bg : "", module?.split("#")[0], ...photos, ...photos.map(infoPath)].filter(Boolean);
   return hash(
     scene.index === 0, known(scene), groundOf(video, lookOf(video), scene).replace(/^behind \d+/, "behind"),
     // what runs at its true speed counts from the beginning of the film, on a plate that is wide enough for its end
@@ -122,7 +127,7 @@ export function prune(log: Log): void {
   for (const name of readdirSync(log.root)) {
     // what builds left that were stopped from outside
     if (statSync(log.shared(name)).isDirectory()) for (const desk of readdirSync(log.shared(name))) if (/^work-\d+$/.test(desk) && !running(Number(desk.slice(5)))) drop(join(log.root, name, desk));
-    for (const file of readJson<{ files?: string[] }>(join(log.root, name, "report.json"))?.files ?? []) used.add(file);
+    for (const kept of ["report.json", "page.json"]) for (const file of readJson<{ files?: string[] }>(join(log.root, name, kept))?.files ?? []) used.add(file);
   }
   for (const [folder, extra] of [["_pieces", 40], ["_voice", 80], ["_sounds", 40]] as const) {
     if (!existsSync(log.shared(folder))) continue;

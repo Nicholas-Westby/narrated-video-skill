@@ -1,6 +1,6 @@
 // `choose`: some offers, of which one has to be taken before anybody knows which of a few cases it will be. The question is not which one is
 // the best, but which mistake would cost least: how much more each offer costs than the best one would have, in every case.
-import { AMOUNT, ASKS, sidesIn } from "./change.ts";
+import { AMOUNT, sidesIn } from "./change.ts";
 import { numbersIn, stands } from "./facts.ts";
 import { mentions, sentencesOf } from "./match.ts";
 import { numberIn, onOneScale } from "./numbers.ts";
@@ -73,8 +73,6 @@ export function readChoice(scene: Scene, problems: Problems): void {
   const word = most ? "best" : scale.time ? "fastest" : money || /[$€£¥]/.test(texts.join("")) || /^(?:usd|eur|gbp|dollars?|euros?|pounds?)$/i.test(unit) ? "cheapest" : "best";
   scene.choice = { cases, say: (value) => scale.say(round(value)), word, most, winners, views: [], named: [], picked: NaN };
   if (least === 0) problems.warn("choose", line, `${winners.map(({ label }) => `"${label}"`).join(" and ")} ${winners.length > 1 ? "are" : "is"} the ${word} in every case, so there is nothing to choose`, "add the case in which something else is better, or show it as a chart or a compare");
-  const name = ({ label }: Item) => label.replaceAll(",", "");
-  if (opts.bet !== undefined && ASKS.test(opts.bet)) opts.bet = `${opts.bet.includes("?") ? opts.bet.trim() : "Which one limits the loss?"} ${items.slice(0, 5).map(name).join(", ")}${winners.length === 1 ? ` | ${name(winners[0])}` : ""}`;
   // on the page, the cases can be compared
   if (opts.dial === undefined) scene.dial = { name: "Compare", stops: [...cases.map(({ label }) => label), "Worst case"].map((says, value) => ({ says, value, mark: "", t: NaN })) };
 }
@@ -103,7 +101,7 @@ const WORST = /^(?:worst|wrong|regret|mistake|either|whichever|whatever|both|any
 
 /** When each case is shown, when the worst of them, and when the voice names the winner. In seconds of the recording. */
 export function whenChosen(scene: Scene, words: Word[], a: number, b: number, problems: Problems): void {
-  const { items, line, bet } = scene;
+  const { items, line, answer } = scene;
   const choice = scene.choice!;
   const { cases, views } = choice;
   const [first, end] = [scene.spoken[0], scene.spoken[1]];
@@ -123,7 +121,7 @@ export function whenChosen(scene: Scene, words: Word[], a: number, b: number, pr
       const last = Math.max(first, ...known);
       const after = sentencesOf(words, a, b).filter(({ s }) => s > last);
       // whoever is asked wants to answer before it is shown
-      const asked = bet && bet.stop > last ? bet.stop : after.findLast(({ asks }) => asks)?.t;
+      const asked = after.findLast(({ asks }) => asks)?.t;
       const signal = after.find((sentence) => sentence.words.some(({ w }) => WORST.test(w.replace(/[^\p{L}]/gu, ""))))?.s;
       const t = asked === undefined ? signal : (after.find(({ s }) => s >= asked - 0.01)?.s ?? asked + 0.3);
       if (t === undefined) problems.warn("unsaid", line, "nothing says when the worst that can happen is shown", "put {worst} before the sentence that says how much each offer costs too much at most");
@@ -140,7 +138,7 @@ export function whenChosen(scene: Scene, words: Word[], a: number, b: number, pr
     items.forEach((item, i) => {
       if (!item.marked) item.cue = Math.min(choice.named.find(({ at }) => at === i)?.t ?? Infinity, Number.isNaN(item.cue) ? Infinity : item.cue);
     });
-    const told = bet?.told !== undefined && bet.told > until - 0.5 ? bet.told : undefined;
+    const told = answer !== undefined && answer > until - 0.5 ? answer : undefined;
     choice.picked = Math.max(until + FLIES, told ?? choice.named.find(({ t, at }) => t > until - 0.05 && choice.winners.includes(items[at]))?.t ?? until + FLIES + 0.6);
   }
   views.sort((x, y) => x.t - y.t);

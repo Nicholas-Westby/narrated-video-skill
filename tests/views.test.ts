@@ -41,7 +41,6 @@ describe("what can be looked at alone", () => {
     assert.match(wrong("## custom: Two\nmodule: two.ts\nviews: A 80,0,40,50\n\nHere is one.\n"), /"A" does not lie in the picture/);
     assert.match(wrong("## custom: Two\nmodule: two.ts\nviews: 10,0,40,50\n\nHere is one.\n"), /each needs a name/);
     assert.match(wrong("## custom: Two\nmodule: two.ts\nviews: A\n\nHere is one.\n"), /one view alone is the whole picture/);
-    assert.match(wrong("## custom: Two\nmodule: two.ts\nviews: A | B\nbet: Which one? A, B | B\nfocus: 2 x 1\n\nWhich one? It is B. {answer} Yes.\n"), /already lets everybody look at the picture that they chose/);
   });
   it("comes by itself where people know different things, unless nobody wants it", () => {
     const scene = (more: string) => film(`## know: Which pier?\nwhat: Pier 1 | Pier 2\n${more}- June sees Pier 2\n- June -> Kit | Pier 2\n\nJune sees it. She radios Kit.\n`).video.scenes[0];

@@ -3,6 +3,7 @@
 import type { Geo } from "./atlas.ts";
 import type { Hours } from "./day.ts";
 import type { Sayings } from "./say.ts";
+import type { Drawing } from "./svg.ts";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -85,9 +86,12 @@ export interface Item {
   written?: string;
   /** Timelines: "9:00". */
   when?: string;
-  /** Screenshots: what to do ("box") and with what ("#save"). */
+  /** Screenshots: what to do ("box") and with what ("#save"). Drawings: "name" for a part that gets its name in the picture, "part" for any other. */
   verb?: string;
   target?: string;
+  /** Drawings: on which side of it its name stands, if the script says so, and what it does when it is named. */
+  place?: string;
+  deed?: { verb: string; arg: string };
   /** Changes: where the old rule sends it and where the new one does, when it is named under the new rule, and when it goes. */
   move?: { from: number; to: number; lit: number; t: number };
   /** Choices: what it costs in each case, how much too much that is, and the most of that. */
@@ -148,17 +152,6 @@ export interface Clip {
 
 /** A value that viewers can turn on the page, and when the film shows each of its stops. */
 export interface Dial { name: string; stops: { says: string; value: number; /** {mark}, a word of the narration, */ mark: string; /** or the item with which it comes. */ item?: Item; t: number }[]; /** `try:` what to find with it, and at which stop it is found. */ task?: string; goal?: string }
-
-/** What viewers can guess on the page before the film says it: when the film waits for them, and when it gives the answer. */
-export interface Bet {
-  asks: string;
-  answers: string[];
-  right?: string;
-  stop: number;
-  told?: number;
-  /** The picture is this many pictures at once, across and down, one for each answer. */
-  grid?: [cols: number, rows: number];
-}
 
 /** Something that a page has shown: what it is called, what the page said, and in which picture and where, in CSS pixels. */
 export interface Kept { label: string; value: string; image: string; at: Rect; scale: number; field: boolean }
@@ -255,7 +248,11 @@ export interface Scene {
   sub: string;
   opts: Record<string, string>;
   items: Item[];
-  code: { lang: string; lines: string[] };
+  code: { lang: string; lines: string[]; /** The line of its fence. */ line?: number };
+  /** What a drawing consists of. */
+  drawing?: Drawing;
+  /** `## home:`: the scene that the film comes back to. From the second visit on, its items know what they were (`was`). */
+  home?: true;
   clip?: Clip;
   /** Narration, one string per paragraph, with marks turned into {cue:mN}. */
   prose: string[];
@@ -300,18 +297,16 @@ export interface Scene {
   /** Races: what the clock shows at a word, by {go} and {clock 8}. */
   pins: { value: number; t: number }[];
   dial?: Dial;
-  bet?: Bet;
-  /** On the page, only those see it who gave one of these answers to the question of another scene. */
-  way?: { asked: number; of: number[] };
   /** Silences in which viewers do something themselves, and what. */
   yours?: { t: number; end: number; label: string }[];
   /** The moment whose picture stands for the whole film on a page, from {poster}. */
   poster?: number;
-  /** Where the pictures stand among which a `bet:` with `focus:` lets the viewer choose, in this scene or an earlier one, or those of its `views:`. */
+  /** Where the pictures of its `views:` stand, in a drawing of one's own. */
   parts?: Rect[];
   /** `views:` what the page can show alone, and where it is, in shares of the picture or of a recording, if that is written down. */
   views?: { name: string; place?: Rect }[];
   links: Link[];
+  cites: Cite[];
   /** Maps: what was on the maps before. Its places and areas are known by their names from there on. */
   earlier?: Item[];
   /** {sound: NAME}: a sound of its own, by its name or its file, and how many seconds of it. */
@@ -329,6 +324,10 @@ export interface Mark { scene: number; item: Item | null; verb: string; arg: str
 
 export interface Settings {
   title: string;
+  /** The one sentence that stays, how it is told, and the scene that it keeps coming back to. */
+  idea: string;
+  format: string;
+  home: string;
   type: string;
   approach: string;
   look: string;
@@ -361,6 +360,36 @@ export interface Settings {
   artifact: string;
 }
 
+/** Something that facts are from, by the name that `[^name]` gives it. */
+export interface Source {
+  id: string;
+  kind: "web" | "file" | "words";
+  /** Its address, its file ("report.txt:14"), or who said it. */
+  to: string;
+  title: string;
+  /** What it says there, word for word, if the script tells. */
+  quote: string;
+  line: number;
+}
+/** `[^name]` in a scene. `after`: how many letters and digits of its narration come before it; -1 if it is for the whole scene. */
+export interface Cite { id: string; after: number; line: number }
+
+/** A piece of text on the page. */
+export type Block =
+  | { kind: "p" | "h3" | "quote" | "html"; text: string }
+  | { kind: "ul" | "ol"; items: string[] }
+  | { kind: "table"; head: string[]; rows: string[][] }
+  | { kind: "code"; lines: string[] }
+  | { kind: "image"; text: string; file: string };
+/** `## page: Heading`: what only the page has. `above`: before its film. `scene`: what it says, for all that asks scenes about their facts. */
+export interface Section { title: string; line: number; above: boolean; blocks: Block[]; scene: Scene }
+/** `- SLA (service level agreement) | how soon we promise to answer` */
+export interface Term { name: string; long: string; about: string; line: number }
+/** `- 3 | what has changed` */
+export interface Version { n: number; about: string; /** As the script gives it. */ date: string; line: number }
+/** What belongs to the page alone. */
+export interface Aside { sections: Section[]; terms: Term[]; versions: Version[] }
+
 export interface Video {
   file: string;
   dir: string;
@@ -374,6 +403,8 @@ export interface Video {
   tunes: { path: string; at: number; first: number; last: number }[];
   scenes: Scene[];
   marks: Mark[];
+  sources: Source[];
+  aside: Aside;
   width: number;
   height: number;
 }

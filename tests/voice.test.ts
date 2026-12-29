@@ -226,6 +226,10 @@ describe("names that the voice has to guess", drawing, () => {
     assert.equal(told("check", "a.md"), undefined, "it has been spoken");
     put("a.md", script("The walkthrough of Zoe and Zapier."));
     assert.equal(told("check", "a.md"), "guessed Zoe /zoe/", "what the skill puts right by itself is not worth a word");
+    put("a.md", `${script("The walkthrough of Zoe and Zapier.")}\n## page: More\nZappa was there.\n`);
+    assert.equal(told("check", "a.md"), "guessed Zappa /zappa/", "its page reads that aloud");
+    put("a.md", `${script("The walkthrough of Zoe and Zapier.")}\n## page: Zeno\nZappa was there.\n\n| Who | When |\n|---|---|\n| Zuse | then |\n`);
+    assert.equal(told("check", "a.md"), "guessed Zeno /zeno/", "a heading is read aloud, and a table is not");
     process.env.NV_TTS = other;
   });
 });

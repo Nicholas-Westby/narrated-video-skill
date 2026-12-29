@@ -6,7 +6,8 @@ import { pathToFileURL } from "node:url";
 import { type Picture, type Surface, brightness, contrast, createSurface, familyOf, loadPictureFile, mix, useFonts } from "./canvas.ts";
 import { Reel, moment, pixelate, probe, second } from "./clips.ts";
 import { Clock, inOutCubic, inOutSine, linear } from "./clock.ts";
-import { EMOJI, PICTURES, loadIcons } from "./icons.ts";
+import { EMOJI, PICTURES, loadIcons, putIcon } from "./icons.ts";
+import { ownPicture } from "./own.ts";
 import { loadFormulas } from "./tex.ts";
 import { faceOf } from "./scenes/figure.ts";
 import { UserError, sameFile } from "./paths.ts";
@@ -18,6 +19,7 @@ import { code, terminal } from "./scenes/code.ts";
 import { type CustomModule, type DrawCustom, type Screen, type View, captionY, fieldOf, hueOf, inkOn, safeArea, signAt, upright, wide } from "./scenes/common.ts";
 import { day } from "./scenes/day.ts";
 import { diagram, handedOver } from "./scenes/diagram.ts";
+import { drawing, portrait } from "./scenes/drawing.ts";
 import { dots } from "./scenes/dots.ts";
 import { bottomOf } from "./scenes/figure.ts";
 import { Album, photos, photosAt } from "./scenes/photos.ts";
@@ -41,9 +43,10 @@ import { words } from "./scenes/words.ts";
 import { type ShotInfo, aim, findAll, findTarget, follow, readInfo } from "./shotinfo.ts";
 import { BACKDROPS, CAPTION, LOOKS, type Look, MOODS, chosenFor } from "./styles.ts";
 import { type Plan, SWITCH } from "./timeline.ts";
+import type { Part } from "./svg.ts";
 import type { Echo, Item, Rect, Scene, Video } from "./types.ts";
 
-const DRAW: Record<string, (pen: Pen, scene: Scene, area: Rect, view: View, leaving?: Set<Item>) => void> = { atlas, board, change, choose, know, day, edit, receipt, title, list, steps, recap, compare, map, formula, question, table, stat, chart, dots, race, timeline, code, terminal, shot, clip: shot, photos, words, flow: diagram, stage: diagram };
+const DRAW: Record<string, (pen: Pen, scene: Scene, area: Rect, view: View, leaving?: Set<Item>) => void> = { atlas, board, change, choose, know, day, drawing, edit, receipt, title, list, steps, recap, compare, map, formula, question, table, stat, chart, dots, race, timeline, code, terminal, shot, clip: shot, photos, words, flow: diagram, stage: diagram };
 /** Scenes that replace what a window shows: they change in place instead of leaving and arriving. */
 const IN_PLACE: Record<string, string> = { shot: "screen", clip: "screen", code: "code", terminal: "terminal" };
 
@@ -72,7 +75,7 @@ export function lookOf(video: Video): Look {
 /** Which background a scene has, as a name that is equal when the pictures are. */
 export function groundOf(video: Video, look: Look, scene: Scene): string {
   const { bg } = scene.opts;
-  if (bg) return `${scene.kind === "stage" ? "" : "dim "}${scene.kind === "stage" && scene.title ? "titled " : ""}${bg}`;
+  if (bg) return `${/^(?:stage|drawing)$/.test(scene.kind) ? "" : "dim "}${scene.kind === "stage" && scene.title ? "titled " : ""}${bg}`;
   // people stand on something, also where the script names no place
   const floor = scene.kind === "stage" && scene.items.some((item) => !item.near && !(item.at && Number.isFinite(item.at[1]))) ? "floor " : "";
   if (scene.behind) return `behind ${scene.index} ${fieldOf(video, look, scene)}`;
@@ -152,9 +155,14 @@ const turnsAt = ({ items, opts }: Scene): number => {
 /** Every icon that a scene shows, and the line of the script that asks for it. */
 export const iconsIn = (scene: Scene): { name: string; line: number }[] => {
   const { opts, line, items } = scene;
-  const texts = [...[opts.icon, opts.left, opts.right, opts.follow, ...columnsOf(scene).map(({ icon }) => icon)].map((text) => ({ text, line })), ...items.flatMap((x) => [x.icon, x.left?.icon, x.right?.icon, ...(x.cells ?? []).map(({ icon }) => icon), ...(scene.kind === "board" ? [x.detail] : []), ...x.acts.filter((act) => /^(swap|becomes|say|set)$/.test(act.verb)).map((act) => act.arg)].map((text) => ({ text, line: x.line })))];
+  const texts = [...(scene.drawing ? lettersIn(scene.drawing.root).map((text) => ({ text, line })) : []), ...[opts.icon, opts.left, opts.right, opts.follow, ...columnsOf(scene).map(({ icon }) => icon)].map((text) => ({ text, line })), ...items.flatMap((x) => [x.icon, x.left?.icon, x.right?.icon, ...(x.cells ?? []).map(({ icon }) => icon), ...(scene.kind === "board" ? [x.detail] : []), ...x.acts.filter((act) => /^(swap|becomes|say|set)$/.test(act.verb)).map((act) => act.arg)].map((text) => ({ text, line: x.line })))];
   return texts.flatMap(({ text, line }) => (text?.match(EMOJI) ?? []).map((name) => ({ name, line })));
 };
+
+/** What is written in a drawing. */
+const lettersIn = ({ lines, parts }: Part): string[] => [...lines.map(({ text }) => text), ...parts.flatMap(lettersIn)];
+/** The pictures that a drawing shows. */
+export const picturesIn = ({ file, parts }: Part): string[] => [...(file ? [file] : []), ...parts.flatMap(picturesIn)];
 
 export class Composer {
   view: View;
@@ -189,6 +197,7 @@ export class Composer {
       for (const line of scene.code.lines) for (const found of line.match(PICTURES) ?? []) icons.add(found);
       for (const [name] of BACKDROPS[opts.bg]?.props ?? []) icons.add(name);
       if (opts.image) files.add(opts.image);
+      if (scene.drawing) for (const file of picturesIn(scene.drawing.root)) files.add(file);
       if (/\.(png|jpe?g|webp)$/i.test(opts.bg ?? "")) files.add(opts.bg);
       if (opts.module) {
         const [file, name = "draw"] = opts.module.split("#");
@@ -206,6 +215,11 @@ export class Composer {
     useFonts(video.settings.font, video.dir);
     await loadFormulas(video.scenes.filter(({ kind, code }) => kind === "formula" && code.lines.length).map(texOf));
     await loadIcons([...icons, ...[...icons].map(faceOf)], lookOf(video).hi);
+    const own = [...icons].flatMap((name) => {
+      const found = ownPicture(video, name);
+      return found && "part" in found ? [{ name, found }] : [];
+    });
+    for (const { found } of own) for (const file of picturesIn(found.part)) files.add(file);
     for (const file of files) {
       const path = resolve(video.dir, file);
       if (!existsSync(path)) continue;
@@ -214,6 +228,7 @@ export class Composer {
       shots.set(file, readInfo(path, picture.width, picture.height));
     }
     for (const [file, info] of shots) view.pictures.set(file, redacted(video, file, view.pictures.get(file)!, info));
+    for (const { name, found } of own) putIcon(name, (px) => portrait(found, lookOf(video), px, view.pictures));
     for (const scene of video.scenes) {
       const { image } = scene.opts;
       const info = shots.get(image);
@@ -338,7 +353,7 @@ export class Composer {
 
   /** Another moment of the film, in shades of what is there already and out of focus: words can be read on it. */
   private dimly(g: Pen["g"], echo: Echo, W: number, H: number): void {
-    const { picture } = this.still(echo, echo.t, 0.5);
+    const { picture } = this.still(echo, echo.t, 0.5, false, true);
     g.save();
     g.globalCompositeOperation = "multiply";
     g.globalAlpha = 0.62;
@@ -353,11 +368,11 @@ export class Composer {
     return scene.kind !== "photos" || photosAt(scene, t).every((item) => this.view.album.get(item));
   }
 
-  private still({ of, from }: Echo, t: number, share: number, runs = false): { picture: Surface; drawn: Pen["drawn"] } {
+  private still({ of, from }: Echo, t: number, share: number, runs = false, wordless = false): { picture: Surface; drawn: Pen["drawn"] } {
     const { video } = this.view;
     const scene = video.scenes[of];
     const [width, height] = [this.surface.width, this.surface.height].map((x) => Math.max(2, Math.round(x * share)));
-    const key = `${of} ${from} ${width}`;
+    const key = `${of} ${from} ${width} ${wordless}`;
     let kept = this.stills.get(key);
     if (!kept) {
       const [surface, clock] = [createSurface(width, height), new Clock()];
@@ -369,7 +384,7 @@ export class Composer {
     if (t !== kept.t && !(t > kept.t && t < clock.next)) {
       clock.set(t);
       pen.begin();
-      pen.headed = "gone";
+      [pen.headed, pen.wordless] = ["gone", wordless];
       pen.g.drawImage(this.paint(groundOf(video, this.look, scene)) as unknown as CanvasImageSource, 0, 0, pen.W, pen.H);
       this.content(pen, scene, undefined, true);
       kept.t = this.loaded(of, t) ? t : NaN;

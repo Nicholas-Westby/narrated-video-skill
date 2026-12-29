@@ -13,7 +13,6 @@ note: A film by Codex. Ideal periodic timetable with instantaneous boarding at t
 ## custom: A bet at the station
 module: beat.ts
 sound: punch.ts#pass
-bet: How long would you wait, on average? 4 s, 5 s, 6 s | 5 s
 - clock
 - paper
 - late
@@ -44,7 +43,7 @@ Gus: {average} That's eight seconds between trains, on average.
 
 Mae: {ask} Pick an instant in the first forty eight seconds of this film. {even} Every instant has an equal chance. How long would you wait for the next train, on average?
 
-Gus: {bet} {gus} Half of eight. Four seconds.
+Gus: {gus} Half of eight. Four seconds.
 
 Mae: {sure} Would you bet a cup of coffee on it?
 

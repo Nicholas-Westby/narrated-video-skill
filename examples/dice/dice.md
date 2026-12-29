@@ -10,15 +10,17 @@ note: The odds are exact. Every table has all 36 pairs. A film by Codex.
 
 ## custom: You pick first
 module: dice.ts
-bet: Which die would you keep? Sun, Leaf, Star, Moon
+views: Sun | Leaf | Star | Moon
 focus: 2 x 2
 - spin
 
 {spin} I'll give you first pick. Each die has six equally likely faces. We roll once each, independently. Higher number wins.
-Which one is yours? {bet} {pause 1.6}
+Which one is yours? {pause 1.6}
 
 ## custom: All thirty-six outcomes
 module: dice.ts
+views: Sun | Leaf | Star | Moon
+focus: 2 x 2
 - keep
 - mine
 - across
@@ -36,7 +38,7 @@ Thirty six pairs. Each has the same chance.
 {gold} I get a gold star wherever my number is higher. {pause 0.7}
 {count} I get twenty four stars out of thirty six.
 {odds} That's two chances in three.
-{answer} Want to change your mind? {pause 0.9}
+Want to change your mind? {pause 0.9}
 Look at the other tables. The odds are exactly the same.
 
 ## custom: All the way around

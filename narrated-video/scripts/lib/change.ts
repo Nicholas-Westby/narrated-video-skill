@@ -136,14 +136,9 @@ export function readChange(scene: Scene, problems: Problems): void {
   const movers = moversOf(scene);
   if (!movers.length) problems.warn("change", line, "the new rule moves nobody here", limited ? `add a case between ${limits[0]} and ${limits[1]}, or say that nothing changes for these examples` : "show somebody for whom it makes a difference: - Bo | Out -> In");
   else if (movers.length === items.length) problems.warn("change", line, "the new rule moves everybody here", "add a case for which nothing changes: only beside it can be seen whom the rule concerns");
-  // with one who moves, the question has its answers already
-  const name = ({ label }: Item) => label.replaceAll(",", "");
-  if (opts.bet !== undefined && ASKS.test(opts.bet) && movers.length === 1 && items.length > 1) opts.bet = `${opts.bet.includes("?") ? opts.bet.trim() : "Whose outcome changes?"} ${items.slice(0, 5).map(name).join(", ")} | ${name(movers[0])}`;
   // on the page, the two rules can be compared
   if (opts.dial === undefined) scene.dial = { name: "Rule", stops: [old, now].map((says, value) => ({ says, value, mark: "", t: NaN })) };
 }
-/** A `bet:` that leaves the answers to be filled in. */
-export const ASKS = /\?\s*$|^(?:yes|on|true)?$/i;
 
 export const moversOf = ({ items }: Scene): Item[] => items.filter(({ move }) => move && move.from !== move.to);
 
@@ -198,7 +193,7 @@ const NEW = /^(?:now|new|newly|instead|becomes?|became|changes|changed|moves|mov
 /** When the rule becomes the new one, when each case falls into its place before, and when those go whom it moves. In seconds of the recording;
  *  `named` are the marks that name a case. */
 export function whenChanged(scene: Scene, words: Word[], a: number, b: number, named: { item: Item; t: number }[], problems: Problems): void {
-  const { items, line, bet } = scene;
+  const { items, line } = scene;
   const change = scene.change!;
   const [first, end] = [scene.spoken[0], scene.spoken[1]];
   const movers = moversOf(scene);
@@ -235,7 +230,7 @@ export function whenChanged(scene: Scene, words: Word[], a: number, b: number, n
     item.said = "-";
   });
   // whoever is asked wants to answer before anybody goes
-  let from = Math.max(change.t + 0.01, bet && bet.stop > change.t ? bet.stop : 0);
+  let from = change.t + 0.01;
   for (const { t, asks, next } of sentencesOf(words, a, b)) if (asks && next > change.t) from = Math.max(from, (next === Infinity ? t : next) - 0.01);
   const sentences = sentencesOf(words, a, b);
   const places = mentions(sides, words, from, end + 1e-3, names);
@@ -256,12 +251,11 @@ export function whenChanged(scene: Scene, words: Word[], a: number, b: number, n
     move!.t = Math.max(change.t + TURNS, place?.t ?? move!.lit + 0.35);
   }
   const silent = movers.filter(({ move }) => Number.isNaN(move!.t));
-  const told = bet?.told !== undefined && bet.told > from ? bet.told : undefined;
   silent.forEach((item, i) => {
     const place = places.find(({ which }) => which === item.move!.to)?.t;
     const others = movers.filter((x) => !silent.includes(x)).map(({ move }) => move!.t);
-    item.move!.t = Math.max(change.t + TURNS, place ?? told ?? (others.length ? Math.max(...others) : from + 0.4)) + 0.25 * i;
-    if (place === undefined && told === undefined) problems.warn("unsaid", item.line, `"${nameOf(item)}" goes from ${sides[item.move!.from]} to ${sides[item.move!.to]}, and the voice does not say so`, `name it after the new rule, or put {${nameOf(item)}} before the word at which it goes`);
+    item.move!.t = Math.max(change.t + TURNS, place ?? (others.length ? Math.max(...others) : from + 0.4)) + 0.25 * i;
+    if (place === undefined) problems.warn("unsaid", item.line, `"${nameOf(item)}" goes from ${sides[item.move!.from]} to ${sides[item.move!.to]}, and the voice does not say so`, `name it after the new rule, or put {${nameOf(item)}} before the word at which it goes`);
   });
   change.shown = Math.min(...movers.map(({ move }) => move!.t), end);
   for (const item of items) if (item.detail) {
