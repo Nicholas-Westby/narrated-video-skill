@@ -2,6 +2,9 @@
 title: Should this be a meeting?
 type: overview
 approach: engaging
+idea: Meet only when a decision needs a debate
+format: a test in two questions
+home: none
 ---
 
 ## title: Should this be a meeting? | A thirty second test

@@ -5,6 +5,7 @@ import { type Aim, type Stop, TRAVEL, aimAt, freeOf, held, thrown } from "../cam
 import { Clock, inOutCubic, inOutSine, linear, outBack } from "../clock.ts";
 import { comesAt, tracksOf } from "../drawing.ts";
 import { takeIcon } from "../loose.ts";
+import { type Material, materialOf } from "../materials.ts";
 import type { Own } from "../own.ts";
 import { Pen, type Point } from "../pen.ts";
 import type { Look } from "../styles.ts";
@@ -15,6 +16,8 @@ import { titlePlate } from "./stage.ts";
 
 /** How long a part stays lit when the voice names it. */
 const LIT = 1.7;
+/** The share of the drawing from which on a part is the place itself, and not something in it. */
+const VAST = 0.5;
 
 const known = new Map<string, string>();
 /** A colour by its name in the look, with "-light", "-dark" and "-soft" behind it, or any that a browser knows. */
@@ -94,6 +97,9 @@ const takes = (far: number, view: Rect) => Math.max(0.55, Math.min(1.7, 0.45 + (
 /** How long a part takes to draw itself. */
 export const draws = (long: number, view: Rect): number => Math.max(0.6, Math.min(2.4, 0.5 + long / view.w / 1.6));
 
+/** Whether anything in a part has an outline of its own. */
+const shaped = (part: Part): boolean => part.kind === "shape" || part.parts.some(shaped);
+
 class Scenery {
   pen: Pen;
   scene: Pick<Scene, "drawing" | "items">;
@@ -136,10 +142,8 @@ class Scenery {
 
   /** How long an act takes that moves something. */
   private lasts(act: Act, from: Point, depth: number): number {
-    if (act.verb === "along") {
-      const [id, long] = act.arg.split("|");
-      return Number(long) || Math.max(0.9, Math.min(4, (longOf(this.track(id)) / this.drawing.view.w) * 3.4));
-    }
+    if (act.long) return act.long;
+    if (act.verb === "along") return Math.max(0.9, Math.min(4, (longOf(this.track(act.arg.split("|")[0])) / this.drawing.view.w) * 3.4));
     const to = this.moved(from, act, 1, depth);
     return takes(Math.hypot(to[0] - from[0], to[1] - from[1]), this.drawing.view);
   }
@@ -159,7 +163,7 @@ class Scenery {
   }
 
   pose(part: Part): Pose | undefined {
-    const { pen, scene } = this;
+    const { pen } = this;
     const item = this.items.get(part.id);
     if (!item || !part.id) return undefined;
     const known = this.poses.get(part.id);
@@ -172,21 +176,24 @@ class Scenery {
     let at = start;
     const comes = comesAt(item);
     if (comes !== undefined && !pen.past(comes)) now.a = 0;
-    if (scene.items.some(({ acts }) => acts.some(({ verb, arg, t }) => verb === "becomes" && arg === part.id && !pen.past(t)))) now.a = 0;
     const last = (verbs: RegExp, since: number) => item.acts.find(({ verb, t }) => verbs.test(verb) && t > since)?.t ?? Infinity;
     for (const [i, act] of item.acts.entries()) {
-      const { verb, arg, t } = act;
+      const { verb, arg, t, long } = act;
       if (!pen.past(t)) break;
-      const p = pen.p(t, 0.5);
+      const p = pen.p(t, long ?? 0.5);
       if (verb === "show") {
         // what is there already need not come
         if (item.acts.slice(0, i).some((x) => x.verb === "show" || x.verb === "draw") && now.a > 0.99) continue;
+        if (long) {
+          now.a = pen.p(t, long, linear);
+          continue;
+        }
         const how = pen.enter(t);
         [now.a, now.k, now.dy] = [how.a, now.k * how.k, now.dy + (how.dy * this.drawing.view.w) / 1920];
-      } else if (verb === "hide") now.a *= 1 - pen.p(t, 0.35);
-      else if (verb === "draw") [now.a, now.drawn] = [1, pen.p(t, draws(this.plan.long.get(part) ?? 0, this.drawing.view), linear)];
+      } else if (verb === "hide") now.a *= 1 - pen.p(t, long ?? 0.35);
+      else if (verb === "draw") [now.a, now.drawn] = [1, pen.p(t, long ?? draws(this.plan.long.get(part) ?? 0, this.drawing.view), linear)];
       else if (/^(?:to|by|along)$/.test(verb)) at = this.moved(at, act, pen.p(t, this.lasts(act, at, 0), verb === "along" ? inOutSine : inOutCubic), 0);
-      else if (verb === "turn") now.turn += Number(arg) * pen.p(t, Math.max(0.5, Math.min(1.6, Math.abs(Number(arg)) / 150)), inOutCubic);
+      else if (verb === "turn") now.turn += Number(arg) * pen.p(t, long ?? Math.max(0.5, Math.min(1.6, Math.abs(Number(arg)) / 150)), inOutCubic);
       else if (verb === "spin") {
         const until = last(/^(?:stop|spin)$/, t);
         // it gets going, and runs down
@@ -195,26 +202,66 @@ class Scenery {
         if (pen.clock.t < until + 1) pen.clock.live();
         now.turn += 300 * (run < 0.8 ? (run * run) / 1.6 : run - 0.4) + 300 * Math.min(1, run / 0.8) * (slow - (slow * slow) / 2);
       } else if (verb === "flow") now.flows.push({ t, until: last(/^(?:stop|flow)$/, t), back: arg === "back" });
-      else if (verb === "level") now.level = between(now.level, Number(arg), pen.p(t, 1.1, inOutCubic));
+      else if (verb === "level") now.level = between(now.level, Number(arg), pen.p(t, long ?? 1.1, inOutCubic));
       else if (verb === "color") [now.color, now.tinted] = [arg, p];
-      else if (verb === "becomes") now.a *= 1 - pen.p(t, 0.4, linear);
-      else if (verb === "glow") now.glow = Math.max(now.glow, p * (1 - pen.p(last(/^(?:stop|dim)$/, t), 0.4)));
+      else if (verb === "becomes") now.a *= 1 - pen.p(t, long ?? 0.4, linear);
+      else if (verb === "comes") now.a = between(now.a, 1, pen.p(t + 0.1, long ?? 0.35, linear));
+      else if (verb === "glow") now.glow = Math.max(now.glow, p * (1 - pen.p(arg ? t + LIT : last(/^(?:stop|dim)$/, t), 0.5)));
       else if (verb === "dim") now.a *= 1 - 0.72 * p * (1 - pen.p(last(/^(?:show|glow)$/, t), 0.4));
       else if (verb === "pulse") now.k *= 1 + 0.16 * Math.sin(Math.PI * pen.p(t, 0.55, linear));
       else if (verb === "shake") now.dx += Math.sin(pen.p(t, 0.6, linear) * Math.PI * 7) * 12 * (1 - pen.p(t, 0.6, linear)) * (this.drawing.view.w / 1920);
       else if (verb === "hop") now.dy -= Math.sin(Math.PI * pen.p(t, 0.5, linear)) * Math.min(box.h * 0.5, this.drawing.view.h * 0.09);
-      else if (verb === "grow" || verb === "shrink") now.k *= 1 + ((Number(arg) || (verb === "grow" ? 1.4 : 0.6)) - 1) * pen.p(t, 0.5, outBack);
+      else if (verb === "grow" || verb === "shrink") now.k *= 1 + ((Number(arg) || (verb === "grow" ? 1.4 : 0.6)) - 1) * pen.p(t, long ?? 0.5, long ? inOutCubic : outBack);
     }
-    for (const other of scene.items) for (const { verb, arg, t } of other.acts) if (verb === "becomes" && arg === part.id && pen.past(t)) now.a *= pen.p(t + 0.1, 0.35, linear);
     [now.dx, now.dy] = [now.dx + at[0] - start[0], now.dy + at[1] - start[1]];
-    // what the voice speaks of lights up, whether or not anything happens to it
-    if (Number.isFinite(item.heard) && now.a > 0.5) {
+    // what the voice speaks of lights up, whether or not anything happens to it. The edge of what fills the picture says nothing
+    const share = (box.w * box.h) / (this.drawing.view.w * this.drawing.view.h);
+    if (Number.isFinite(item.heard) && now.a > 0.5 && share < VAST) {
       const t = Math.max(item.heard - 0.1, item.cue);
       now.glow = Math.max(now.glow, pen.p(t, 0.25) * (1 - pen.p(t + LIT, 0.5)));
-      const small = box.w * box.h < this.drawing.view.w * this.drawing.view.h * 0.12;
-      if (small && pen.motion !== "calm") now.k *= 1 + 0.05 * Math.sin(Math.PI * pen.p(t, 0.5, linear));
+      if (share < 0.12 && pen.motion !== "calm") now.k *= 1 + 0.05 * Math.sin(Math.PI * pen.p(t, 0.5, linear));
     }
     return now;
+  }
+
+  /** Any colour as "#rrggbb", or on its way to another one. */
+  private mixed(tint?: { color: string; share: number }): (color: string) => string {
+    const { look } = this.pen;
+    return (color) => {
+      const own = tone(color, look) || look.ink;
+      return tint && /^#[\da-f]{6}$/i.test(own) ? mix(own, tone(tint.color, look) || own, tint.share) : own;
+    };
+  }
+
+  /** The colours of a material, all of them lighter, darker or on their way to another one. */
+  private toned(shade?: "light" | "dark" | "soft", tint?: { color: string; share: number }): (color: string, alpha?: number) => string {
+    const { look } = this.pen;
+    const mixed = this.mixed(tint);
+    return (color, alpha = 1) => {
+      const own = mixed(!shade ? color : shade === "soft" ? mix(look.bg[0], color, 0.4) : mix(color, shade === "light" ? "#FFFFFF" : "#000000", shade === "light" ? 0.32 : 0.28));
+      return alpha < 1 ? `${own}${Math.round(alpha * 255).toString(16).padStart(2, "0")}` : own;
+    };
+  }
+
+  /** What can be seen on a part, and the light on its surface, which is at `top`. None of it is a line of the drawing. */
+  private grain({ material, shade }: { material: Material; shade?: "light" | "dark" | "soft" }, part: Part, box: Rect, tint?: { color: string; share: number }, top = box.y): void {
+    if (!material.grain && !material.surface) return;
+    const { pen } = this;
+    const { g } = pen;
+    const layer = pen.layer;
+    pen.layer = "scenery";
+    g.save();
+    this.trace(part.steps);
+    g.clip(part.style.evenodd ? "evenodd" : "nonzero");
+    const [unit, own] = [this.drawing.view.w / 1920, this.toned(shade, tint)];
+    material.grain?.(g, box, unit, own);
+    if (material.surface) {
+      const [high, color, alpha] = material.surface;
+      g.fillStyle = own(color, alpha);
+      g.fillRect(box.x, Math.max(box.y, top), box.w, high * unit);
+    }
+    g.restore();
+    pen.layer = layer;
   }
 
   /** The colour of a line or a surface. `box` is what a gradient spreads over. */
@@ -222,10 +269,17 @@ class Scenery {
     const { g, look } = this.pen;
     if (name === "none" || name === "transparent") return undefined;
     const [, called] = /^url\(\s*['"]?#([^)'"]+)/.exec(name) ?? [];
-    const mixed = (color: string) => {
-      const own = tone(color, look) || look.ink;
-      return tint && /^#[\da-f]{6}$/i.test(own) ? mix(own, tone(tint.color, look) || own, tint.share) : own;
-    };
+    const mixed = this.mixed(tint);
+    const made = materialOf(name);
+    if (made) {
+      const own = this.toned(made.shade, tint);
+      const { lit, shades, plain } = made.material;
+      if (!box) return own(plain);
+      const flat = lit === "slant" || (lit === "rod" && Math.max(box.w, box.h) < Math.min(box.w, box.h) * 2.2);
+      const fill = g.createLinearGradient(box.x, box.y, flat || (lit === "rod" && box.h > box.w) ? box.x + box.w : box.x, flat || lit !== "rod" || box.w >= box.h ? box.y + box.h : box.y);
+      for (const [at, color, alpha] of shades) fill.addColorStop(at, own(color, alpha));
+      return fill;
+    }
     if (!called) return mixed(name);
     const found = this.drawing.gradients.get(called);
     if (!found || !box) return look.ink;
@@ -240,9 +294,23 @@ class Scenery {
     return fill;
   }
 
+  /** The lines of a tube, one on the other: dark at its edges, with light along it. Anything thinner is one line. */
+  private tube(name: string, width: number, color: string | CanvasGradient, tint?: { color: string; share: number }): [share: number, color: string | CanvasGradient, up: number][] {
+    const made = materialOf(name);
+    if (!made) return [[1, color, 0]];
+    const { plain, shades, lit } = made.material;
+    const own = this.toned(made.shade, tint);
+    if (width < 12 * (this.drawing.view.w / 1920)) return [[1, own(plain), 0]];
+    return [[1, own(shades.at(lit === "rod" ? 0 : -1)![1]), 0], [0.72, own(plain), 0.04], [0.26, own(shades[lit === "rod" ? 1 : 0][1]), 0.14]];
+  }
+
   private trace(steps: Step[]): void {
+    this.pen.g.beginPath();
+    this.trail(steps);
+  }
+  /** The same, to what is there already. */
+  private trail(steps: Step[]): void {
     const { g } = this.pen;
-    g.beginPath();
     for (const step of steps) {
       if (step[0] === "M") g.moveTo(step[1], step[2]);
       else if (step[0] === "L") g.lineTo(step[1], step[2]);
@@ -282,7 +350,7 @@ class Scenery {
   }
 
   /** Draws a part with all that is in it. `drawn`: how far its lines have come, if it draws itself. */
-  part(part: Part, state: { drawn: number; tint?: { color: string; share: number }; flows: Pose["flows"] }): void {
+  part(part: Part, state: { drawn: number; tint?: { color: string; share: number }; flows: Pose["flows"]; /** Where what fills it ends just now, as what is around it has it. */ top?: number }): void {
     if (part.hidden) return;
     const { pen } = this;
     const { g } = pen;
@@ -293,6 +361,9 @@ class Scenery {
     const tint = pose?.tinted ? { color: pose.color!, share: pose.tinted } : state.tint;
     const flows = pose?.flows.length ? pose.flows : state.flows;
     const drawn = Math.min(state.drawn, pose?.drawn ?? 1);
+    const level = own && pose && pose.level < 0.999 ? own.y + own.h * (1 - pose.level) : state.top;
+    const upright = !part.at[1] && !part.at[2];
+    const top = level === undefined || !upright ? undefined : (level - part.at[5]) / part.at[3];
     pen.put(0, 0, { a }, () => {
       if (pose && own) {
         // it goes where it goes in the drawing, whatever turns and scales what is around it
@@ -311,8 +382,9 @@ class Scenery {
           g.rect(own.x - 1, own.y + own.h * (1 - pose.level), own.w + 2, own.h * pose.level + 1);
           g.clip();
         }
+        if (part.shadow && pose.level >= 0.999) this.shade(part, drawn, pose.turn);
         if (pose.glow > 0.01) this.halo(part, pose.glow);
-      }
+      } else if (part.shadow) this.shade(part, drawn);
       g.transform(...part.at);
       if (part.clip?.length) {
         g.beginPath();
@@ -320,7 +392,7 @@ class Scenery {
         g.clip();
       }
       if (part.light) this.shine(part, own);
-      if (part.kind === "shape") this.shape(part, drawn, tint, flows);
+      if (part.kind === "shape") this.shape(part, drawn, tint, flows, top);
       else if (part.kind === "text") this.words(part, drawn, tint);
       else if (part.kind === "image") {
         const picture = this.pictures.get(part.file!);
@@ -334,7 +406,7 @@ class Scenery {
           const long = this.plan.long.get(inner) ?? 0;
           const share = drawn >= 1 ? 1 : Math.max(0, Math.min(1, (drawn * all * 1.12 - before) / Math.max(long, all * 0.04)));
           before += long;
-          if (share > 0) this.part(inner, { drawn: share, tint, flows });
+          if (share > 0) this.part(inner, { drawn: share, tint, flows, top });
         }
       }
     });
@@ -344,7 +416,7 @@ class Scenery {
   base = 1;
   pictures: View["pictures"] = new Map();
 
-  private shape(part: Part, drawn: number, tint: { color: string; share: number } | undefined, flows: Pose["flows"]): void {
+  private shape(part: Part, drawn: number, tint: { color: string; share: number } | undefined, flows: Pose["flows"], top?: number): void {
     const { pen } = this;
     const { g } = pen;
     const { style, steps, heads } = part;
@@ -352,29 +424,39 @@ class Scenery {
     const [fill, line] = [this.color(style.fill, box, tint), this.color(style.stroke, box, tint)];
     [g.lineCap, g.lineJoin] = [style.cap, style.join];
     const faint = (share: number, draw: () => void) => (share > 0.004 ? pen.put(0, 0, { a: Math.min(1, share) }, draw) : undefined);
+    const solid = materialOf(style.fill);
     if (fill) faint(style.filled * (drawn >= 1 ? 1 : line ? Math.max(0, drawn - 0.55) / 0.45 : drawn), () => {
       this.trace(steps);
       g.fillStyle = fill;
       g.fill(style.evenodd ? "evenodd" : "nonzero");
+      if (solid && box) this.grain(solid, part, box, tint, top);
     });
     if (line && style.width > 0) faint(style.stroked, () => {
-      g.strokeStyle = line;
-      g.lineWidth = style.width;
-      g.setLineDash(style.dash);
-      if (drawn >= 1 && !heads.some(Boolean)) {
-        this.trace(steps);
-        g.stroke();
-      } else {
-        const lines = this.partly(flat(steps), drawn);
-        const ends: [Point[], boolean][] = [[lines[0]?.slice(0, 14).reverse() ?? [], heads[0]], [lines.at(-1)?.slice(-14) ?? [], heads[1]]];
-        const back = ends.map(([, has]) => (has ? style.width * 1.6 : 0));
-        const long = lines.reduce((sum, points) => sum + longOf(points), 0) || 1;
-        this.stroke(back.some(Boolean) ? this.partly(lines, Math.max(0.02, 1 - back[1] / long), Math.min(0.9, back[0] / long)) : lines);
-        g.setLineDash([]);
-        for (const [points, has] of ends) if (has && points.length > 1) this.head(points, style.width, line);
+      const lines = drawn >= 1 && !heads.some(Boolean) ? undefined : this.partly(flat(steps), drawn);
+      const ends: [Point[], boolean][] = [[lines?.[0]?.slice(0, 14).reverse() ?? [], heads[0]], [lines?.at(-1)?.slice(-14) ?? [], heads[1]]];
+      const back = ends.map(([, has]) => (has ? style.width * 1.6 : 0));
+      const long = lines?.reduce((sum, points) => sum + longOf(points), 0) || 1;
+      const tube = this.tube(style.stroke, style.width, line, tint);
+      const { layer } = pen;
+      for (const [i, [share, color, up]] of tube.entries()) {
+        // the light on it is no line of its own
+        if (i) pen.layer = "scenery";
+        g.strokeStyle = color;
+        g.lineWidth = style.width * share;
+        g.setLineDash(style.dash);
+        g.save();
+        g.translate(-style.width * up * 0.7, -style.width * up);
+        if (!lines) {
+          this.trace(steps);
+          g.stroke();
+        } else this.stroke(back.some(Boolean) ? this.partly(lines, Math.max(0.02, 1 - back[1] / long), Math.min(0.9, back[0] / long)) : lines);
+        g.restore();
       }
+      pen.layer = layer;
       g.setLineDash([]);
-      for (const { t, until, back } of flows) this.flow(drawn >= 1 ? flat(steps) : this.partly(flat(steps), drawn), style.width, line, t, until, back);
+      const plain = tube[Math.min(1, tube.length - 1)][1];
+      for (const [points, has] of ends) if (has && points.length > 1) this.head(points, style.width, plain);
+      for (const { t, until, back } of flows) this.flow(drawn >= 1 ? flat(steps) : this.partly(flat(steps), drawn), style.width, plain, t, until, back);
     });
   }
 
@@ -416,7 +498,8 @@ class Scenery {
     });
   }
 
-  private words(part: Part, drawn: number, tint?: { color: string; share: number }): void {
+  /** `edge`: only the light around the letters, this wide, and behind an emoji. */
+  private words(part: Part, drawn: number, tint?: { color: string; share: number }, edge = 0): void {
     const { pen } = this;
     const { style } = part;
     const wide = measure(pen);
@@ -428,17 +511,93 @@ class Scenery {
         const w = wide(text, style);
         const left = style.anchor === "left" ? x : style.anchor === "center" ? x - w / 2 : x - w;
         const line = y - style.size * 0.35;
+        if (edge) {
+          if (icon) this.aura(left + style.size / 2, rest ? line : y - style.size * 0.38, style.size * 0.86);
+          if (rest) pen.text(rest, left + (icon ? style.size * 1.25 : 0), line, { size: style.size, weight: style.weight, family: familyOf(style, pen.look), color: pen.look.mark, edge: Math.min(edge, style.size * 0.2) });
+          continue;
+        }
         if (icon) pen.icon(icon, left + style.size / 2, rest ? line : y - style.size * 0.38, style.size * (rest ? 1.1 : 1));
         if (rest) pen.text(rest, left + (icon ? style.size * 1.25 : 0), line, { size: style.size, weight: style.weight, family: familyOf(style, pen.look), color: String(color) });
       }
     });
   }
 
-  /** An edge of light around all of a part. */
+  /** The shadow of a part on what is behind it: five faint outlines pass for a blur at a hundredth of its cost. What has no outline, an emoji,
+   *  has one on the ground. `turn`: how it is turned just now, for a shadow falls down all the same. */
+  private shade(part: Part, drawn: number, turn = 0): void {
+    const { pen } = this;
+    const { g } = pen;
+    const layer = pen.layer;
+    pen.layer = "scenery";
+    const far = part.shadow;
+    const way = (turn * Math.PI) / 180;
+    let wide = 0;
+    /** The ground below an emoji. */
+    const stand = (one: Part) => {
+      if (one.hidden || (one !== part && this.items.has(one.id) && this.pose(one)?.a === 0)) return;
+      g.save();
+      g.transform(...one.at);
+      const { anchor, size } = one.style;
+      for (const { text, x, y } of one.lines) if (takeIcon(text)[0]) for (let i = 1; i <= 3; i++) {
+        g.beginPath();
+        g.ellipse(anchor === "left" ? x + size / 2 : anchor === "center" ? x : x - size / 2, y + size * 0.05, size * (0.26 + 0.07 * i), size * (0.035 + 0.02 * i), 0, 0, Math.PI * 2);
+        g.fillStyle = `rgba(0,0,0,${0.1 * drawn})`;
+        g.fill();
+      }
+      one.parts.forEach(stand);
+      g.restore();
+    };
+    /** All of it is one outline, so that nothing is darker where two shapes lie on each other. */
+    const add = (one: Part) => {
+      if (one.hidden || (one !== part && this.items.has(one.id) && this.pose(one)?.a === 0)) return;
+      g.save();
+      g.transform(...one.at);
+      if (one.kind === "shape" && one.style.fill !== "none") this.trail(one.steps);
+      else if (one.kind === "shape" && one.style.stroke !== "none") {
+        wide = Math.max(wide, one.style.width);
+        this.trail(one.steps);
+      }
+      one.parts.forEach(add);
+      g.restore();
+    };
+    if (!shaped(part)) {
+      stand(part);
+      pen.layer = layer;
+      return;
+    }
+    g.save();
+    g.beginPath();
+    g.translate(Math.sin(way) * far * 0.6, Math.cos(way) * far * 0.6);
+    add(part);
+    [g.lineJoin, g.lineCap, g.strokeStyle, g.fillStyle] = ["round", "round", "rgba(0,0,0,0.05)", "rgba(0,0,0,0.05)"];
+    pen.put(0, 0, { a: drawn }, () => {
+      for (let i = 1; i <= 5; i++) {
+        g.lineWidth = wide + far * 0.32 * i;
+        g.stroke();
+        if (!wide) g.fill();
+      }
+    });
+    g.restore();
+    pen.layer = layer;
+  }
+
+  /** Light behind something without an edge of its own. */
+  private aura(x: number, y: number, r: number): void {
+    const { g, look } = this.pen;
+    const fill = g.createRadialGradient(x, y, r * 0.35, x, y, r);
+    for (const [at, share] of [[0, 0.8], [0.6, 0.45], [1, 0]] as const) fill.addColorStop(at, `${look.mark}${Math.round(share * 255).toString(16).padStart(2, "0")}`);
+    g.fillStyle = fill;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+
+  /** An edge of light around all of a part. It is no line of the drawing, and runs through nothing. */
   private halo(part: Part, glow: number): void {
     const { pen } = this;
     const { g, look } = pen;
+    const layer = pen.layer;
+    pen.layer = "scenery";
     const wide = 9 * (this.drawing.view.w / 1920);
+    const edged = shaped(part);
     pen.put(0, 0, { a: glow }, () => {
       for (const [more, a] of [[wide * 2.1, 0.22], [wide, 0.9]] as const) pen.put(0, 0, { a }, () => {
         const walk = (one: Part) => {
@@ -453,10 +612,13 @@ class Scenery {
             g.lineWidth = (one.style.stroke === "none" ? 0 : one.style.width) + (more * 2) / own;
             this.trace(one.steps);
             g.stroke();
-          } else if (one.kind !== "group") {
+          } else if (one.kind === "text" && !edged) pen.put(0, 0, { a: more > wide ? 1 : 0.4 }, () => this.words(one, 1, undefined, (more * 1.4) / own));
+          else if (one.kind === "image" && !edged) {
             const box = boxOf({ ...one, at: STILL }, measure(pen));
             g.lineWidth = (more * 2) / own;
-            if (box) g.strokeRect(box.x - wide, box.y - wide, box.w + wide * 2, box.h + wide * 2);
+            g.beginPath();
+            if (box) g.roundRect(box.x - wide, box.y - wide, box.w + wide * 2, box.h + wide * 2, Math.min(box.w, box.h) * 0.2);
+            g.stroke();
           }
           one.parts.forEach(walk);
           g.restore();
@@ -464,6 +626,7 @@ class Scenery {
         walk(part);
       });
     });
+    pen.layer = layer;
   }
 
   /** Light that a part gives off. */

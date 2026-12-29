@@ -1,6 +1,7 @@
 // Reads the part of SVG that people draw with, as a tree whose named parts can move by themselves. What it leaves out is said with its line, so
 // that nothing is missing from a picture without anybody knowing. Two things are easier than in a browser: colours may have the names of the look
 // ("hi", "ink"), and what a line lacks to be seen (a colour, a width) it gets.
+import { MATERIALS, materialOf } from "./materials.ts";
 import type { Point } from "./pen.ts";
 import { nearest } from "./problems.ts";
 import type { Rect } from "./types.ts";
@@ -49,6 +50,8 @@ export interface Part {
   hidden: boolean;
   /** It shines: how far. */
   light: number;
+  /** How far it stands out from what is behind it: its shadow. */
+  shadow: number;
   /** How much of it is there at first, from its foot up: 1 is all of it. */
   level: number;
   /** What it turns and grows around, in its own units, if that is not its middle. */
@@ -207,9 +210,9 @@ const COLORS = "aliceblue antiquewhite aqua aquamarine azure beige bisque black 
 /** What to write instead of a colour that nobody knows, or nothing if it is one. */
 export function wrongColor(name: string): string {
   const base = name.trim().toLowerCase().replace(/-(?:light|dark|soft)$/, "");
-  if (/^(?:none|transparent|inherit|currentcolor)$/.test(base) || /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/.test(base) || /^[a-z-]+\(.*\)$/.test(base) || TONES.includes(base) || COLORS.includes(base)) return "";
-  const like = nearest(base, [...TONES, ...COLORS]);
-  return `${like ? `${like}, or ` : ""}a colour of the look: ${TONES.slice(0, 11).join(" ")}, each also as hi-light, hi-dark, hi-soft; or #RRGGBB`;
+  if (/^(?:none|transparent|inherit|currentcolor)$/.test(base) || /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/.test(base) || /^[a-z-]+\(.*\)$/.test(base) || TONES.includes(base) || COLORS.includes(base) || materialOf(base)) return "";
+  const like = nearest(base, [...TONES, ...COLORS, ...Object.keys(MATERIALS)]);
+  return `${like ? `${like}, or ` : ""}a colour of the look: ${TONES.slice(0, 11).join(" ")}, each also as hi-light, hi-dark, hi-soft; what it is made of: ${Object.keys(MATERIALS).join(" ")}; or #RRGGBB`;
 }
 
 /** Tags that say something about the drawing and are none of it, and those that this does not draw. */
@@ -296,7 +299,7 @@ export function readSvg(source: string, first: number, slips: Slip[]): Drawing |
     const style = styled(own, from);
     const part: Part = {
       id: own.id ?? "", line: tag.line, kind: "group", at: moved(own.transform), alpha: Number.isNaN(parseFloat(own.opacity)) ? 1 : parseFloat(own.opacity), style, parts: [], steps: [], heads: [false, false], lines: [],
-      depth: Number(own.depth ?? own["data-depth"]) || 1, light: Number(own.light ?? own["data-light"]) || 0, level: own.level === undefined ? 1 : parseFloat(own.level) / (parseFloat(own.level) > 1 || /%/.test(own.level) ? 100 : 1), hidden: own.display === "none" || own.visibility === "hidden",
+      depth: Number(own.depth ?? own["data-depth"]) || 1, light: Number(own.light ?? own["data-light"]) || 0, shadow: own.shadow === undefined || /^(?:no|none|off|0)$/i.test(own.shadow) ? 0 : parseFloat(own.shadow) || 16, level: own.level === undefined ? 1 : parseFloat(own.level) / (parseFloat(own.level) > 1 || /%/.test(own.level) ? 100 : 1), hidden: own.display === "none" || own.visibility === "hidden",
     };
     const hub = numbers(own["transform-origin"]);
     if (hub.length > 1) part.hub = [hub[0], hub[1]];

@@ -4,6 +4,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { brightness, createSurface } from "./canvas.ts";
 import { happens } from "./camera.ts";
+import { namesIn } from "./cinema.ts";
 import { type Composer, captioned, iconsIn } from "./compose.ts";
 import { rests } from "./dial.ts";
 import { hasIcon, iconLike } from "./icons.ts";
@@ -34,6 +35,7 @@ import type { Plan } from "./timeline.ts";
 import { sharesOf } from "./scenes/dots.ts";
 import { sizeOf } from "./scenes/size.ts";
 import { lintSources } from "./sources.ts";
+import type { Part } from "./svg.ts";
 import { formulaOf } from "./tex.ts";
 import { clock } from "./numbers.ts";
 import { type Mark, Watch, crossing, outside, place, within } from "./watch.ts";
@@ -103,6 +105,11 @@ const talks = ({ spoken: [from, to], clip, prose }: Scene) => to - from - [...pr
 export function lintStory(video: Video, plan: Plan, problems: Problems, leeway = 1): void {
   lintSources(video, problems);
   lintSettled(video, plan.duration, leeway, problems);
+  for (const { kind, items, end } of video.scenes) if (kind === "drawing") for (const { target, acts } of items) for (const { t, long = 0, line, verb } of acts) {
+    // the end of a film is held, and that of a scene fades into the next one
+    const left = end - t;
+    if (long * leeway > left + 0.3) problems.warn("rush", line, `"${target}: ${verb}" takes ${long} s, and the scene is over ${left.toFixed(1)} s after it`, "put the mark at an earlier word, give it less time, or hold the scene with hold: 2");
+  }
   lintLater(video, problems, leeway);
   const { scenes, settings } = video;
   const { duration } = plan;
@@ -379,7 +386,16 @@ export function lintPicture(composer: Composer, problems: Problems): void {
     composer.plain = false;
   }
   lintCamera(composer, problems);
-  for (const scene of composer.view.video.scenes) lintStopped(scene, problems);
+  const { scenes } = composer.view.video;
+  for (const scene of scenes) {
+    const { entry } = scene;
+    const before = scenes[scene.index - 1];
+    if (entry?.text && !composer.finds(scene)) {
+      if (entry.on) problems.warn("unseen", scene.line, `enter: "${entry.text}" is not in the picture yet when the scene begins`, "name something that is there from the start");
+      else problems.error("option", scene.line, `enter: nothing is called "${entry.text}"`, [before && `in the scene before: ${namesIn(before)}`, entry.way !== "zoom" && `in this one: ${namesIn(scene)}`, "or a word that can be read there"].filter(Boolean).join("; "));
+    }
+    lintStopped(scene, problems);
+  }
 }
 
 /** What comes or happens while the picture stands still, or while something else is shown again. */
@@ -450,10 +466,12 @@ function lintScenes(composer: Composer, watch: Watch, problems: Problems): void 
     const slip = places && misread(scene, (item) => item.kept?.value ?? (places.get(item)?.at as { text?: string } | undefined)?.text ?? "");
     if (slip) problems.warn("page", slip.item.line, `the voice says "${slip.said}", but ${slip.item.target} shows "${slip.there}"`, "say what stands there, or mark the place that you mean");
     const told = scene.home ? there : new Set<string>();
-    const tell = (code: string, key: string, t: number, message: string, fix: string) => {
+    /** `text`: the words that it is about, for whoever wants to find them. */
+    const tell = (code: string, key: string, t: number, message: string, fix: string, text = "") => {
       if (known(code, key)) return;
       told.add(code + key);
-      problems.warn(code, scene.line, `${message} at ${clock(t)}`, fix);
+      const { line, file } = writtenAt(scene, text);
+      problems.warn(code, line, `${message} at ${clock(t)}${file ? ` (${file})` : ""}`, fix);
     };
     /** Whether it has been told, or as much has been told of its kind as anybody wants to hear. */
     const known = (code: string, key: string) => told.has(code + key) || [...told].filter((x) => x.startsWith(code)).length >= 3;
@@ -487,10 +505,10 @@ function lintScenes(composer: Composer, watch: Watch, problems: Problems): void 
       const texts = seen.filter((d) => d.kind === "text" && d.layer !== "caption");
       for (const d of texts) {
         const least = /^(code|terminal)$/.test(d.layer) ? 23 : 25.5;
-        if (d.cut) tell("cut", d.layer, t, `${quote(d.text)} does not fit its place`, "shorten it");
-        if (d.size < least && d.layer !== "address" && /\p{L}/u.test(d.text)) tell("small", d.layer, t, `${quote(d.text)} is ${Math.round(d.size)} px high`, /^(code|terminal)$/.test(d.layer) ? "show fewer or shorter lines" : "fewer items or shorter text");
+        if (d.cut) tell("cut", d.layer, t, `${quote(d.text)} does not fit its place`, "shorten it", d.text);
+        if (d.size < least && d.layer !== "address" && /\p{L}/u.test(d.text)) tell("small", d.layer, t, `${quote(d.text)} is ${Math.round(d.size)} px high`, /^(code|terminal)$/.test(d.layer) ? "show fewer or shorter lines" : "fewer items or shorter text", d.text);
         if (walking.has(d.layer)) continue;
-        if (d.x < 4 || d.y < 4 || d.x + d.w > pen.W - 4 || d.y + d.h > (captions ? floor : pen.H - 4)) tell("outside", d.text, t, `${quote(d.text)} ${captions && d.y + d.h > floor ? "runs under the caption" : "leaves the picture"}`, "move it, or make it smaller");
+        if (d.x < 4 || d.y < 4 || d.x + d.w > pen.W - 4 || d.y + d.h > (captions ? floor : pen.H - 4)) tell("outside", d.text, t, `${quote(d.text)} ${captions && d.y + d.h > floor ? "runs under the caption" : "leaves the picture"}`, "move it, or make it smaller", d.text);
         for (const other of seen) {
           if (other === d || other.layer === d.layer || `${other.layer} badge` === d.layer || walking.has(other.layer) || other.layer === "caption" || (other.kind === "text" && other.text < d.text)) continue;
           // a word on a card that belongs to something else, or two words on each other
@@ -498,14 +516,14 @@ function lintScenes(composer: Composer, watch: Watch, problems: Problems): void 
           // a picture behind a word leaves it readable, and for one in front of it there is a closer look
           if (other.kind === "icon" && other.after > d.after) continue;
           const limit = other.kind === "text" ? 0.1 : other.kind === "icon" ? 0.3 : d.layer.startsWith("arrow") ? 0.04 : 0.25;
-          if (share > limit && !nested(d, other)) tell("overlap", [d.layer, other.layer].sort().join(), t, `${quote(d.text)} lies on ${other.text ? quote(other.text) : `the box of ${other.layer}`}`, "move one of them, or shorten the text");
+          if (share > limit && !nested(d, other)) tell("overlap", [d.layer, other.layer].sort().join(), t, `${quote(d.text)} lies on ${other.text ? quote(other.text) : `the box of ${other.layer}`}`, "move one of them, or shorten the text", d.text);
         }
       }
       // what only passes by is seen at one of two moments
       const found = slips(composer, watch, scene, t, walking).filter(({ code, key }) => !known(code, key));
       const later = Math.min(scene.end - 0.06, t + 0.45);
       const still = found.length ? slips(composer, watch, scene, later > t + 0.2 ? later : t - 0.45, walking) : [];
-      for (const { code, key, message, fix } of found) if (still.some((x) => x.code === code && x.key === key)) tell(code, key, t, message, fix);
+      for (const { code, key, message, fix, text } of found) if (still.some((x) => x.code === code && x.key === key)) tell(code, key, t, message, fix, text);
       const read = texts.filter((d) => !/^(code|terminal|address|source)$/.test(d.layer));
       // of several pictures that a viewer chooses from, one is read
       const each = scene.parts?.map((part) => read.filter((d) => meet(d, part) > d.w * d.h * 0.5)) ?? [read];
@@ -521,7 +539,16 @@ function lintScenes(composer: Composer, watch: Watch, problems: Problems): void 
 /** A chip or a bubble brings its own background, so it may lie on a picture. */
 const nested = (d: Drawn, other: Drawn) => /^(bubble|label|world|heading)/.test(d.layer) && other.kind !== "text" && /^bubble/.test(d.layer);
 
-interface Slip { code: string; key: string; message: string; fix: string }
+interface Slip { code: string; key: string; message: string; fix: string; text: string }
+
+/** Where the author has written some words that are seen in the picture: in the drawing, or as an item, or else somewhere in the scene. */
+function writtenAt({ drawing, opts, items, line }: Scene, text: string): { line: number; file?: string } {
+  const same = (words: string) => Boolean(text.trim()) && words.replace(/\s+/g, " ").trim() === text.trim();
+  const texts = (part: Part): Part[] => (part.kind === "text" ? [part] : part.parts.flatMap(texts));
+  const drawn = drawing && texts(drawing.root).find(({ lines }) => lines.some((one) => same(one.text)));
+  if (drawn) return opts.file ? { line, file: `${opts.file}:${drawn.line}` } : { line: drawn.line };
+  return { line: items.find(({ label, detail }) => same(label) || same(detail))?.line ?? line };
+}
 
 /** From here on the edge of a box is seen: the largest difference in red, green or blue. */
 const SEEN = 20;
@@ -549,7 +576,7 @@ function slips(composer: Composer, watch: Watch, scene: Scene, t: number, moving
   const open = (d: Drawn) => !d.window || meet(d, d.window) > d.w * d.h * 0.6;
   const texts = drawn.filter((d) => d.kind === "text" && d.alpha > 0.45 && open(d) && !/^(scenery|caption)$/.test(d.layer) && !moving.has(d.layer) && /[\p{L}\p{N}]/u.test(d.text));
   const found: Slip[] = [];
-  const add = (code: string, d: Drawn, message: string, fix: string) => found.push({ code, key: d.text.replace(/\d+/g, "#"), message, fix });
+  const add = (code: string, d: Drawn, message: string, fix: string) => found.push({ code, key: d.text.replace(/\d+/g, "#"), message, fix, text: d.text });
   /** The dots of the picture on a part of a text. */
   const dots = (d: Drawn, from: number, to: number, top: number, foot: number): number[] => {
     const [cols, rows] = [Math.max(2, Math.ceil(d.w * (to - from) * pen.S)), Math.max(2, Math.ceil(d.h * (foot - top) * pen.S))];

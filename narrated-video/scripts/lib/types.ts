@@ -8,7 +8,7 @@ import type { Drawing } from "./svg.ts";
 export interface Rect { x: number; y: number; w: number; h: number }
 
 /** `{Cook: hop}` in the narration: something an item does at the next word. */
-export interface Act { verb: string; arg: string; t: number; line: number; /** {Thief: into Door}: goes to its middle, and is gone. */ inside?: boolean; /** {Key: to the left of Ana} */ side?: -1 | 1; /** Boards: its place among the marks of the scene, for what happens at the same word. */ n?: number }
+export interface Act { verb: string; arg: string; t: number; line: number; /** {Thief: into Door}: goes to its middle, and is gone. */ inside?: boolean; /** {Key: to the left of Ana} */ side?: -1 | 1; /** Boards: its place among the marks of the scene, for what happens at the same word. */ n?: number; /** How many seconds it takes, if the mark says so: {boat: by 0,-300 in 4 s}. */ long?: number }
 
 /** A moment of another scene that is shown again: from `from` on, until it rests at `t`. */
 export interface Echo { of: number; from: number; t: number; /** Whom it is about. */ name?: string; icon?: string }
@@ -91,7 +91,7 @@ export interface Item {
   target?: string;
   /** Drawings: on which side of it its name stands, if the script says so, and what it does when it is named. */
   place?: string;
-  deed?: { verb: string; arg: string };
+  deed?: { verb: string; arg: string; long?: number };
   /** Changes: where the old rule sends it and where the new one does, when it is named under the new rule, and when it goes. */
   move?: { from: number; to: number; lit: number; t: number };
   /** Choices: what it costs in each case, how much too much that is, and the most of that. */
@@ -356,7 +356,7 @@ export type Cut = "cut" | "whip" | "snap";
 /** From one scene to the next. `on`: what it opens on or goes into, and `text`: as the script calls it. */
 export interface Turn { way: "cut" | "dissolve" | "black" | "wipe" | "slide" | "iris" | "whip" | "zoom" | "star" | "clock" | "ripple" | "static"; side?: "left" | "right" | "up" | "down"; text?: string; on?: Item }
 
-export interface Mark { scene: number; item: Item | null; verb: string; arg: string; line: number; inside?: boolean; side?: -1 | 1; also?: Item[]; how?: Cut; direction?: Omit<Direction, "t"> }
+export interface Mark { scene: number; item: Item | null; verb: string; arg: string; line: number; long?: number; inside?: boolean; side?: -1 | 1; also?: Item[]; how?: Cut; direction?: Omit<Direction, "t"> }
 
 export interface Settings {
   title: string;

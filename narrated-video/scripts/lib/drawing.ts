@@ -6,7 +6,7 @@ import { takeIcon } from "./loose.ts";
 import { absent } from "./paths.ts";
 import { type Problems, nearest } from "./problems.ts";
 import { type Drawing, type Part, type Slip, TONES, boxOf, readSvg, wrongColor } from "./svg.ts";
-import type { Item, Scene } from "./types.ts";
+import type { Act, Item, Scene } from "./types.ts";
 
 /** What {part: verb} can do to a part of a drawing, and how it is written if there is more to say. */
 export const DEEDS: Record<string, string> = {
@@ -43,7 +43,7 @@ export function readDrawing(scene: Scene, dir: string, problems: Problems, last?
     const id = called(item.target!);
     if (!id) problems.error("item", item.line, `the drawing has no part "${item.target}"`, `its parts: ${ids.join(", ") || "none: give what you speak of an id"}`);
     else {
-      [item.target, item.label] = [id, item.label || wordsOf(id)];
+      [item.target, item.label, item.hidden] = [id, item.label || wordsOf(id), drawing.named.get(id)!.hidden];
       if (!boxOf(drawing.named.get(id)!, () => 1)) problems.error("item", item.line, `there is nothing to see in "${id}", so its name would stand beside nothing`, "draw something in it, or name another part");
     }
   }
@@ -51,21 +51,37 @@ export function readDrawing(scene: Scene, dir: string, problems: Problems, last?
   for (const { file: picture, line } of last ? [] : missing(drawing.root)) if (picture && !existsSync(resolve(dir, picture))) problems.error("file", file ? scene.line : line, `${file ? `${file}:${line}: ` : ""}${absent(dir, picture)}`);
   // what no line speaks of can still be named by a mark, and lights up when it is said
   for (const id of ids) if (!scene.items.some(({ target }) => target === id)) {
-    scene.items.push({ line: scene.line, icon: "", label: wordsOf(id), detail: "", size: 1, count: 1, hidden: false, nth: -1, cue: 0, said: "", heard: NaN, marked: false, acts: [], verb: "part", target: id });
+    scene.items.push({ line: scene.line, icon: "", label: wordsOf(id), detail: "", size: 1, count: 1, hidden: drawing.named.get(id)!.hidden, nth: -1, cue: 0, said: "", heard: NaN, marked: false, acts: [], verb: "part", target: id });
   }
+  for (const id of ids) drawing.named.get(id)!.hidden = false;
 }
 
 /** The lines of a part: what something can move along. */
 export const tracksOf = (part: Part): Part[] => (part.kind === "shape" ? [part] : part.parts.flatMap(tracksOf));
 
+/** What can be told how long it takes: {water: level 80% in 4 s}. */
+const TIMED = /^(?:show|hide|draw|to|by|along|turn|level|color|becomes|grow|shrink|dim)$/;
+const LONGEST = 30;
+
+type Asked = { verb: string; arg: string; /** Seconds, if the mark says so. */ long?: number } | { wrong: string; fix: string };
+
 /** What a mark asks of a part, or what is wrong with it. */
-export function askPart(scene: Scene, item: Item, action: string, find: (name: string) => Item | undefined): { verb: string; arg: string } | { wrong: string; fix: string } {
-  const [, first = "", rest = ""] = /^([\p{L}-]+)\s*(.*)$/su.exec(action.trim()) ?? [];
+export function askPart(scene: Scene, item: Item, action: string, find: (name: string) => Item | undefined): Asked {
+  const [, first = "", all = ""] = /^([\p{L}-]+)\s*(.*)$/su.exec(action.trim()) ?? [];
   const word = first.toLowerCase();
   const verb = Object.hasOwn(DEEDS, word) ? word : SAME[word] ?? "";
+  const [, rest = all, time, slowly, after = ""] = (verb !== "say" && /^(.*?)\s*(?:\b(?:in|over|within|for|during)\s+([\d.]+)\s*(?:s|secs?|seconds?)|\b(slowly))(\s+back(?:wards)?)?$/is.exec(all)) || [];
+  const long = Number(time) || (slowly ? 4 : undefined);
+  if (long && verb && !TIMED.test(verb)) return { wrong: `"${verb}" takes no time`, fix: /^(?:spin|flow)$/.test(verb) ? `{${item.target}: ${verb}}, and later {${item.target}: stop}` : `{${item.target}: ${`${verb} ${rest}`.trim()}}` };
+  if (long && long > LONGEST) return { wrong: `${long} s is longer than anybody watches one movement`, fix: `up to ${LONGEST} s` };
+  const asked = askDeed(scene, item, { first, word, verb, rest: `${rest}${after}` }, find);
+  return "wrong" in asked || !long ? asked : { ...asked, long };
+}
+
+function askDeed(scene: Scene, item: Item, { first, word, verb, rest }: { first: string; word: string; verb: string; rest: string }, find: (name: string) => Item | undefined): Asked {
   let arg = rest.trim();
   const like = (what: string) => ({ wrong: what, fix: `like ${DEEDS[verb] || `{${item.target}: ${verb}}`}` });
-  if (!verb) return { wrong: `no action "${first || action}"`, fix: `actions: ${nearest(word, Object.keys(DEEDS)) || Object.keys(DEEDS).join(" ")}` };
+  if (!verb) return { wrong: `no action "${first || rest}"`, fix: `actions: ${nearest(word, Object.keys(DEEDS)) || Object.keys(DEEDS).join(" ")}` };
   const parts = () => `its parts: ${scene.items.flatMap(({ target }) => target ?? []).join(", ")}`;
   if (word === "red" || word === "green") arg = word === "red" ? "bad" : "good";
   if (word === "empty") arg = "0";
@@ -84,7 +100,7 @@ export function askPart(scene: Scene, item: Item, action: string, find: (name: s
     const other = find(name) ?? (long ? find(`${name} ${long}`) : undefined);
     if (!other || other === item) return { wrong: `"${name}" is no other part`, fix: parts() };
     if (verb === "along" && !tracksOf(scene.drawing!.named.get(other.target!)!).length) return { wrong: `"${other.target}" has no line to follow`, fix: "name a path or a line" };
-    return { verb, arg: verb === "becomes" ? other.target! : [other.target, long && find(name) ? long : "", back ? "back" : ""].filter(Boolean).join("|") };
+    return { verb, arg: verb === "becomes" ? other.target! : [other.target, back ? "back" : ""].filter(Boolean).join("|"), ...(long && find(name) && { long: Number(long) }) };
   }
   if (verb === "turn" || verb === "level") {
     const [, amount, unit] = /^(?:to\s+|by\s+)?([+-]?[\d.]+)\s*(%|°|deg(?:rees)?)?$/i.exec(arg) ?? [];
@@ -117,10 +133,30 @@ export function takePart(parts: string[]): { target: string; side: string; deed:
   return { target: front.trim(), side: word === "top" ? "above" : word === "bottom" ? "below" : word, deed, label: parts[1] ?? "", detail: parts[2] ?? "" };
 }
 
-/** Whether a part waits for a mark that brings it in, and the first of those. */
+/** What brings a part in, and what takes it away. */
+const [IN, OUT] = [/^(?:show|draw|comes)$/, /^(?:hide|becomes)$/];
+const change = ({ acts }: Pick<Item, "acts">): Act | undefined => acts.find(({ verb }) => IN.test(verb) || OUT.test(verb));
+/** Whether a part waits for a mark that brings it in, and when that is. */
 export const comesAt = (item: Item): number | undefined => {
-  const first = item.acts.find(({ verb }) => /^(?:show|draw|hide)$/.test(verb));
-  return first && first.verb !== "hide" ? first.t : undefined;
+  const first = change(item);
+  return first && IN.test(first.verb) ? first.t : !first && item.hidden ? Infinity : undefined;
 };
+
+/** Lets something happen to an item. Where a part of a drawing becomes another one, that one comes. */
+export function happen({ kind, items }: Scene, item: Item, act: Act): void {
+  item.acts.push(act);
+  if (kind === "drawing" && act.verb === "becomes") items.find(({ target }) => target === act.arg)?.acts.push({ ...act, verb: "comes", arg: item.target! });
+}
+
+/** What a later visit brings in, such as a gate that stands open then, is not there before. */
+export function awaitParts(scenes: Scene[]): void {
+  for (const { home, kind, items } of scenes) if (home && kind === "drawing") for (const item of items) {
+    const first = change(item) ?? item.deed;
+    if (!first || !IN.test(first.verb)) continue;
+    const before: Item[] = [];
+    for (let was = item.was; was; was = was.was) before.push(was);
+    if (before.every((was) => !change(was) && !was.deed)) for (const was of before) was.hidden = true;
+  }
+}
 /** The drawing as the script has it. */
 export type { Drawing };

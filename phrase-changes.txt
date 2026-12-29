@@ -37,8 +37,11 @@
 +AppKit
 +AppleScript
 +artifactOf
++asBefore
++askDeed
 +askPart
 +atEnd
++awaitParts
 +betweenParagraphs
 +BigInt
 +BitLocker
@@ -60,8 +63,10 @@
 +CloudFront
 +comeBack
 +comesAt
++comesElsewhere
 +comesIn
 +comesLater
+-comesLater
 +comesWhole
 +createReadStream
 +creditsOf
@@ -107,6 +112,7 @@
 +heatPump
 +historyIn
 +historyOf
++holdSame
 +homeIn
 +homeOf
 +HTMLAudioElement
@@ -154,6 +160,7 @@
 +MapKit
 +marksBehind
 +MarriageOfFigaro
++materialOf
 +mightAsk
 +missingTunes
 +mixFile
@@ -182,6 +189,7 @@
 +panelAim
 +partAt
 +partHtml
++partsSaid
 +pathOf
 +pausesOf
 +PeerGynt
@@ -265,6 +273,7 @@
 +thrownAt
 -toJSON
 +toneIn
++topOf
 +tracksIn
 +tracksOf
 +tuneFor
@@ -289,6 +298,7 @@
 +WorldClassMarches
 +writeBigUInt64BE
 +writeUInt32BE
++writtenAt
 +writtenBy
 +wrongColor
 +wˈɛbpAʤ

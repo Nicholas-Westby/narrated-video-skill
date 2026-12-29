@@ -1,7 +1,8 @@
 # Drawing a scene yourself
 
 The best pictures are made here: a thing that nobody has seen moving yet. It costs 20 to 150 lines of TypeScript, so
-first look whether a kind can show it (`nv help KIND`): values that change are a `board`, many alike things `dots`, times a
+first look whether a kind can show it (`nv help KIND`): a picture whose parts move, open, fill or light up is a `drawing`,
+without any code (`references/picture.md`), values that change are a `board`, many alike things `dots`, times a
 `race`, places an `atlas`, a formula is a `formula`. Captions, timing, lints and caching work as in every other scene.
 
 ```markdown
@@ -73,8 +74,8 @@ Write the thing itself once, around (0, 0): `const wheel = () => { pen.disc(0, 0
 ## Moments and values
 
 The names of your items stand, in quotes, wherever a time is asked for; so do "start" and "end" (of the scene) and "go + 0.5".
-Names of all scenes that share the file work. Only these calls tell the renderer how long a picture stays the same; for motion
-that never stops use `pen.clock.live() - scene.start`. No `Date`, no `Math.random` (but `lots(5)` from common.ts: `lot()`).
+Names of all scenes that share the file work: what comes in an earlier one has happened (`p` is 1), what comes in a later one has not (0).
+Only these calls tell the renderer how long a picture stays the same; for motion that never stops use `pen.clock.live() - scene.start`. No `Date`, no `Math.random` (but `lots(5)` from common.ts: `lot()`).
 
 - `pen.p("go", 0.5)` runs from 0 to 1 in half a second after that word, `pen.between("go", "lines")` from word to word,
   `pen.past("go")` is true from then on, `pen.when("go")` is the second, for sums. Eases: `linear`, `outCubic` (of `p`, if none is
@@ -96,8 +97,8 @@ in it.
 - **Shapes:** `disc(x, y, r, { fill, stroke, width, from, to })` (parts of a turn: 0 is the top, 0.25 the right), `shape(points, fill)`,
   `box(box, radius, fill, stroke, width)`, `bar(x, y, long, thick, color, "up")`, `card(box, { active })`, `fade(from, to, colors)` as a fill.
 - **Words:** `label("12 s", x, y, 64, { fit: 180, color })` one bold line around its middle, `text(text, x, y, { size, weight, color, align, family })` (y is
-  the middle of the line), `block(text, box, { size, min, lines, align, valign })` wraps and shrinks to fit, `chip(text, x, y, { icon })`,
-  `bubble(text, x, y, {})`. `digits(47176870)` from common.ts gives "47,176,870".
+  the middle of the line), `block(text, box, { size, min, lines, align, valign })` wraps and shrinks to fit, `chip(text, x, y, { size: 30, icon, fill, ink })` a word on a plate,
+  1.7 times as high as its `size`, `bubble(text, x, y, {})`. `digits(47176870)` from common.ts gives "47,176,870".
 - **Pictures:** `icon("🔒", x, y, size)`, `picture(image, box)`, `pixels(box, 560, 400, (x, y) => share, { color, key })` a picture whose every dot is computed.
 - **Together:** `put(x, y, { dx, dy, k, rot, a }, () => { ... })` moves, scales, turns and fades what is drawn inside, `enter("go")` gives the
   usual arrival for it, `clip(box, () => { ... })` shows only what lies in a box. `pen.g` is the plain 2D canvas.

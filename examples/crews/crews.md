@@ -2,6 +2,9 @@
 title: Who gets the hills?
 type: overview
 approach: engaging
+idea: Nobody got faster, we changed who got the hills
+format: mystery
+home: none
 look: print
 voice: confident-presenter
 sounds: off
@@ -52,6 +55,7 @@ the day.
 
 ## custom: Trade the routes
 module: crews.ts
+source: Example totals from the route rates
 dial: Flat parcels for Finch: 10, 20 {change}, 30, 40 {tie}, 50 {even}, 60 {beyond}, 70, 80, 90 {other}
 try: Can you find the tie? | 40
 

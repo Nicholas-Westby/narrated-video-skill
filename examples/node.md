@@ -2,6 +2,9 @@
 title: Node without admin rights
 type: tutorial
 approach: technical
+idea: The archive needs no admin rights
+format: three moves
+home: none
 ---
 
 ## title: Run Node without admin rights | On macOS and Linux, in under a minute

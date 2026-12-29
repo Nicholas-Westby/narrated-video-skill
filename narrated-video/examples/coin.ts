@@ -13,7 +13,8 @@ export const draw: DrawCustom = (pen, _scene, area) => {
   const r = tall ? Math.min(area.h / 9.6, area.w / 6.4) : Math.min(area.h / 6.3, area.w / 11);
   const [midX, midY] = [area.x + area.w / 2, area.y + area.h / 2];
   // the names are those of the script: between two of them the coin keeps step with the voice
-  const lap = (pen.between("release", "midway", "inOutSine") + pen.between("resume", "return", "inOutSine")) / 2;
+  // before that it is only nudged, there and back, to show what rolling means here
+  const lap = (pen.between("release", "midway", "inOutSine") + pen.between("resume", "return", "inOutSine")) / 2 + 0.045 * Math.sin(pen.p("nudge", 3.2, "inOutSine") * TURN);
   const [aside, wide, bend, fits] = [pen.p("track", 0.9, "inOutCubic"), pen.p("wide", 0.6), pen.p("bend", 2.2, "inOutSine"), pen.p("fits", 0.6)];
   const [x, y] = tall ? [midX, mix(midY + r, area.y + r * 3.1, aside)] : [mix(midX, area.x + r * 3.2, aside), midY];
   const at = (turn: number, far: number, [cx, cy]: Spot = [x, y]): Spot => [cx + Math.sin(turn * TURN) * far, cy - Math.cos(turn * TURN) * far];
@@ -37,7 +38,7 @@ export const draw: DrawCustom = (pen, _scene, area) => {
 
   pen.layer = "count";
   const turns = pen.past("return") ? 2 : pen.past("midway") ? 1 : 0;
-  const popped = pen.enter(turns === 2 ? "return" : turns ? "midway" : 0);
+  const popped = pen.enter(turns === 2 ? "return" : turns ? "midway" : "ask");
   const [countX, countY] = tall ? [midX, area.y + r] : [area.x + (area.w / 2 - r * 3) / 2, midY];
   if (aside < 1) pen.put(countX, countY, { ...popped, a: popped.a * (1 - aside) }, () => {
     pen.text(turns ? String(turns) : "?", countX, countY - 40, { size: 260, weight: 700, family: look.head, color: look.mark, align: "center" });

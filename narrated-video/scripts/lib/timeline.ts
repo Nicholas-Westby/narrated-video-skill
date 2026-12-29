@@ -10,9 +10,10 @@ import { setDial } from "./dial.ts";
 import { lengthOf } from "./effects.ts";
 import { longSaid } from "./day.ts";
 import { besides, sentence } from "./edit.ts";
-import { comesLater, isBack, resume } from "./home.ts";
+import { awaitParts, happen } from "./drawing.ts";
+import { comesElsewhere, isBack, resume } from "./home.ts";
 import { initials } from "./letter.ts";
-import { answers, countSaid, ends, follow, listen, matchItems, nameOf, says, touched, wordOf, written } from "./match.ts";
+import { answers, countSaid, ends, follow, listen, matchItems, nameOf, partsSaid, says, touched, wordOf, written } from "./match.ts";
 import { answerInSilence, knowInSilence, knownBy, matchClues, settleKnown, whenKnown } from "./know.ts";
 import { clock } from "./numbers.ts";
 import type { Problems } from "./problems.ts";
@@ -228,18 +229,19 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
     else if (mark.verb === "new") scene.change!.t = cue.t;
     else if (mark.verb === "view") scene.choice!.views.push({ t: cue.t, at: Number(mark.arg) });
     else if (scene.know && (mark.verb === "replay" || mark.verb === "cover" || mark.verb === "open")) scene.know[mark.verb] = cue.t;
-    else if (mark.verb === "turn") (scene.yours ??= []).push({ t: cue.t, end: NaN, label: mark.arg });
+    else if (mark.verb === "turn" && !item) (scene.yours ??= []).push({ t: cue.t, end: NaN, label: mark.arg });
     else if (mark.verb === "poster") scene.poster = cue.t;
     else if (mark.verb === "clock") scene.pins.push({ value: Number(mark.arg), t: cue.t });
     else if (mark.verb === "limit") scene.limit = cue.t;
     else if (mark.verb === "dial") scene.dial!.stops[Number(mark.arg)].t = cue.t;
     else if (!item) problems.warn("mark", mark.line, "{next} has no item left to show");
-    else if ((mark.verb === "cue" || mark.verb === "next" || mark.verb === "show") && !back && !item.acts.some((act) => act.verb === "hide" || act.inside)) {
+    else if ((mark.verb === "cue" || mark.verb === "next" || (mark.verb === "show" && scene.kind !== "drawing")) && !back && !item.acts.some((act) => act.verb === "hide" || act.inside)) {
       Object.assign(item, { cue: item.marked ? Math.min(item.cue, cue.t) : cue.t, said: word, marked: true, n: item.n ?? n });
       fixed.set(item, Math.min(cue.word, fixed.get(item) ?? Infinity));
     }
-    else item.acts.push({ verb: /^(cue|next)$/.test(mark.verb) ? "show" : mark.verb, arg: mark.arg, t: cue.t, line: mark.line, inside: mark.inside, side: mark.side, n });
+    else happen(scene, item, { verb: /^(cue|next)$/.test(mark.verb) ? "show" : mark.verb, arg: mark.arg, t: cue.t, line: mark.line, inside: mark.inside, side: mark.side, n, ...(mark.long && { long: mark.long }) });
   });
+  awaitParts(scenes);
   for (const scene of talking) {
     const [a, b] = range.get(scene)!;
     // with the pauses that it begins and ends with
@@ -294,6 +296,10 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
     const atOnce = scene.opts.show === "all" || standing(scene);
     // where nobody says a word, one thing is read after the other
     const read = words[a].w || items.some((item) => item.marked) ? undefined : silently(scene).at;
+    if (scene.kind === "drawing") {
+      const parts = items.filter(({ verb }) => verb === "part");
+      for (const [i, word] of partsSaid(parts.map(({ label }) => label), words, a, b).entries()) if (open.includes(parts[i])) found.set(parts[i], word);
+    }
     for (const item of open) {
       const word = found.get(item);
       // the first photo is there when its scene begins
@@ -314,7 +320,7 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
       if (item.near!.marked && !item.marked && Number.isFinite(item.heard) && item.near!.cue - item.heard > 1.5) problems.warn("order", item.line, `the voice speaks of ${nameOf(item)} at ${clock(item.heard)}, but ${nameOf(item.near!)} only brings it at ${clock(item.near!.cue)}`, `put {${nameOf(item.near!)}} before that word`);
       item.cue = item.near!.cue;
     }
-    for (const item of scene.items) if (item.cue === Infinity && !comesLater(item, scene, scenes)) problems.warn("unsaid", item.line, `"${nameOf(item)}" is hidden and never shown`, `put {${nameOf(item)}: show} before the word that brings it in`);
+    for (const item of scene.items) if (item.cue === Infinity && !comesElsewhere(item, scene, scenes)) problems.warn("unsaid", item.line, `"${nameOf(item)}" is hidden and never shown`, `put {${nameOf(item)}: show} before the word that brings it in`);
     // what is kept leaves the page when it is said, which may be after its name
     if (scene.note) for (const item of scene.items) if (item.verb === "keep" && item.kept?.value && Number.isFinite(item.cue)) {
       const next = Math.min(...scene.items.map(({ cue }) => cue).filter((cue) => cue > item.cue));
@@ -531,9 +537,9 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
       if (item.counted !== undefined) item.counted = Math.max(item.cue + 0.8, map(item.counted) - AHEAD);
       // what a board brings along has happened long ago
       for (const act of item.acts) if (act.t > -Infinity) act.t = Math.max(seen, map(act.t) - AHEAD / 2) + (act.n ?? 0) * 2e-4;
-      if (item.deed && Number.isFinite(item.cue)) item.acts.push({ ...item.deed, t: item.cue, line: item.line });
-      item.acts.sort((x, y) => x.t - y.t);
     }
+    for (const item of scene.items) if (item.deed && Number.isFinite(item.cue)) happen(scene, item, { ...item.deed, t: item.cue, line: item.line });
+    for (const { acts } of scene.items) acts.sort((x, y) => x.t - y.t);
     for (const look of [...scene.camera, ...scene.directions]) look.t = Math.max(floor, map(look.t) - AHEAD);
     // {Cook: hop} {freeze Cook}: she hangs in the air
     for (const one of scene.directions) if (one.verb === "freeze" && one.seconds !== 0) one.t = scene.items.flatMap(({ acts }) => acts).findLast(({ t }) => Math.abs(t - one.t) < 0.2)?.t ?? one.t;

@@ -95,6 +95,8 @@ ArrowLeft
 ArrowRight
 ArrowUp
 artifactOf
+asBefore
+askDeed
 askPart
 asOne
 atEnd
@@ -109,6 +111,7 @@ autoGainControl
 availableMemory
 availableParallelism
 AVFoundation
+awaitParts
 awaitPromise
 baseMs
 bB
@@ -209,8 +212,8 @@ columnsFor
 columnsOf
 comeBack
 comesAt
+comesElsewhere
 comesIn
-comesLater
 comesWhole
 compilerOptions
 connectedCallback
@@ -470,6 +473,7 @@ heatPump
 hiInk
 historyIn
 historyOf
+holdSame
 homeIn
 homeOf
 hooksPath
@@ -662,6 +666,7 @@ matchClues
 matchItems
 matchMedia
 matchSlips
+materialOf
 MathJax
 matrixOf
 maxBuffer
@@ -786,6 +791,7 @@ partNames
 partOf
 partOfWorld
 partsOf
+partsSaid
 Path2D
 pathOf
 pathToFileURL
@@ -1110,6 +1116,7 @@ toISOString
 toLocaleString
 toLowerCase
 toneIn
+topOf
 toPrecision
 toReversed
 toSigns
@@ -1223,6 +1230,7 @@ writeUInt32BE
 writeUInt32LE
 writeWav
 writeWhole
+writtenAt
 writtenBy
 wrongBytes
 wrongColor

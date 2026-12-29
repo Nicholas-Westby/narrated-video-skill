@@ -2,6 +2,9 @@
 title: Who ate the soup?
 type: explainer
 approach: entertaining
+idea: Change a line, and only that part is made again
+format: a film that makes itself
+home: none
 voice: af_bella
 voices: Ed = bm_george
 ---
@@ -31,13 +34,13 @@ bg: #FFD93D
 - build
 
 {out} A minute ago, I was a text file. {cook}
-Line twelve: a cook. {dino} Line fourteen: a
-dinosaur. {walk} And here, he walks in.
+Line fifteen: a cook. {dino} Line seventeen:
+a dinosaur. {walk} And here, he walks in.
 {pause 0.8}
 
 Ed: And who writes what you say?
 
-{self} That is line forty. {pause 1.2}
+{self} That is line forty-three. {pause 0.6}
 
 {build} Down here is my last build, in real
 time. Who will be done first: it, or you?
@@ -130,3 +133,5 @@ No, wait! I haven't [fin—](/fˈɪn/) {gone}
 {sound: puff} {pause 1.4} {prompt} {sound: keys}
 {pause 2.1} {back} {sound: steps} {pause 1.6}
 {soup} {sound: pop} {pause 3}
+
+[^self]: skill.md | This script, line by line

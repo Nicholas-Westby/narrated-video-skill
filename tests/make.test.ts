@@ -294,6 +294,17 @@ describe("a video", drawing, () => {
     assert.match(nv("build", "a.md").out, /nothing looks different/);
   });
 
+  it("is worth another look only where an edit can be seen", () => {
+    const room = (late: string, more = "") => put("room.svg", `<svg viewBox="0 0 640 360">${more}<rect width="640" height="360" fill="#ffffff"/><rect id="shelf" x="40" y="180" width="90" height="60" fill="#333333"/><rect id="late" display="none" x="400" y="180" width="90" height="60" fill="${late}"/></svg>`);
+    const look = () => /^(?:look once|nothing).*/m.exec(nv("build", "room.md").out)?.[0] ?? "";
+    room("#0000ff");
+    put("room.md", "---\nvoice: none\nsize: 640x360\nfps: 10\n---\n## drawing: The room\nfile: room.svg\n\nHere is a room, and there is a shelf in it.\n\n## drawing: Later\nfile: room.svg\n\nHere it is again. {late: show} Now something else is in it, too.\n");
+    assert.match(look(), /sheet\.jpg$/);
+    room("#0000ff", "<!-- the room -->");
+    assert.match(look(), /^nothing looks different/);
+    room("#ff0000");
+    assert.match(look(), /changed\.jpg {2}\(what looks different: scene 2;/);
+  });
   it("is made again only where it has changed, with the same result as from nothing", () => {
     put("a.md", script("Something else"));
     const { out } = nv("build", "a.md");

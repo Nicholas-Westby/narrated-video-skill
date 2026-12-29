@@ -125,6 +125,9 @@ describe("what the checks ask about facts", () => {
     writeFileSync(file, "");
     assert.equal(strange("Tickets fell by 17 percent.[^r]\n\n[^r]: report.txt"), "");
     assert.match(strange("Tickets fell by 23 percent.[^r]\n\n[^r]: report.txt"), /^N facts: not in report\.txt: 23 /);
+    const paged = `${"Tickets fell by 17 percent.[^r]"}\n\n## page: More\nIt was 23 percent in the end.[^r]\n\n## terms\n- Rate | 23 of a hundred\n\n## versions\n- 23 | Another count\n\n[^r]: report.txt | Read 23 times`;
+    const all = `---\nvoice: none\n---\n## title: Fewer calls\n\n${paged}\n`;
+    assert.match(lookUp(planned(all, file, true).video, all), /^N facts: not in report\.txt: 23 \(line 9\)/, "only where it is said");
     assert.equal(strange('It takes 75 percent less.[^a]\n\n[^a]: https://example.com | Agency | "up to 75% less"'), "");
     assert.match(strange('It takes 65 percent less.[^a]\n\n[^a]: https://example.com | Agency | "up to 75% less"'), /^N facts: not in Agency: 65 /);
     assert.equal(strange("It takes 65 percent less.[^a]\n\n[^a]: https://example.com | Agency"), "", "nobody has the page here");

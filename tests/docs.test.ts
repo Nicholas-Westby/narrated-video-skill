@@ -88,6 +88,26 @@ describe("the guide for drawings of one's own", drawing, () => {
   });
 });
 
+describe("the guide for pictures of one's own", drawing, () => {
+  const guide = documents.get("picture.md")!;
+  it("has an example that works as it stands", () => {
+    const [, script] = /````markdown\n([\s\S]*?)\n````\n/.exec(guide)!;
+    assert.match(commands({ "x.md": script }).nv("check", "x.md").out, /^ok /);
+  });
+  it("films only in ways that there are", () => {
+    // what stands in the second column, in a scene of a stage
+    const [, table] = /what happens \| how it is seen\n---\|---\n([\s\S]*?)\n\n/.exec(guide)!;
+    const ways = table.split("\n").flatMap((line) => [...line.split(" | ").slice(1).join(" | ").matchAll(/`([^`]+)`/g)].map(([, way]) => way));
+    assert.ok(ways.length > 15);
+    const first = "## stage: Before\nbg: sea\n- ⛵ boat at 30\n- 🙂 Sam at 60\n\nHere is the boat, and here is Sam.\n\n";
+    for (const way of ways) {
+      const scene = (options: string, mark = "") => `${first}## stage: One\nbg: kitchen\n${options}- 🙂 Sam at 40\n- ⛵ boat at 60\n\n${mark} Here is Sam, and here is the boat.\n`;
+      const written = way.startsWith("## ") ? `${way.replace("\\|", "|")}\n\nHere we are.\n\n${scene("")}` : way.startsWith("{") ? scene("", way) : scene(`${way}\n`);
+      assert.deepEqual(errors(written), [], way);
+    }
+  });
+});
+
 describe("the examples of the kinds", () => {
   for (const [kind, { example: lines }] of Object.entries(KINDS)) {
     // these need a file next to the script
@@ -98,7 +118,7 @@ describe("the examples of the kinds", () => {
 
 it("the films about the skill and about the QR code say what is so", async () => {
   const lines = readFileSync(join(ROOT, "examples/skill/skill.md"), "utf8").split(/\r?\n/);
-  for (const [start, said] of [["- 👩‍🍳 Cook", 12], ["- 🦖 Dinosaur", 14], ["{self} That is line forty", 40]] as const) assert.equal(lines.findIndex((line) => line.startsWith(start)) + 1, said, start);
+  for (const [start, said] of [["- 👩‍🍳 Cook", 15], ["- 🦖 Dinosaur", 17], ["{self} That is line forty-three", 43]] as const) assert.equal(lines.findIndex((line) => line.startsWith(start)) + 1, said, start);
   const { CODE, DOTS, SIZE, wrongBytes } = await import("../examples/qr/code.ts");
   const wrong = (covered: (r: number, c: number) => boolean) => wrongBytes((r, c) => (covered(r, c) ? 0 : CODE.dark[r][c])).length;
   const tape = (columns: number) => wrong((r, c) => r > 8 && r < 16 && c >= SIZE - columns);

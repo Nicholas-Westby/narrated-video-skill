@@ -1,10 +1,12 @@
 # narrated-video
 
-A skill for Claude that turns one short Markdown file into a narrated video: one voice or several, captions that highlight
-the word being said, animated diagrams, a look inside a system while things move in it, cartoon scenes, charts, maps,
-formulas, races against the clock, a day on a clock face, code, annotated screenshots, photos, recordings of pages with their sound, and drawings
-that Claude programs for this one video. On a web page, viewers can also answer its questions, turn its values, and comment
-on its words.
+A skill for Claude that turns one short Markdown file into a narrated video. Each film settles three things first: one idea,
+a format that suits it, and one drawn scene that it keeps coming back to. It can speak with one voice or several, and show
+drawings whose parts move, cartoon scenes, diagrams, charts, maps, formulas, code, terminals, annotated screenshots, photos,
+recordings with their sound, and scenes that Claude programs for this one film.
+
+On its web page, viewers can listen to a section, look up terms and sources, see that a new version is there, jump to an
+answer that comes later and back again, switch music and laughter off, turn the values of a drawing, and comment on its words.
 
 Everything runs on your own computer. It is free, needs no API key and no admin rights, and is made for Windows, macOS and
 Linux. It is tested on Windows 11, Ubuntu and macOS 27.
@@ -59,6 +61,19 @@ The last line is optional: Claude runs it when it makes the first video. For one
 Each can be `straightforward`, `engaging`, `entertaining`, `story`, `brisk` or `technical`; wide, upright or square; with a
 voice or silent; in your own colour and with your logo.
 
+## What goes into a film
+
+| | |
+|---|---|
+| one idea | `idea:`, `format:` and `home:` stand at the top. The film ends where it began, and there the idea can be seen |
+| sources | `[^report]` behind a sentence names the file, the page or the person it is from. What was only worked out says "probably", and the check listens for that |
+| drawings | an SVG whose parts have names: the voice moves, lights, opens, fills and turns them, without any code |
+| a camera | it pushes in, pulls out, follows, blurs what does not matter; there is night, rain, fog and split pictures |
+| television | formats from a newscast to a game show, with several cameras, whip pans, captions for names, stings, postcards, a soft lens, and an audience of real people that laughs |
+| music | old recordings that are free to use, fetched when a film asks for one. No music lies in this repository |
+| questions | `{later: What it costs}` tells viewers when their question is answered |
+| checks | lines that run through a label, words that spill out of their box, facts without a source: some forty kinds of faults, found in a second and before anybody looks at a picture |
+
 ## What it costs
 
 One run each with Claude Code, in December 2026, on a desktop computer with six cores. The time includes speaking, drawing and
@@ -87,9 +102,12 @@ checking; the cost includes everything that Claude read.
 title: What a cache really does
 type: explainer
 metaphor: a sandwich shop
+idea: The first visit pays for all the others
+format: before and after
+home: stage
 ---
 
-## stage: The counter shelf
+## home: The counter shelf
 bg: shop
 - 🧑‍🍳 Cook at 18
 - 🗄️ Shelf at 48
@@ -101,13 +119,14 @@ The next customer wants the same. {Spare: to Customer} {Customer: swap 🤩} And
 ```
 
 There are no times in it. An item appears when the voice says its name, and marks like `{Spare: to Customer}` act at the
-next word. With `facts: report.txt` at the top, every number that is not in that file is reported.
+next word. `## home:` is the scene that the film comes back to, and there it goes on as it was left.
 
 Whole scripts to start from:
 
+- [a boat that nobody lifts](examples/lock/lock.md): one drawing whose gates and water move, and what each fact is from
 - [a metaphor that explains a cache](examples/cache.md)
 - [a day, told backwards from its deadline](examples/thursday.md), and [a report about the alerts that never came](examples/outage.md)
-- [a child asks, a grandfather answers](examples/sky.md), and [a quiz with three voices](examples/quiz.md)
+- [a child asks, a grandfather answers](examples/sky.md), and [a game show with three voices](examples/quiz.md)
 - [a tutorial with screenshots](examples/plants/plants.md), which keeps what was typed on a note and ticks it off, and [an app
   that is heard](examples/piano/chords.md)
 - [a pencil that corrects one word](examples/sum.md)
@@ -151,8 +170,8 @@ captions follow it, and its loudness is matched to the voice. Programs on the de
 you before it does that. That is the least tested part: the way it works was tried on Windows only. All of it is in [`references/clips.md`](narrated-video/references/clips.md).
 
 [`narrated-video/SKILL.md`](narrated-video/SKILL.md) is what Claude reads. The files in
-[`narrated-video/references/`](narrated-video/references) are read only when needed: craft, recordings, changing a video,
-pages and artifacts, drawing a scene yourself, trouble, and Node without admin rights.
+[`narrated-video/references/`](narrated-video/references) are read only when needed: craft, pictures of your own, recordings,
+changing a video, pages and artifacts, programming a scene, trouble, and Node without admin rights.
 
 ## The voice
 

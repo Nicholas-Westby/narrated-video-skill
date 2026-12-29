@@ -53,3 +53,5 @@ module: dice.ts
 {leaf} Leaf beats moon. {moon} Moon beats star.
 {star} And star beats sun. {pause 0.65}
 The only thing I kept for myself was second pick. {pause .9}
+
+[^pairs]: dice.ts | All 36 pairs of each two dice, counted

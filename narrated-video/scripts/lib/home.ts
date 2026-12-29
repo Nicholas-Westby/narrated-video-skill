@@ -80,11 +80,11 @@ const waits = (item: Item): boolean => item.hidden && !item.marked && !item.acts
 export const isBack = (scene: Scene, item: Item): boolean => Boolean(scene.home && item.was && KEEPS.test(scene.kind) && !waits(item.was) && !isRenamed(item));
 /** A part of a drawing whose name is new in this visit. */
 const isRenamed = ({ verb, label, was }: Item): boolean => verb === "name" && (was!.verb !== "name" || was!.label !== label);
-/** Whether a later visit shows what this one only hides. */
-export const comesLater = (item: Item, scene: Scene, all: Scene[]): boolean => all.slice(scene.index + 1).some(({ home, items }) => home && items.some((one) => {
+/** Whether another scene shows what this one only hides: a later visit, or one with the same drawing. */
+export const comesElsewhere = (item: Item, scene: Scene, all: Scene[]): boolean => all.some(({ index, home, items, opts }) => (index > scene.index && home && items.some((one) => {
   for (let old = one.was; old; old = old.was) if (old === item) return !waits(one);
   return false;
-}));
+})) || (index !== scene.index && item.verb === "part" && Boolean(opts.file) && opts.file === scene.opts.file && items.some((one) => one.target === item.target && !waits(one))));
 
 /** Puts all that has happened there into a visit, in the order in which it did, and long over. The times of the visits before are known. */
 export function resume(scene: Scene, all: Scene[]): void {
@@ -106,7 +106,7 @@ export function resume(scene: Scene, all: Scene[]): void {
     if (isBack(scene, item) && Number.isFinite(item.was.cue)) item.cue = first;
     const before = past.flatMap(({ item: whose, act }, n) => (whose === item ? [{ ...act, t: then(n) }] : []));
     // a part that was there from the start is there, whatever brings it in once more
-    if (scene.kind === "drawing" && !before.some(({ verb }) => /^(?:show|draw|hide)$/.test(verb)) && item.acts.some(({ verb }) => /^(?:show|draw)$/.test(verb)) && !waits(item.was)) before.unshift({ verb: "show", arg: "", t: first, line: item.line });
+    if (scene.kind === "drawing" && !before.some(({ verb }) => /^(?:show|draw|comes|hide|becomes)$/.test(verb)) && item.acts.some(({ verb }) => /^(?:show|draw|comes)$/.test(verb)) && !waits(item.was)) before.unshift({ verb: "show", arg: "", t: first, line: item.line });
     item.acts = [...before, ...item.acts];
   }
   // the view comes from what was looked at last, there or on the way out, and sees all of it again

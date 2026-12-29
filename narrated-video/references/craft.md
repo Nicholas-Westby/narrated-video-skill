@@ -11,8 +11,8 @@ Settle these three before the first line of narration, and write them at the top
   is as good, if you can say what happens on each visit home.
 - **The home** is one drawn scene in which the idea can be seen: the house with its pump and its pipe, the desk with the two parcels. It
   has the parts that will change, and the light and the colours of the film. If no kind of scene has it, draw it yourself
-  (`nv help drawing`): 30 lines of SVG are the best spent tokens of a film, for every visit uses them again, and its parts can stand in
-  other scenes, too (`:home#pump:`).
+  (`references/picture.md`): 30 lines of SVG are the best spent tokens of a film, for every visit uses them again, and its parts can stand
+  in other scenes, too (`:home#pump:`).
 - **Plan the visits before you write:** three or four, each with one thing that was not there before. The house is warm, and nobody
   knows why; the pipe is there; heat runs through it; the same morning again, and now one can read it. In between come the detours: a
   number, a close look, a comparison. Each one brings something back.

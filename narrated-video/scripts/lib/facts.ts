@@ -154,14 +154,15 @@ export function lookUp(video: Video, script: string): string {
   const { dir, settings, sources } = video;
   // the sections of its page say things as well
   const scenes = [...video.scenes, ...video.aside.sections.map(({ scene }) => scene)];
-  const starts = scenes.map(({ line }) => line).sort((a, b) => a - b);
+  const lines = script.split("\n");
+  // terms, versions and sources end a scene as well as the next one does
+  const starts = [...scenes.map(({ line }) => line), ...lines.flatMap((text, i) => (/^(?:##\s+(?:terms|glossary|versions|changes)\b|\[\^[^\]]*\]:)/i.test(text) ? [i + 1] : []))].sort((a, b) => a - b);
   const guessed = settings.facts || sources.length ? "" : source(video);
   const read = [...sources.map((one) => ({ id: one.id, name: one.kind === "file" ? one.to.replace(/:[\d-]+$/, "") : one.title, text: [textOf(one, dir)].map((text) => (text && one.kind !== "file" ? `${one.title}\n${text}` : text))[0] })), ...(guessed ? [{ id: guessed, name: guessed, text: factsOf(guessed, dir).text }] : [])];
   const open = read.filter(({ text }) => text);
   if (!open.length) return "";
   const known = knownFrom(open.map(({ text }) => text).join("\n"));
   const names = new Set<string>();
-  const lines = script.split("\n");
   const strange = new Map<string, Set<number>>();
   for (const scene of scenes) {
     const all = scene.cites.filter(({ after }) => after < 0).map(({ id }) => id);

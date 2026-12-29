@@ -72,6 +72,8 @@ function saidIn({ plan }: View): Said[] {
 
 const lineOf = (start: string) => FILE.findIndex((line) => line.startsWith(start));
 const [COOK, DINO, WALK] = [lineOf("- 👩‍🍳 Cook"), lineOf("- 🦖 Dinosaur"), lineOf("This is a cook.")];
+/** The first line that is seen when `row` is in the middle. */
+const topOf = (row: number) => Math.max(0, Math.min(FILE.length - ROWS + 1, row - 8));
 
 /** One line, coloured by what it is. */
 function write(pen: Pen, line: string, x: number, y: number, kind: { front: boolean; option: boolean }, now?: [number, number], lit = 1): void {
@@ -120,9 +122,8 @@ function editor(pen: Pen, view: View, box: Rect, a = 1): void {
     const [cook, dino, walk, self, danse, hop, big] = ["cook", "dino", "walk", "self", "danse", "hop", "big"].map((name) => pen.when(name));
     // what is pointed at comes into the middle, and from there on the file goes along with the voice
     const lines = said.flatMap((word, i) => (word.s > self - 0.2 && (word.s < danse - 0.5 || word.s > big + 2.4) && word.row !== said[i - 1]?.row ? [{ t: word.s - 0.25, row: word.row }] : []));
-    const stops = [{ t: 0, row: 12 }, { t: self - 0.3, row: said.find(({ s }) => s >= self - 0.05)!.row }, ...lines, { t: danse - 0.6, row: WALK }, { t: hop - 0.2, row: WALK }, { t: big - 0.3, row: DINO }].sort((x, y) => x.t - y.t);
-    const top = (row: number) => Math.max(0, Math.min(FILE.length - ROWS + 1, row - 8));
-    const scroll = stops.reduce((at, { t, row }, i) => (i ? at + (top(row) - top(stops[i - 1].row)) * pen.p(t, 0.55, "inOutCubic") : at), top(stops[0].row));
+    const stops = [{ t: 0, row: COOK }, { t: self - 0.3, row: said.find(({ s }) => s >= self - 0.05)!.row }, ...lines, { t: danse - 0.6, row: WALK }, { t: hop - 0.2, row: WALK }, { t: big - 0.3, row: DINO }].sort((x, y) => x.t - y.t);
+    const scroll = stops.reduce((at, { t, row }, i) => (i ? at + (topOf(row) - topOf(stops[i - 1].row)) * pen.p(t, 0.55, "inOutCubic") : at), topOf(stops[0].row));
 
     const now = said.findLast(({ s }) => clock.past(s - 0.04));
     const lit = now && !clock.past(now.e + 0.5) ? now : undefined;
@@ -259,7 +260,7 @@ function print(pen: Pen, view: View): (name: string) => Rect | undefined {
 /** From a line of the file to what it has made. */
 function pointers(pen: Pen, at: (name: string) => Rect | undefined): void {
   const [cook, dino, walk] = ["cook", "dino", "walk"].map((name) => pen.when(name));
-  const row = (n: number) => EDITOR.y + HEAD + 8 + (n - 4 + 0.5) * PITCH;
+  const row = (n: number) => EDITOR.y + HEAD + 8 + (n - topOf(COOK) + 0.5) * PITCH;
   const one = (n: number, x: number, from: number, to: number, end: [number, number], bend: number) => {
     const a = 1 - pen.p(to - 0.1, 0.25);
     if (!pen.past(from) || !a) return;

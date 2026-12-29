@@ -94,3 +94,5 @@ try: Find a five-second wait | 11
 Gus: Hang on. When would I actually wait five seconds?
 
 Mae: Pick a time on the ticket. Count until the next punch. {pause 1.3}
+
+[^table]: beat.ts | The timetable of this film, counted out second by second

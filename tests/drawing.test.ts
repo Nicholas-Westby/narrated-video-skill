@@ -23,6 +23,10 @@ const box = (part: Part) => {
 const script = (body: string, narration: string, more = "") => `## drawing: One\n${more}\n\`\`\`svg\n<svg viewBox="0 0 1920 1080">\n${body}\n</svg>\n\`\`\`\n\n${narration}\n`;
 
 describe("the SVG of a drawing", () => {
+  it("need not have a part with a name, but something in it", () => {
+    assert.deepEqual(errors(script('<rect width="900" height="900"/>', "This is how it looks.")), []);
+    assert.match(errors(script("", "This is how it looks.")).join(), /shows nothing/);
+  });
   it("has the shapes that people draw with", () => {
     const { part, slips } = read(`<rect id="a" x="10" y="20" width="100" height="50"/><circle id="b" cx="200" cy="200" r="40"/><ellipse id="c" cx="400" cy="100" rx="60" ry="20"/>
 <line id="d" x1="0" y1="0" x2="50" y2="80" stroke-width="2"/><polyline id="e" points="0,0 10,10 20,0"/><polygon id="f" points="500 100, 600 100, 550 200"/><path id="g" d="M700 100 h100 v50 h-100 z"/>`);
@@ -122,6 +126,9 @@ describe("what a script asks of a drawing", () => {
     "{tank: color}": /which colour/,
     "{tank: color purpel}": /nobody knows the colour "purpel" Fix: purple/,
     "{cold drop: by up}": /how far across and down/,
+    "{tank: glow in 3 s}": /"glow" takes no time Fix: \{tank: glow\}/,
+    "{tank: spin in 3 s}": /"spin" takes no time Fix: \{tank: spin\}, and later \{tank: stop\}/,
+    "{tank: level 100% in 90 s}": /90 s is longer than/,
   };
   for (const [mark, says] of Object.entries(slips)) it(`says what is wrong with ${mark}`, () => assert.match(wrong(`Here ${mark} it is.`), says));
   it("says what is wrong with a line that names a part", () => {
@@ -178,6 +185,32 @@ describe("a drawing in the film", drawing, () => {
     assert.deepEqual(await ends("along pipe"), [1200, 900]);
     assert.deepEqual(await ends("along pipe back"), [200, 900]);
   });
+  it("takes as long for it as the mark says, so that two of them stay in step", async () => {
+    const { video, at, composer } = await colors(script(pump, `${words}{tank: level 0% in 4 s} {cold drop: by 0,-200 over 4 seconds} Out it runs, slowly, and what floats on it goes along, until there is nothing left of it at all.`));
+    const [{ t, long }] = video.scenes[0].items.find(({ target }) => target === "tank")!.acts;
+    assert.equal(long, 4);
+    const high = (time: number) => {
+      composer.draw(time);
+      return Math.round(composer.pen.drawn.find(({ text }) => text === "Drop")!.y);
+    };
+    const [start, half, end] = [high(t - 0.1), high(t + 2), high(t + 4.1)];
+    assert.deepEqual([start - half, start - end], [100, 200]);
+    assert.deepEqual([at(t + 2, 1350, 620), at(t + 2, 1350, 580) === "0000ff", at(t + 4.1, 1350, 780) === "0000ff"], ["0000ff", false, false]);
+  });
+  it("reads a time wherever one can be meant, and leaves it where it is said", async () => {
+    const long = async (mark: string) => {
+      const { scenes } = await staged(script(pump, `${words}{cold drop: ${mark}} Off it goes, and then it stays there until the end of all this.`));
+      const [{ verb, arg, long }] = scenes[0].items.find(({ target }) => target === "cold-drop")!.acts;
+      return [verb, arg, long];
+    };
+    assert.deepEqual(await long("to 900,500 in 2.5s"), ["to", "900,500", 2.5]);
+    assert.deepEqual(await long("turn 90° slowly"), ["turn", "90", 4]);
+    assert.deepEqual(await long("draw in 3 seconds"), ["draw", "", 3]);
+    assert.deepEqual(await long("along pipe back in 3 s"), ["along", "pipe|back", 3]);
+    assert.deepEqual(await long("along pipe in 3 s back"), ["along", "pipe|back", 3]);
+    assert.deepEqual(await long("fade in"), ["dim", "", undefined]);
+    assert.deepEqual(await long('say "Back in 5 s"'), ["say", "Back in 5 s", undefined]);
+  });
   it("moves a part inside a group that is turned and scaled as far as any other", async () => {
     const { where, scenes } = await staged(script('<g transform="translate(400 400) rotate(90) scale(2)"><g id="drop"><text x="0" y="0" font-size="30" text-anchor="middle">Drop</text></g></g>', `${words}{drop: by 300,0} Off it goes, and then it stays there until the end of all this.`));
     const [from, to] = [where("Drop", 0.5)!, where("Drop", scenes[0].end - 0.3)!];
@@ -194,6 +227,96 @@ describe("a drawing in the film", drawing, () => {
   it("can begin half full", async () => {
     const { at } = await colors(script('<rect id="tank" level="50%" x="1200" y="400" width="300" height="400" fill="#0000ff"/>', words));
     assert.deepEqual([at(1, 1350, 450) === "0000ff", at(1, 1350, 750)], [false, "0000ff"]);
+  });
+  it("puts a part back in its place after another one has taken it", async () => {
+    const { video, at } = await colors(script('<rect id="closed" x="900" y="300" width="100" height="300" fill="#0000ff"/><rect id="open" x="1300" y="300" width="100" height="300" fill="#00ff00"/>', `${words}{closed: becomes open} Now somebody opens it, and it stays like that for some time. {open: becomes closed} Then it is shut again, and it stays like that until the end.`));
+    const [first, second] = ["closed", "open"].map((id) => video.scenes[0].items.find(({ target }) => target === id)!.acts.find(({ verb }) => verb === "becomes")!.t);
+    const seen = (t: number) => [at(t, 950, 450) === "0000ff", at(t, 1350, 450) === "00ff00"];
+    assert.deepEqual([seen(first - 0.2), seen(first + 1), seen(second + 1)], [[true, false], [false, true], [true, false]]);
+  });
+  it("lights up the edge of what is drawn, without a box around each emoji in it", async () => {
+    const { video, composer, at } = await colors(script('<g id="boat"><rect x="800" y="500" width="400" height="100" fill="#0000ff"/><text x="900" y="480" font-size="120">🐕</text></g><g id="cat"><text x="1500" y="480" font-size="120">🐈</text></g>', `${words}Now look at the boat, please, for it is large. After that, there is the cat, and nothing more to say.`));
+    const [boat, cat] = ["boat", "cat"].map((id) => video.scenes[0].items.find(({ target }) => target === id)!.heard);
+    const parts = (color: string) => [0, 2, 4].map((i) => parseInt(color.slice(i, i + 2), 16));
+    const mark = parts(composer.pen.look.mark.slice(1));
+    const bright = (color: string) => parts(color).every((value, i) => Math.abs(value - mark[i]) < 40);
+    assert.ok(bright(at(boat + 0.5, 1000, 607)), "the edge of the hull");
+    // above the dog, where the frame of its picture would be
+    const row = (t: number, y: number, from: number, to: number) => Array.from({ length: (to - from) / 6 }, (_, i) => at(t, from + i * 6, y)).filter(bright).length;
+    const lit = (t: number, from: number, to: number) => Math.max(...Array.from({ length: 30 }, (_, i) => row(t, 340 + i * 4, from, to)));
+    assert.ok(lit(boat + 0.5, 890, 1030) === 0, "no frame around the dog");
+    assert.ok(lit(cat + 0.5, 1490, 1630) === 0, "nor around the cat");
+    const changed = (x: number) => at(cat + 0.5, x, 434) !== at(cat - 0.6, x, 434);
+    assert.deepEqual([changed(1636), changed(1484), changed(1690)], [true, true, false], "but light behind her, for she has no edge of her own");
+  });
+  it("lights up the letters of words, without a box around them", async () => {
+    const { video, at } = await colors(script('<g id="load"><text x="900" y="600" font-size="160" font-weight="bold">LOAD</text></g>', `${words}Now look at the load, please, for it is large.`));
+    const { heard } = video.scenes[0].items.find(({ target }) => target === "load")!;
+    const row = (t: number, y: number) => Array.from({ length: 180 }, (_, i) => at(t, 870 + i * 3, y));
+    const changed = (y: number) => {
+      const before = row(heard - 0.6, y);
+      return row(heard + 0.5, y).filter((color, i) => color !== before[i]).length;
+    };
+    // through the middle of the letters there is an edge on both sides of each stroke, and above and below them there is nothing
+    assert.ok(changed(545) > 40, `${changed(545)} of the edges of the letters`);
+    assert.deepEqual([440, 455, 630, 645].map(changed), [0, 0, 0, 0], "no box");
+  });
+  it("leaves what fills most of the picture as it is when its name is said, unless it is told to glow", async () => {
+    const seen = async (mark: string) => {
+      const { video, at } = await colors(script('<g id="kitchen"><rect x="100" y="150" width="1700" height="850" fill="#0000ff"/></g><rect id="oven" x="800" y="500" width="300" height="200" fill="#00ff00"/>', `${words}Now this ${mark}kitchen has all that anybody needs. And then there is the oven.`));
+      const [kitchen, oven] = ["kitchen", "oven"].map((id) => video.scenes[0].items.find(({ target }) => target === id)!);
+      const t = Math.max(kitchen.heard, kitchen.acts[0]?.t ?? 0);
+      return [at(t + 0.6, 900, 144) !== at(t - 0.6, 900, 144), at(oven.heard + 0.6, 900, 494) !== at(t - 0.6, 900, 494)];
+    };
+    assert.deepEqual([await seen(""), await seen("{kitchen: glow} ")], [[false, true], [true, true]]);
+  });
+  it("lights up for a moment where a mark only names it, and for good where it is told to glow", async () => {
+    const tail = "Now there it is, and we go on with something else for quite a while, so that nobody looks at it any longer.";
+    const edge = async (mark: string) => {
+      const { video, at } = await colors(script('<rect id="box" x="800" y="500" width="400" height="100" fill="#0000ff"/>', `${words}${mark} ${tail}`));
+      const [{ t }] = video.scenes[0].items.find(({ target }) => target === "box")!.acts;
+      const plain = at(t - 0.3, 1000, 607);
+      return [at(t + 0.8, 1000, 607) !== plain, at(t + 5, 1000, 607) !== plain];
+    };
+    assert.deepEqual([await edge("{box}"), await edge("{box: glow}")], [[true, false], [true, true]]);
+  });
+  it("lights up neither of two gates when the voice only says gate", async () => {
+    const gates = '<rect id="top-gate" x="300" y="300" width="100" height="300" fill="#0000ff"/><rect id="bottom-gate" x="1300" y="300" width="100" height="300" fill="#0000ff"/><rect id="gate-keeper" x="600" y="300" width="50" height="300"/><rect id="keeper" x="700" y="300" width="50" height="300"/>';
+    const heard = async (text: string) => {
+      const { scenes } = await staged(script(gates, `${words}${text}`));
+      return scenes[0].items.filter(({ heard }) => Number.isFinite(heard)).map(({ target }) => target);
+    };
+    assert.deepEqual(await heard("Now the gate is shut, and it stays shut."), []);
+    assert.deepEqual(await heard("Now the top gate is shut, and it stays shut."), ["top-gate"]);
+    assert.deepEqual(await heard("Now the one at the bottom is shut, and it stays shut."), ["bottom-gate"]);
+    assert.deepEqual(await heard("Now the keeper is there, and he stays there."), ["keeper"]);
+    assert.deepEqual(await heard("Now the gate keeper is there, and he stays there."), ["gate-keeper"]);
+  });
+  it("may have as many parts as it likes, as nobody has to follow them all", () => {
+    const parts = Array.from({ length: 14 }, (_, i) => `<rect id="stone-${i}" x="${i * 100}" y="500" width="80" height="80" fill="ink"/>`).join("");
+    assert.deepEqual(planned(script(parts, `${words}That is all.`)).problems.filter(({ code }) => code === "dense"), []);
+  });
+  it("leaves out what the drawing itself hides, until a mark brings it in", async () => {
+    const hidden = '<rect id="ghost" visibility="hidden" x="900" y="300" width="100" height="300" fill="#0000ff"/>';
+    const { video, at } = await colors(script(hidden, `${words}{ghost: show} Now it is there, and it stays there until the end of all this.`));
+    const [{ t }] = video.scenes[0].items.find(({ target }) => target === "ghost")!.acts;
+    assert.deepEqual([at(t - 0.2, 950, 450) === "0000ff", at(t + 1, 950, 450)], [false, "0000ff"]);
+    assert.match(planned(script(hidden, words)).problems.map(({ code, message }) => `${code}: ${message}`).join(), /^unsaid: "ghost" is hidden and never shown$/);
+  });
+  it("may hide in one scene what only another scene with the same drawing shows", () => {
+    const folder = temporary();
+    const part = (id: string, x: number) => `<rect id="${id}" display="none" x="${x}" y="300" width="100" height="300" fill="#0000ff"/>`;
+    writeFileSync(join(folder, "pair.svg"), `<svg viewBox="0 0 1920 1080">${part("before", 200)}${part("after", 900)}${part("never", 1500)}</svg>`);
+    const scene = (title: string, id: string) => `## drawing: ${title}\nfile: pair.svg\n\n${words}{${id}: show} Now it is there, and it stays there until the end of all this.\n\n`;
+    const { problems } = planned(`---\nvoice: none\n---\n${scene("One", "before")}${scene("Two", "after")}`, join(folder, "a.md"));
+    assert.deepEqual([...new Set(problems.map(({ code, message }) => `${code}: ${message}`))], ['unsaid: "never" is hidden and never shown']);
+  });
+  it("turns a part, and takes that for no turn of the viewers", async () => {
+    const { video, at } = await colors(script('<g id="door"><rect x="900" y="300" width="40" height="300" fill="#0000ff"/></g>', `${words}{door: turn 90} Now it lies there, and it stays like that until the end of all this.`));
+    const [{ t }] = video.scenes[0].items.find(({ target }) => target === "door")!.acts;
+    assert.equal(video.scenes[0].yours, undefined);
+    assert.deepEqual([at(t - 0.2, 920, 340), at(t - 0.2, 1040, 450) === "0000ff"], ["0000ff", false]);
+    assert.deepEqual([at(t + 1.5, 920, 340) === "0000ff", at(t + 1.5, 1040, 450)], [false, "0000ff"]);
   });
   it("spins and flows until it is told to stop", async () => {
     const { video, composer } = await colors(script(`${pump}<g id="fan"><rect x="600" y="300" width="200" height="20"/><circle cx="700" cy="310" r="5"/></g>`, `${words}{fan: spin} {pipe: flow} Now all of it is moving, and it goes on and on like that. {fan, pipe: stop} And now it is still, and nothing moves any more in here.`));
@@ -270,6 +393,21 @@ describe("a drawing in the film", drawing, () => {
     const problems = new Problems();
     lintPicture(composer, problems);
     assert.deepEqual(problems.list.map(({ code }) => code), ["crossed"]);
+  });
+  it("says on which line a fault of it stands", async () => {
+    const [text, line] = ['<text x="600" y="500" font-size="80">Compressor</text>', '<path d="M300 475 H1500" stroke="ink" stroke-width="8"/>'];
+    const svg = `<svg viewBox="0 0 1920 1080">\n${line}\n<rect width="9" height="9"/>\n${text}\n</svg>`;
+    const look = async (source: string, folder = temporary()) => {
+      writeFileSync(join(folder, "pump.svg"), svg);
+      const { video, plan } = planned(source, join(folder, "a.md"));
+      const problems = new Problems();
+      lintPicture(await Composer.open(video, plan, 640, 360), problems);
+      return problems.list.filter(({ code }) => code === "crossed").map(({ line, message }) => `${line} ${message}`).join();
+    };
+    const inside = `---\nvoice: none\n---\n## drawing: A pump\n\n\`\`\`svg\n${svg}\n\`\`\`\n\n${words}\n`;
+    assert.equal(inside.split("\n")[9], text);
+    assert.match(await look(inside), /^10 a line runs through "Compressor" at 0:[\d.]+$/);
+    assert.match(await look(`---\nvoice: none\n---\n## drawing: A pump\nfile: pump.svg\n\n${words}\n`), /^4 a line runs through "Compressor" at 0:[\d.]+ \(pump\.svg:4\)$/);
   });
   it("is drawn again when its file has changed", () => {
     const folder = temporary();

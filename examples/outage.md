@@ -15,3 +15,5 @@ These are the orders that failed. {pause 0.4} Twelve hundred of them. And these 
 At nine, a certificate expired. Payments rejected it, so checkout failed for everyone. For forty-seven minutes.
 
 Now renewal is automatic. And the warning comes thirty days early.
+
+[^shop]: Invented for this film

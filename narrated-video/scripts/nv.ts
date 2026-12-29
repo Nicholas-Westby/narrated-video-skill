@@ -26,7 +26,7 @@ import { freeMemory } from "./lib/memory.ts";
 import { UserError, readJson, writeWhole } from "./lib/paths.ts";
 import type { Drawn } from "./lib/pen.ts";
 import { type Problem, Problems } from "./lib/problems.ts";
-import { engineKey, piecesOf, prune } from "./lib/pieces.ts";
+import { type Piece, engineKey, piecesOf, prune } from "./lib/pieces.ts";
 import { type Made, artifactOf, givenTo, titleOf, writePage } from "./lib/page.ts";
 import type { Given } from "./lib/parts.ts";
 import { recite } from "./lib/recite.ts";
@@ -43,6 +43,9 @@ import type { Video, Word } from "./lib/types.ts";
 import { looksOf } from "./lib/views.ts";
 import { type Narration, asOne, assemble, names, speak } from "./lib/voice.ts";
 
+/** Whether two files are the same, byte for byte. */
+const holdSame = (a: string, b: string) => existsSync(a) && existsSync(b) && statSync(a).size === statSync(b).size && readFileSync(a).equals(readFileSync(b));
+
 const shown = (path: string) => {
   const short = relative(process.cwd(), path);
   return (short.startsWith("..") ? path : short).replaceAll("\\", "/");
@@ -54,7 +57,8 @@ interface Options { size?: string; fps?: string; out?: string; only?: string; fr
 const soundsOf = (video: Video, said: Narration) => JSON.stringify([effectsOf(video), video.tunes, said.files.map((path) => basename(path))]);
 
 /** What a build leaves for the next one, and for `nv page`. */
-interface Report { script: string; source: string; out: string; own: string[]; /** Which version of the skill drew it. */ engine?: string; /** Its voice, its effects and its music. */ sounds: string; size?: string; fps?: number; /** How large the file was. */ bytes?: number }
+interface Report { script: string; source: string; out: string; own: string[]; /** Which version of the skill drew it. */ engine?: string; /** Its voice, its effects and its music. */ sounds: string; size?: string; fps?: number; /** How large the file was. */ bytes?: number;
+  /** What it was put together from: the scenes one after the other, then the voice. */ files?: string[] }
 function lastBuild(path: string): Report | undefined {
   const report = readJson<Partial<Report>>(path);
   // a report by another version of the skill counts as no report
@@ -311,9 +315,12 @@ async function make({ file, source, video: first }: Script, options: Options, lo
   log.goOn();
   said = assemble(first, log, false, spoken);
   await log.step("lint", async () => lintPicture(await Composer.open(video, made, Math.round(video.width / 4), Math.round(video.height / 4)), problems));
-  // after an edit, only what looks different is worth looking at again; after an update of the skill, everything is
-  const changed = before?.engine === engineKey() ? wanted.filter((piece) => !before.own.includes(piece.own)) : wanted;
-  const same = !changed.length && (options.only || before!.own.join() === pieces.map((piece) => piece.own).join());
+  // after an edit, only what looks different is worth looking at again; after an update of the skill, everything is. The drawing of a home is in
+  // many scenes, and an edit of it can often be seen in one of them only
+  const last = before?.engine === engineKey() ? before : undefined;
+  const asBefore = ({ own, index, file }: Piece) => last!.own[index] === own || (index < last!.own.length && holdSame(log.shared(`_pieces/${last!.files?.[index]}`), file));
+  const changed = last ? wanted.filter((piece) => !last.own.includes(piece.own) && !asBefore(piece)) : wanted;
+  const same = !changed.length && (options.only || (last!.own.length === pieces.length && pieces.every(asBefore)));
   const sheet = log.path(options.only ? `scene-${options.only}.jpg` : "sheet.jpg");
   const some = log.path("changed.jpg");
   const looks = await looksOf(video, made);

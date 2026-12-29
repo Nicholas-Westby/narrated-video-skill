@@ -162,11 +162,27 @@ describe("a drawing as the home", drawing, () => {
     const { scenes } = await staged(FILM.replace("- tank | Hot water", "- tank | Hot water\n- pipe: draw | Pipe"));
     assert.deepEqual(scenes.at(-1)!.items.find(({ target }) => target === "pipe")!.acts.map(({ verb, t }) => [verb, t < scenes.at(-1)!.start]), [["draw", true], ["draw", true]]);
   });
+  it("does not show yet what a later visit brings in, and keeps it from then on", async () => {
+    const gate = '```svg\n<svg viewBox="0 0 1920 1080">\n<rect id="closed" x="900" y="300" width="100" height="300" fill="#0000ff"/><rect id="open" x="1300" y="300" width="100" height="300" fill="#00ff00"/><rect id="moon" x="300" y="300" width="100" height="100" fill="#ff00ff"/>\n</svg>\n```\n';
+    const visit = (text: string, body = "") => `## home: The gate\n${body}\nHere is a gate, and there is not much to say about it at all. ${text}\n\n`;
+    const { scenes, composer, codes } = await staged(`${visit("It is shut.", gate)}${ELSEWHERE}${visit("{closed: becomes open} Now it is open. {moon: show} It is late, and it stays like this for some time.")}${ELSEWHERE}${visit("Nothing has changed.")}${ELSEWHERE}${visit("{open: becomes closed} And now it is shut again, until the end of all this.")}`);
+    composer.bare = true;
+    const seen = (t: number) => {
+      composer.draw(t);
+      const color = (x: number) => composer.surface.data().subarray((Math.round(350 / 3) * composer.surface.width + Math.round(x / 3)) * 4).subarray(0, 3).toString("hex");
+      return [color(950) === "0000ff", color(1350) === "00ff00", color(350) === "ff00ff"].map(Number).join("");
+    };
+    const homes = scenes.filter(({ home }) => home);
+    assert.deepEqual(homes.map(({ start, end }) => `${seen(start + 1)} ${seen(end - 0.2)}`), ["100 100", "100 011", "011 011", "011 101"]);
+    assert.deepEqual(codes.filter((code) => code !== "idea"), []);
+  });
   it("is told once what is wrong with it", async () => {
     const { composer } = await staged(FILM.replace('<text x="300"', '<text fill="bg" x="300"'));
     const problems = new Problems();
     lintPicture(composer, problems);
-    assert.deepEqual(problems.list.map(({ code, line }) => [code, line]), [["faint", 5]]);
+    // three lines stand above the film
+    const line = 4 + FILM.split("\n").findIndex((text) => text.includes('<text x="300"')) + 1;
+    assert.deepEqual(problems.list.map(({ code, line }) => [code, line]), [["faint", line]]);
     assert.match(problems.list[0].fix, /a fill of its own in the drawing/);
   });
   it("has no trouble in its pictures", async () => {

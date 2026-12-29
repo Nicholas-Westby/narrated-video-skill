@@ -30,7 +30,7 @@ export interface Drawn extends Rect {
   window?: Rect;
 }
 /** `apart`: how much farther its letters stand from each other, in shares of the size. */
-export interface TextStyle { size: number; weight?: number; family?: string; color?: string; align?: "left" | "center" | "right"; alpha?: number; apart?: number }
+export interface TextStyle { size: number; weight?: number; family?: string; color?: string; align?: "left" | "center" | "right"; alpha?: number; apart?: number; /** Only an edge around the letters, this wide. */ edge?: number }
 export type Point = [x: number, y: number];
 export type Fill = string | CanvasGradient;
 export type Spot = [x: number, y: number, z: number];
@@ -260,6 +260,12 @@ export class Pen {
     g.textBaseline = "alphabetic";
     g.globalAlpha = this.alpha * alpha;
     this.writes = true;
+    if (style.edge) {
+      [g.strokeStyle, g.lineWidth, g.lineJoin] = [style.color ?? this.look.mark, style.edge, "round"];
+      g.strokeText(text, left, y + size * 0.35);
+      [this.writes, g.globalAlpha] = [false, this.alpha];
+      return width;
+    }
     if (!style.apart) g.fillText(text, left, y + size * 0.35);
     let at = left;
     for (const { letter, w } of letters) {

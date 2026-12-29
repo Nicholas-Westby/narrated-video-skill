@@ -275,6 +275,17 @@ describe("the way to the next scene", drawing, () => {
     const [r, g] = colour(film, start + 0.2, 340, 560, 200, 200);
     assert.ok(g > r + 20, `the valve is not nearer: ${r} ${g}`);
   });
+  it("says when there is nothing to go into, or to open on", async () => {
+    const says = async (enter: string) => {
+      const { composer } = await staged(`## stage: Who cooks?\n- 🧑 Cook at 30\n- 🍲 Pot at 70\n\nThe cook looks into the pot.\n\n## list: Three things\nenter: ${enter}\n- Salt\n- Pepper\n\nThere is salt. And there is pepper.\n`);
+      const problems = new Problems();
+      lintPicture(composer, problems);
+      return problems.list.filter(({ message }) => message.startsWith("enter")).map(({ code, message, fix }) => `${code}: ${message} Fix: ${fix}`).join("\n");
+    };
+    for (const enter of ["zoom Pot", "zoom into the pot", "zoom cooks", "iris on things", "star on Cook", "iris"]) assert.equal(await says(enter), "", enter);
+    for (const [enter, name] of [["zoom Oven", "Oven"], ["iris on the oven", "oven"], ["zoom Salt", "Salt"]]) assert.match(await says(enter), new RegExp(`^option: enter: nothing is called "${name}" Fix: .*Cook, Pot`), enter);
+    assert.match(await says("iris on Salt"), /^unseen: enter: "Salt" is not in the picture yet/);
+  });
   it("does not break the check of a scene, and is in the key of its piece", async () => {
     const keys = ["dissolve", "wipe left", "wipe right", "iris"].map((enter) => {
       const { video, plan } = planned(`---\nvoice: none\n---\n${stage(LONG)}\n${stage(LONG, `enter: ${enter}\n`)}`);

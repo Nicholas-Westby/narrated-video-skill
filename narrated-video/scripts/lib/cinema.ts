@@ -77,7 +77,7 @@ export function readEnter(text: string): { way: Turn["way"]; side?: Turn["side"]
 
 type Find = (scene: Scene, name: string) => Item | undefined;
 /** The names that something can have here. */
-const namesIn = ({ items }: Scene): string => [...new Set(items.map(({ label, target }) => label || target || "").filter(Boolean))].slice(0, 8).join(", ") || "none here";
+export const namesIn = ({ items }: Scene): string => [...new Set(items.map(({ label, target }) => label || target || "").filter(Boolean))].slice(0, 8).join(", ") || "none here";
 
 /** What is lit, by name. */
 function lightFor(scene: Scene, read: Exclude<ReturnType<typeof readLight>, Wrong>, find: Find): Light | Wrong {
@@ -160,8 +160,8 @@ export function shoot(scenes: Scene[], top: { camera: string; grade: string; ent
     if (lies && lies.what !== "off") scene.overlay = lies;
     // the first one comes out of the dark, if it says so itself
     const change = say("enter", readEnter, i ? enter : undefined);
-    // what it opens on may be there in either of the two scenes
-    const on = change?.on && ((i && find(scenes[i - 1], change.on)) || find(scene, change.on));
+    // what it opens on may be there in either of the two scenes, and what it goes into was there before
+    const on = change?.on && ((i && find(scenes[i - 1], change.on)) || (change.way !== "zoom" && find(scene, change.on)));
     if (change && (i || !/^(?:cut|zoom)$/.test(change.way))) {
       scene.entry = { way: change.way, ...(change.side && { side: change.side }), ...(change.on && { text: change.on }), ...(on && { on }) };
       opts.enter ??= top.enter;

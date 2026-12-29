@@ -18,3 +18,5 @@ write the release notes. And before anything else, merge the login fix.
 After standup you have {gap} until the design review. Start the fix there. And bring the mockups.
 
 At four, take your one-on-one outside. And your evening is free. {all} {pause 1.2}
+
+[^day]: Invented for this film

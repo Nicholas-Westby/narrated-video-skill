@@ -144,6 +144,21 @@ export function mentions(names: string[], words: Word[], from: number, to: numbe
   return found;
 }
 
+/** The word at which the voice first speaks of each part of a drawing: by all of its name, or by a word of it that no other part has. "The gate" is
+ *  neither of two gates, and a "gate keeper" is no keeper. */
+export function partsSaid(names: string[], words: Word[], from: number, to: number): (number | undefined)[] {
+  const all = names.map(telling);
+  const heard = listen(words, from, to);
+  const whole = (i: number, at: number) => all[i].every((w, n) => heard[at + n] && alike(w, heard[at + n].token));
+  return all.map((name, i) => {
+    const own = name.filter((w) => !all.some((other, j) => j !== i && other.some((x) => alike(x, w))));
+    // where the longer name of another part is said, this one is not
+    const longer = (at: number) => all.some((other, j) => j !== i && other.length > name.length && other.some((_, n) => at >= n && whole(j, at - n)));
+    const at = heard.findIndex(({ token }, at) => own.some((w) => alike(w, token)) || (whole(i, at) && !longer(at)));
+    return heard[at]?.word;
+  });
+}
+
 /** The word at which the voice says how many there were: the number, or where there was nothing "none", "zero", "not one". Rather in the sentence
  *  that names them than later, and there rather after the name than before it. */
 export function countSaid(value: number, words: Word[], from: number, to: number, name: number): number | undefined {

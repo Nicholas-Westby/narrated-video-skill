@@ -2,6 +2,9 @@
 title: Why sound is 44,100 numbers a second
 type: explainer
 approach: engaging
+idea: It takes more than two measurements for every swing
+format: cutaway
+home: none
 look: blueprint
 voice: curious-host
 ---
@@ -46,3 +49,5 @@ module: wave.ts
 
 {rule} So there is a rule: more than two measurements for every swing. The best ears hear about twenty thousand
 swings a second. {20,000} That makes more than forty thousand numbers. {44,100} A CD takes forty-four thousand one hundred.
+
+[^cd]: https://en.wikipedia.org/wiki/44,100_Hz | 44,100 Hz, Wikipedia | "The selection of the sample rate was based primarily on the need to reproduce the audible frequency range of 20–20,000 Hz (20 Hz–20 kHz)", which takes "greater than 40 kHz"

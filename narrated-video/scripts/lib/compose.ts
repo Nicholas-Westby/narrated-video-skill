@@ -1182,13 +1182,20 @@ export class Composer {
     return scene.entry ?? (lit ? { way: "dissolve" } : undefined);
   }
 
+  /** Whether the way into a scene finds what it opens on or goes into. */
+  finds(scene: Scene): boolean {
+    this.draw(scene.start + 0.1);
+    return !scene.entry?.text || Boolean(this.goal(scene.entry, this.view.video.scenes[scene.index - 1], scene));
+  }
+
   /** What a circle opens on, or a zoom goes into: something of either scene, or a word that can be read there. */
   private goal({ way, on, text }: Turn, before: Scene | undefined, scene: Scene): [number, number] | undefined {
     const [here, pen] = before && (way === "zoom" || !scene.items.includes(on!)) ? [before, this.leaving!.pen] : [scene, this.pen];
     const seen = on && this.at(here, on);
     if (seen) return [seen.x + seen.w / 2, seen.y + seen.h / 2];
     // what a word names is mostly above it
-    const word = text && pen.drawn.find((d) => d.text.toLowerCase().includes(text.toLowerCase()));
+    const read = ({ drawn }: Pen) => drawn.find((d) => d.layer !== "caption" && d.text.toLowerCase().includes(text!.toLowerCase()));
+    const word = text && (read(pen) ?? (way === "zoom" ? undefined : read(this.pen)));
     return word ? [word.x + word.w / 2, word.y - word.h] : undefined;
   }
 

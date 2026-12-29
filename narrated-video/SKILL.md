@@ -93,7 +93,7 @@ has millions.
 - Same name in the next scene: it stays or walks over.
 
 The kinds are shortcuts, not the menu: what makes this film unlike any other, draw yourself (`drawing`). Its parts are
-icons everywhere: `- :home#pump: Pump`.
+icons everywhere: `- :home#pump: Pump`. `references/picture.md`
 
 kind | shows | items and options
 ---|---|---
@@ -122,7 +122,7 @@ code, terminal | lines light up; commands are typed | a ``` block, then `- 3-5 \
 shot | annotated screenshot | `image: a.png`; `- click "Save" \| Then save`, also box circle arrow underline spotlight zoom blur
 photos | photos fill the picture | `- beach.jpg \| Cascais, Friday`; `style: prints`; first `nv look FOLDER`
 clip | a recording, with its sound | `file: a.mp4` or `.wav`; `from: 2`, `to: 9`; `{play}` says when
-drawing | your own picture: an SVG whose parts move | a ```svg block; `{fan: spin}`, `{pipe: draw}`, `{zoom tank}`; `nv help drawing`
+drawing | your own SVG, whose parts move | a ```svg block; `{fan: spin}`, `{pipe: draw}`, `{zoom tank}`; `nv help drawing`
 custom | the same, but in code | `module: x.ts`; `references/custom.md`
 
 On stage, people and animals walk: `{Thief: to Door}`. `{Sam: swap 😱}` changes the face of a smiley, `{Thief: say 😡}` opens a

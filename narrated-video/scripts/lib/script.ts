@@ -1051,8 +1051,11 @@ function finish(scene: Scene, problems: Problems, dir: string, all: Scene[]): vo
     const [, , where = ""] = /^(.+?)\s+(?:in|of)\s+(.+)$/i.exec(scene.opts.follow ?? "") ?? [];
     if (scene.opts.follow && !scene.items.some(({ label }) => where.toLowerCase().includes(label.toLowerCase()))) problems.warn("dots", scene.line, `follow: ${scene.opts.follow} does not say where`, `write it like: follow: You in ${groups[0].item?.label ?? "healthy"}${groups[0].parts[0] ? ` ${groups[0].parts[0].label}` : ""}`);
   }
-  if (kind.items !== "none" && !scene.items.length && !scene.postcard && !["shot", "clip", "code", "custom", "board", "formula", "edit", "words"].includes(scene.kind)) problems.error("item", scene.line, `this ${scene.kind} scene shows nothing`, `add lines such as: ${kind.example.split("\n").at(-1)}`);
-  if (nodes.length > kind.max && kind.max) problems.warn("dense", scene.line, `${nodes.length} items; more than ${kind.max} are hard to follow`, "split the scene");
+  // a drawing without a name in it is there all the same
+  if (kind.items !== "none" && !scene.items.length && !scene.postcard && !scene.drawing?.root.parts.length && !["shot", "clip", "code", "custom", "board", "formula", "edit", "words"].includes(scene.kind)) problems.error("item", scene.line, `this ${scene.kind} scene shows nothing`, `add lines such as: ${kind.example.split("\n").at(-1)}`);
+  // a drawing has as many parts as it needs: only those with a name in the picture are to be followed
+  const followed = nodes.filter(({ verb }) => verb !== "part").length;
+  if (followed > kind.max && kind.max) problems.warn("dense", scene.line, `${followed} items; more than ${kind.max} are hard to follow`, "split the scene");
   // each file as it is found from here
   for (const item of scene.kind === "photos" ? scene.items : []) item.target = located(dir, item.target!);
   for (const key of ["image", "module", "file"]) if (scene.opts[key]) scene.opts[key] = scene.opts[key].replace(/^[^#]+/, (name) => located(dir, name));
@@ -1198,7 +1201,7 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
     const diagram = KINDS[scene.kind].items === "diagram";
     let [name, action] = splitMark(mark, scene.items);
     if (diagram || scene.kind === "board") [name, action] = inOrder(name, action, scene.items, diagram ? (word) => Object.hasOwn(ACTS, word) || isDeed(word) : isBoardDeed);
-    const add = (item: Item | null, verb: string, arg: string, more?: Pick<Mark, "inside" | "side" | "also" | "how" | "direction">) => `{cue:m${marks.push({ scene: scene.index, item, verb, arg, line, ...more }) - 1}}`;
+    const add = (item: Item | null, verb: string, arg: string, more?: Pick<Mark, "inside" | "side" | "also" | "how" | "direction" | "long">) => `{cue:m${marks.push({ scene: scene.index, item, verb, arg, line, ...more }) - 1}}`;
     // without its file the scene has an error already
     if (scene.kind === "clip" && !scene.clip && /^play\b/i.test(mark)) return "";
     const play = scene.clip && /^play\b\s*:?\s*(?:(?:from\s+)?([\d:.]+))?\s*(?:(?:-|–|to)\s*([\d:.]+))?$/i.exec(mark);
@@ -1338,9 +1341,9 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
         return "";
       }
       return (parts as Item[]).map((part) => {
-        if (!action) return add(part, part.verb === "name" ? "cue" : "glow", "");
+        if (!action) return part.verb === "name" ? add(part, "cue", "") : add(part, "glow", "once");
         const deed = askPart(scene, part, action, (name) => findItem(scene, name));
-        if (!("wrong" in deed)) return add(part, deed.verb, deed.arg);
+        if (!("wrong" in deed)) return add(part, deed.verb, deed.arg, deed.long ? { long: deed.long } : undefined);
         problems.error("mark", line, `{${mark}}: ${deed.wrong}`, deed.fix);
         return "";
       }).join("");

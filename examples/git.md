@@ -2,6 +2,9 @@
 title: "Overview: where is my change? Git's three places"
 type: overview
 approach: technical
+idea: What you committed is whatever was staged
+format: mystery
+home: board
 ---
 
 ## title: You committed. Why is your change not in it? | Git keeps every file in three places
@@ -9,7 +12,7 @@ icon: 🗂️
 
 You changed a file, and you committed. But the change is not there.
 
-## board: Three places, one file
+## home: Three places, one file
 - 📁 Folder | what you edit
 - 📋 Staged | what the next commit gets
 - 🗄️ Commit | what is saved
@@ -26,7 +29,7 @@ $ git add app.ts
 
 Then you run git add. What does that really do?
 
-## board: git add makes a copy
+## home: git add makes a copy
 
 {app.ts in Folder: copy to Staged} It copies the file, as it is right now, to what is staged. {pause 0.7} And here is the trap. {app.ts in Folder: set "three"} You edit the file once more. {Staged: glow} What is staged does not follow. It is a copy.
 
@@ -40,13 +43,11 @@ $ git commit -m "Second version"
 
 Git status shows it, with two Ms. Changed and staged, and then changed again. If you commit now, which version is saved?
 
-## board: The commit takes what is staged
+## home: The commit takes what is staged
 
 {app.ts in Staged: copy to Commit} The commit takes what is staged: {Commit: glow} version two. {pause 0.6} {app.ts in Folder: glow} Version three is still only in your folder. {pause 0.4} It is not lost. {app.ts in Folder: copy to Staged} Add it, {app.ts in Staged: copy to Commit} commit again, and it is saved as well.
 
-## recap: Where is my change?
-- 📁 Edited | only in your folder
-- 📋 Added | a copy, as it was then
-- 🗄️ Committed | whatever was staged
+## home: Where is my change?
 
-So. What you edited is only in your folder. What you added is a copy, as it was at that moment. And what you committed is whatever was staged. When in doubt, ask git status.
+So. What you edited {Folder: glow} is only in your folder. What you added {Staged: glow} is a copy, as it was at that moment. And what you committed
+{Commit: glow} is whatever was staged. When in doubt, ask git status.
