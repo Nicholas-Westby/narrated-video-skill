@@ -130,7 +130,7 @@ export class Browser {
     const tab = new Tab(this, sessionId, targetId);
     this.listeners.set(sessionId, (method, params) => tab.heard(method, params));
     await Promise.all(["Page.enable", "Runtime.enable", "Network.enable"].map((method) => tab.send(method)));
-    if (size) await tab.send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: size.scale, mobile: size.width < 600 });
+    if (size) await tab.screen(size);
     return tab;
   }
 
@@ -195,6 +195,13 @@ export class Tab {
 
   send<T = Params>(method: string, params: object = {}, seconds?: number): Promise<T> {
     return this.browser.send<T>(method, params, this.session, seconds);
+  }
+
+  /** Tells the page how large it is, and that its screen has the same size: some pages ask for that to choose what they show. Without a size it
+   *  gets what the window has room for. */
+  async screen(size?: Size): Promise<void> {
+    if (size) await this.send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, screenWidth: size.width, screenHeight: size.height, deviceScaleFactor: size.scale, mobile: size.width < 600 });
+    else await this.send("Emulation.clearDeviceMetricsOverride");
   }
 
   /** Runs a script in this page and in every one that follows, before anything of it is seen, also in frames. What it sends

@@ -1,6 +1,6 @@
 // What the tests share: scripts that are planned the way `nv check` does it, and `nv` itself.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after } from "node:test";
@@ -21,7 +21,8 @@ const folders: string[] = [];
 after(() => folders.forEach(drop));
 /** A new empty folder. All of them have the same name, by which films choose their colours. */
 export function temporary(name = "film"): string {
-  folders.push(mkdtempSync(join(tmpdir(), "nv-test-")));
+  // on a Mac the folder for temporary files has two names, and what runs in it hears the other one
+  folders.push(realpathSync(mkdtempSync(join(tmpdir(), "nv-test-"))));
   const folder = join(folders.at(-1)!, name);
   mkdirSync(folder);
   return folder;
@@ -91,8 +92,8 @@ import { writeWav } from ${JSON.stringify(pathToFileURL(join(SKILL, "scripts/lib
 // it knows --persona --voice --cast --lexicon --speed --threads
 const given = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : "");
 if (process.argv.includes("--phonemes")) {
-  // a name that begins with Z is in no dictionary, one with N in the careless one
-  for (const [, linked, as, word] of readFileSync(given("--script"), "utf8").replace(/\\{[^}]*\\}/g, " ").matchAll(/\\[([^\\]]+)\\]\\(=([^)]+)\\)|([\\p{L}'’]+)/gu)) console.log(\`\${linked ?? word}   /\${(linked ? as : word).toLowerCase()}/\${linked ? \`   read as: \${as}\` : word[0] === "Z" ? "   guessed: not in the dictionary" : word[0] === "N" ? "   second dictionary: check a name that matters" : ""}\`);
+  // a name that begins with Z is in no dictionary, one with N in the careless one, and nothing is guessed where the script has signs
+  for (const [, linked, as, word] of readFileSync(given("--script"), "utf8").replace(/\\{[^}]*\\}/g, " ").replace(/\\[[^\\]]+\\]\\(\\/[^)]+\\)/g, " ").matchAll(/\\[([^\\]]+)\\]\\(=([^)]+)\\)|([\\p{L}'’]+)/gu)) console.log(\`\${linked ?? word}   /\${(linked ? as : word).toLowerCase()}/\${linked ? \`   read as: \${as}\` : word[0] === "Z" ? "   guessed: not in the dictionary" : word[0] === "N" ? "   second dictionary: check a name that matters" : ""}\`);
   process.exit();
 }
 ${HOLD}const cast: Record<string, { voice?: string; persona?: string }> = given("--cast") ? JSON.parse(readFileSync(given("--cast"), "utf8")) : {};

@@ -313,7 +313,8 @@ export async function writePage(made: Made[], folder: string, title: string, { n
   // two scripts in different folders may have the same name
   const names: string[] = [];
   for (const { file } of made) {
-    const name = basename(file).replace(/\.\w+$/, "").replace(/[^\w-]+/g, "-");
+    // an address of plain letters goes everywhere: "Küche" is Kuche there
+    const name = basename(file).replace(/\.\w+$/, "").normalize("NFKD").replace(/\p{M}+/gu, "").replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "") || "film";
     names.push([name, ...Array.from(made, (_, i) => `${name}-${i + 2}`)].find((x) => !names.includes(x))!);
   }
   const own = (path: string) => made.some(({ file }) => resolve(file) === resolve(path));

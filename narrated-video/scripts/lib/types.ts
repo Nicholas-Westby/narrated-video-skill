@@ -259,6 +259,8 @@ export interface Scene {
   clip?: Clip;
   /** Narration, one string per paragraph, with marks turned into {cue:mN}. */
   prose: string[];
+  /** Whether the film calls things by letters, as in "client A": then an A is less often the article. */
+  lettered?: string;
   /** Who says each paragraph; "" is the narrator. */
   who: string[];
   /** When somebody else begins to speak. */
@@ -376,7 +378,7 @@ export interface Video {
   height: number;
 }
 
-export interface Word { w: string; s: number; e: number; /** Who says it, unless it is the narrator. */ who?: string }
+export interface Word { w: string; s: number; e: number; /** Who says it, unless it is the narrator. */ who?: string; /** A letter whose full stop ends no sentence, as in "John F. Kennedy". */ initial?: true }
 
 /** What a voice delivers: every word with its time, and the time of every {cue:NAME}. */
 export interface Track { words: Word[]; cues: Record<string, { t: number; word: number }>; duration: number }

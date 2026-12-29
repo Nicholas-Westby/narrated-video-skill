@@ -70,14 +70,24 @@ export const iconLike = (name: string): string => nearest(name.replaceAll(":", "
 
 const SIZES = [160, 480, 960];
 const pictures = new Map<string, Picture>();
+/** How a picture was drawn last: those with a :name: have a colour of the look, and so are others in the next film. */
+const drawn = new Map<string, { way: string; edition: number }>();
+/** Its name for whoever remembers something about a picture. */
+const editionOf = (name: string): string => `${name}@${drawn.get(name)?.edition ?? 0}`;
+const draws = (name: string, way: string) => drawn.set(name, { way, edition: (drawn.get(name)?.edition ?? 0) + 1 });
 
 /** Draws every named icon once, at a few sizes, so that frames only copy pixels. */
 export async function loadIcons(names: Iterable<string>, ink: string): Promise<void> {
-  await Promise.all([...new Set(names)].filter(Boolean).flatMap((name) => SIZES.map(async (px) => {
-    const key = `${name}@${px}`;
-    const source = pictures.has(key) ? undefined : svg(name, px, ink);
-    if (source) pictures.set(key, await loadPicture(Buffer.from(source)));
-  })));
+  await Promise.all([...new Set(names)].filter(Boolean).map(async (name) => {
+    const way = name.startsWith(":") ? ink : "";
+    if (drawn.get(name)?.way === way) return;
+    const made = await Promise.all(SIZES.map(async (px) => {
+      const source = svg(name, px, ink);
+      return source ? loadPicture(Buffer.from(source)) : undefined;
+    }));
+    made.forEach((picture, i) => (picture ? pictures.set(`${name}@${SIZES[i]}`, picture) : pictures.delete(`${name}@${SIZES[i]}`)));
+    draws(name, way);
+  }));
 }
 
 /** The smallest loaded picture that is not blown up at `px` pixels. */
@@ -91,7 +101,7 @@ const rims = new Map<string, Picture>();
 export function iconOn({ card, bg, ink }: Pick<Look, "card" | "bg" | "ink">, name: string, px: number): Picture | undefined {
   const picture = icon(name, px);
   if (!picture || brightness(card) > 0.2) return picture;
-  const key = `${name}@${picture.width}@${card}`;
+  const key = `${editionOf(name)}@${picture.width}@${card}`;
   if (!rims.has(key)) rims.set(key, [card, ...bg].some((ground) => sinks(name, brightness(ground))) ? rimmed(picture, ink) : picture);
   return rims.get(key);
 }

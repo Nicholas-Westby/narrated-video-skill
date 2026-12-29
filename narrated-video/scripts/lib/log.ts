@@ -45,12 +45,13 @@ export class Log {
   begin(out: string): void {
     writeFileSync(this.file, "");
     mkdirSync((this.desk = this.path(`work-${process.pid}`)), { recursive: true });
-    // what builds left that were stopped from outside
+    // what builds left that were stopped from outside; one that names nobody is just being written
     for (const name of readdirSync(tmpdir())) if (/^nv-turn-[\da-f]{16}\.txt$/.test(name)) try {
-      if (!running(Number.parseInt(readFileSync(join(tmpdir(), name), "utf8")))) rmSync(join(tmpdir(), name), { force: true });
+      const owner = Number.parseInt(readFileSync(join(tmpdir(), name), "utf8"));
+      if (owner && !running(owner)) rmSync(join(tmpdir(), name), { force: true });
     } catch {}
     [this.turn, this.name] = [turnOf(resolve(out)), basename(out)];
-    writeFileSync(this.turn, this.id);
+    writeWhole(this.turn, this.id);
   }
   /** Files that this build is going to need: no other build may delete them meanwhile. */
   claim(files: string[]): void {
@@ -67,8 +68,9 @@ export class Log {
   outdated = (): boolean => {
     try {
       return this.turn !== "" && readFileSync(this.turn, "utf8") !== this.id;
-    } catch {
-      return true; // the other one is done already
+    } catch (error) {
+      // it is gone when the other one is done already; one that cannot be read just now says nothing
+      return (error as NodeJS.ErrnoException).code === "ENOENT";
     }
   };
   /** Stops an outdated build. */

@@ -253,6 +253,11 @@ The key is your password. The thief is anyone who has it. And the wall is a fire
 });
 
 describe("Two sides", () => {
+  it("comes with a row that nobody speaks of, before the first word of its scene", () => {
+    const { video } = planned("---\nvoice: none\n---\n## list: One\n- Disk\n\nHere is the disk\n\n## compare: Two\nleft: A\nright: B\n- Noise | loud | quiet\n- Price | low | high\n\nPrice is what they differ in, as you can see for yourself in here.\n");
+    const [noise, price] = video.scenes[1].items;
+    assert.ok(noise.cue <= price.cue && price.sides!.every(Number.isFinite), JSON.stringify([noise.cue, price.cue, price.sides]));
+  });
   const RIVALS = `## compare: Blue or red?
 left: Blue
 right: Red

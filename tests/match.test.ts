@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { describe, it } from "node:test";
-import { errors, planned } from "./tools.ts";
+import { ROOT, errors, planned } from "./tools.ts";
 
 const scene = (head: string, items: string[], prose: string) => `## title: Start\n\nHere is the point of it all, in one short sentence.\n\n## ${head}\n${items.map((item) => `- ${item}`).join("\n")}\n\n${prose}\n`;
 const shown = (...args: Parameters<typeof scene>) => planned(scene(...args)).shown(1);
@@ -9,6 +10,13 @@ const codes = (...args: Parameters<typeof scene>) => planned(scene(...args)).cod
 describe("an item appears when the voice speaks of it", () => {
   it("by its label, in any form", () => {
     assert.deepEqual(shown("list: Three", ["🔒 Private", "⚡ Fast", "🌍 Works anywhere"], "Your data stays private. It is faster than before. And it works anywhere, even on a train."), ["Private: private.", "Fast: faster", "Works anywhere: works"]);
+  });
+  it("by its letter, and not at an article before that", () => {
+    assert.deepEqual(shown("list: Letters", ["A", "B"], "There was a server, all alone. Then A came, and later B."), ["A: A", "B: B."]);
+    assert.deepEqual(shown("list: Letters", ["A", "B"], "Here is a “smart” lock. A waits for it. B has it."), ["A: A", "B: B"]);
+    assert.deepEqual(shown("list: Two", ["Save", "Plan A"], "You save—a dialog opens. TEAM A WINS, with plan A."), ["Save: save—a", "Plan A: plan"]);
+    assert.deepEqual(shown("list: Plans", ["Plan A", "Plan B"], "We need a plan. Plan A is a boat. Plan B is a bridge."), ["Plan A: Plan", "Plan B: Plan"]);
+    assert.equal(shown("chart: Versions", ["Version A: 21", "Version B: 26"], "This is a good idea. Version B has twenty-six. Version A has twenty-one.")[0], "Version A: Version");
   });
   it("with numbers as words or digits", () => {
     assert.deepEqual(shown("stat: Numbers", ["6 | in ten call again", "2 | days to wait"], "Six in ten customers call again. They wait 2 days."), ["in ten call again: Six", "days to wait: wait"]);
@@ -55,6 +63,13 @@ describe("an item appears when the voice speaks of it", () => {
     const { problems } = planned(scene("list: What we propose", ["✅ Decide", "👤 Second writer", "📅 January"], "Please decide the first point at this meeting. Everything else can wait for a while."));
     assert.deepEqual(problems.map(({ code }) => code), ["unsaid"]);
     assert.match(problems[0].message, /"Second writer", "January"/);
+  });
+  it("and names a mark that brings the first of them in, also when that has no words of its own", () => {
+    const told = (marks = "") => planned(`## shot: The form\nimage: shots/filled.png\n- box 10,10,50,50\n- circle 90,90,50,50\n\nIt asks for ${marks}two things.\n`, join(ROOT, "examples/form.md"))
+      .problems.filter(({ code }) => code === "unsaid").map(({ fix }) => /put (\{.*?\})/.exec(fix)?.[1]);
+    assert.deepEqual([told(), told("{10,10,50,50} "), told("{10,10,50,50} {90,90,50,50} ")], [["{10,10,50,50}"], ["{90,90,50,50}"], []]);
+    // {Zoom} would move the camera
+    assert.deepEqual(planned("## flow: Hm\n- 🙂 Ana\n- 🔍 Zoom\n\nAna is here, and that is all.\n").problems.filter(({ code }) => code === "unsaid").map(({ fix }) => fix), ["speak of it in its words"]);
   });
 });
 

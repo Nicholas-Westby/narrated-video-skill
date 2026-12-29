@@ -44,7 +44,6 @@ const shown = (path: string) => {
 
 interface Options { size?: string; fps?: string; out?: string; only?: string; fresh?: boolean; sheet?: boolean }
 
-/** What a video sounds like besides its voice. */
 /** All that can be heard. Another voice clip may be as long as the last one, and then nothing in the pictures tells of it. */
 const soundsOf = (video: Video, said: Narration) => JSON.stringify([effectsOf(video), video.tunes, said.files.map((path) => basename(path))]);
 
@@ -246,7 +245,7 @@ function report(file: string, problems: Problems, { source, log, tell }: { sourc
   const fresh = new Problems();
   fresh.list = problems.list.filter((x) => !old.includes(x));
   if (fresh.list.length) tell(fresh.print(basename(file)));
-  if (old.length) tell(`W as in the check: ${old.map((x) => `${x.code}:${x.line}`).join(", ")}`);
+  if (old.length) tell(`W as in the check: ${[...new Set(old.map((x) => `${x.code}:${x.line}`))].join(", ")}`);
 }
 
 async function build(script: Script, options: Options, among?: Among): Promise<void> {

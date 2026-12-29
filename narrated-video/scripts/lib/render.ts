@@ -1,7 +1,7 @@
 // Draws the frames and feeds them to ffmpeg, scene by scene, in as many processes as the free memory and the
 // processor allow. The pieces are then joined without encoding again, and the sound is laid under them.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { basename, dirname } from "node:path";
 import { SAME, blend, heard, loud } from "./clips.ts";
@@ -90,7 +90,7 @@ export async function drawPieces(job: Job, pieces: Piece[], threads: number): Pr
     child.stdin!.end();
     await done;
     try {
-      renameSync(part, file);
+      moveFile(part, file);
     } catch (error) {
       if (!existsSync(file)) throw error;
       rmSync(part, { force: true });

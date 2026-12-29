@@ -8,6 +8,7 @@ import { before, describe, it } from "node:test";
 import { findBrowser } from "../narrated-video/scripts/lib/browser.ts";
 import { probe } from "../narrated-video/scripts/lib/clips.ts";
 import { ffmpegPath } from "../narrated-video/scripts/lib/ffmpeg.ts";
+import { fits } from "../narrated-video/scripts/lib/record.ts";
 import { commands, ready, temporary } from "./tools.ts";
 
 const BEEPER = `<!DOCTYPE html><title>Beeper</title>
@@ -37,8 +38,12 @@ const PRIVATE = `<!DOCTYPE html><title>Ana Lee's page</title>
 <script>customElements.define("x-name", class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: "open" }).innerHTML = "<span>Ana Lee</span>"; } });
 setTimeout(() => document.getElementById("late").textContent = "Dear Ana  Lee, hello", 700);</script>`;
 
+/** White, with a blue square in the last corner and lines of one pixel beside it, which a picture of another size would blur. All black, if it is told of a screen that is not as large as the page. */
+const CORNER = `<!DOCTYPE html><title>Corner</title><meta name="viewport" content="width=device-width"><script>if (screen.width !== innerWidth || screen.height !== innerHeight) document.documentElement.innerHTML = "<body style='background:#000'>"</script><style>body{margin:0;background:#fff} i{position:fixed;right:0;bottom:0;width:100px;height:100px;background:#00f}
+b{position:fixed;right:100px;bottom:0;width:100px;height:100px;background:repeating-linear-gradient(90deg,#000 0 1px,#fff 1px 2px)}</style><i></i><b></b>`;
+
 describe("a recording of a page", ready && findBrowser() ? {} : { skip: "needs a browser, and nv setup" }, () => {
-  const { folder, nv } = commands({ "beeper.html": BEEPER, "still.html": "<!DOCTYPE html><title>Still</title><h1>Nothing moves</h1>", "private.html": PRIVATE, "second.html": "<!DOCTYPE html><title>2</title><body style='margin:0'><h1>Ana Lee</h1><p>Ana Lee" });
+  const { folder, nv, start } = commands({ "beeper.html": BEEPER, "still.html": "<!DOCTYPE html><title>Still</title><h1>Nothing moves</h1>", "private.html": PRIVATE, "corner.html": CORNER, "wide.html": '<!DOCTYPE html><title>Wide</title><meta name="viewport" content="width=device-width"><table style="width:700px"><tr><td>Boat<td>12</table>', "second.html": "<!DOCTYPE html><title>2</title><body style='margin:0'><h1>Ana Lee</h1><p>Ana Lee" });
   const own = temporary();
   before(() => void Object.assign(process.env, { TEMP: own, TMP: own, TMPDIR: own }));
   const path = (name: string) => join(folder, name);
@@ -74,6 +79,45 @@ describe("a recording of a page", ready && findBrowser() ? {} : { skip: "needs a
     assert.ok(bytes.length > 200 * 20 * 60);
     const [low, high] = bytes.reduce(([a, b], x) => [Math.min(a, x), Math.max(b, x)], [255, 0]);
     assert.ok(high - low < 30, `from ${low} to ${high}`);
+  });
+
+  it("is as sharp from a browser that films only what was asked for as from one that films all of its window", () => {
+    // 640x360 was asked for, in a window that has to be larger
+    for (const [given, sharp] of [[[648, 368], true], [[640, 360], true], [[641, 361], true], [[320, 180], false], [[640, 368], false]] as const) assert.equal(fits([...given], [648, 368], [640, 360]), sharp, given.join("x"));
+  });
+  it("shows all of the page and nothing else, as sharp as it is", async () => {
+    // narrower than any window, smaller than the one that a browser opens by itself, as large as films are by default, for large letters, and as fine as a phone
+    const sizes = [["390x844", 1.5], ["641x361", 1], ["1280x720", 1.5], ["960x540", 2], ["412x300", 2.625]] as const;
+    const take = async ([size, scale]: (typeof sizes)[number]) => {
+      const { status, out } = await start("record", "corner.html", `corner-${size}.mp4`, "--size", size, "--scale", String(scale));
+      assert.equal(status, 0, out);
+      assert.doesNotMatch(out, /^W (?!slow)/m); // a slow computer films few pictures, but whole ones
+    };
+    for (const i of [0, 2, 4]) await Promise.all(sizes.slice(i, i + 2).map(take));
+    // a page that is wider than its phone is no reason to call this computer slow
+    const { out } = await start("record", "wide.html", "wait=1500", "wide.mp4", "--size", "390x844", "--scale", "1");
+    assert.doesNotMatch(out, /^[WE]/m);
+    for (const [size, scale] of sizes) {
+      const name = `corner-${size}.mp4`;
+      const [w, h] = size.split("x").map((side) => Math.round(Number(side) * scale) & ~1);
+      const all = raw(name, "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo");
+      const mean = (x: number, y: number, side: number) => Array.from({ length: side }, (_, i) => all.subarray((y + i) * w + x, (y + i) * w + x + side)).flatMap((row) => [...row]).reduce((a, b) => a + b, 0) / side ** 2;
+      const long = Math.round(100 * scale);
+      const found = { first: mean(0, 0, 8), last: mean(w - 8 - 4, h - 8 - 4, 8), square: mean(w - long + 2, h - long + 2, 8), above: mean(w - 8, h - long - 10, 8) };
+      assert.ok(found.first > 240 && found.above > 240 && found.last < 60 && found.square < 60, `${name}: ${JSON.stringify(found)}`);
+      // the page is white up to its edges: not even two pixels of black stand beside it
+      const edge = (from: [number, number], to: [number, number]) => {
+        const seen: number[] = [];
+        for (let y = from[1]; y < to[1]; y++) seen.push(...all.subarray(y * w + from[0], y * w + to[0]));
+        return Math.min(...seen);
+      };
+      const edges = { right: edge([w - 1, 20], [w, h - long - 20]), bottom: edge([20, h - 1], [w - 2 * long - 20, h]) };
+      assert.ok(edges.right > 200 && edges.bottom > 200, `${name}: ${JSON.stringify(edges)}`);
+      if (scale % 1) continue;
+      const line = [...all.subarray((h - 50) * w + w - long - 60, (h - 50) * w + w - long - 20)];
+      const steps = line.slice(1).map((x, i) => Math.abs(x - line[i]));
+      assert.ok(steps.reduce((a, b) => a + b, 0) / steps.length > 100, `${name} is blurred: ${line.slice(0, 12)}`);
+    }
   });
 
   it("hides words wherever and whenever they appear, and only them", () => {

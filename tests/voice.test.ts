@@ -4,11 +4,13 @@ import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "no
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
-import { readWav, writeWav } from "../narrated-video/scripts/lib/audio.ts";
+import { readWav, saidBy, writeWav } from "../narrated-video/scripts/lib/audio.ts";
+import { HEARD, initials, lettered, spellLetters } from "../narrated-video/scripts/lib/letter.ts";
 import { Log } from "../narrated-video/scripts/lib/log.ts";
 import { effectsOf } from "../narrated-video/scripts/lib/effects.ts";
-import { assemble, breathe, spellPlurals, unmarked, spoken, telling, understood } from "../narrated-video/scripts/lib/voice.ts";
-import { isSaid, noSound, readSay, respell } from "../narrated-video/scripts/lib/say.ts";
+import { ends } from "../narrated-video/scripts/lib/match.ts";
+import { asOne, assemble, breathe, spellPlurals, unmarked, spoken, telling, understood } from "../narrated-video/scripts/lib/voice.ts";
+import { MISSAID, correct, isSaid, noSound, readSay, respell } from "../narrated-video/scripts/lib/say.ts";
 import { SKILL, commands, drawing, errors, humming, planned, temporary } from "./tools.ts";
 
 describe("a name that no dictionary has", () => {
@@ -40,6 +42,173 @@ describe("a name that no dictionary has", () => {
   });
 });
 
+describe("ordinary words that the voice says wrong", () => {
+  const said = (text: string, british = false, setting = "", lexicon = {}) => correct(respell(text, readSay(setting).say), british, lexicon);
+
+  it("are put right without being asked, in the accent of the voice", () => {
+    assert.equal(said("Click Walkthrough. The walkthrough's end, two walkthroughs and a webpage."), "Click [Walkthrough](/wˈɔkθɹˌu/). The [walkthrough's](/wˈɔkθɹˌuz/) end, two [walkthroughs](/wˈɔkθɹˌuz/) and a [webpage](/wˈɛbpˌAʤ/).");
+    assert.equal(said("A walkthrough in an inode.", true), "A [walkthrough](/wˈɔːkθɹuː/) in an [inode](/ˈInQd/).");
+    assert.equal(said("THE WALKTHROUGH, with Vitest."), "THE [WALKTHROUGH](/wˈɔkθɹˌu/), with [Vitest](/vˈitˌɛst/).");
+    assert.equal(said("They walk through a web of pages, call out and work together."), "They walk through a web of pages, call out and work together.");
+  });
+  it("are said as the script wants them, if it says so anywhere", () => {
+    assert.equal(said("The walkthrough.", false, "walkthrough = walk-thru"), "The [walkthrough](=walk-thru).");
+    assert.equal(said("One [walkthrough](=walk-throo) and one [webpage](https://a.org)."), "One [walkthrough](=walk-throo) and one [webpage](https://a.org).");
+    // the voice finds only "Webpage" in this lexicon, and only "walkthrough"
+    const lexicon = { Webpage: "web page", walkthrough: "/wˈɔkθɹˌu/", rope: "row" };
+    assert.equal(said("Webpage, webpage. Walkthrough, a callout and a rope.", true, "", lexicon), "[Webpage](=web page), [webpage](=web page). [Walkthrough](/wˈɔkθɹˌu/), a [callout](/kˈɔːlWt/) and a rope.");
+  });
+  it("are left alone inside of an address or a file name, of which the voice would say nothing else", () => {
+    for (const text of ["Go to zapier.com now.", "Open walkthrough.md or example.com/walkthrough.", "Ask @zapier about callout_box.", "A docs/callout, iframe=1 and coworking&coffee."]) assert.equal(said(text), text);
+    assert.equal(said("Open the walkthrough. Then (the callout), a webpage: done."), "Open the [walkthrough](/wˈɔkθɹˌu/). Then (the [callout](/kˈɔlˌWt/)), a [webpage](/wˈɛbpˌAʤ/): done.");
+    // what somebody asks for goes further, as long as nothing is lost
+    assert.equal(said("See khipu.org and khipu&rope, or a khipu/rope, khipu-like.", false, "khipu = key-poo"), "See khipu.org and khipu&rope, or a [khipu](=key-poo)/rope, [khipu](=key-poo)-like.");
+  });
+  it("are written with sounds that the voice has, and stressed", () => {
+    for (const [word, sounds] of Object.entries(MISSAID)) for (const sound of sounds.filter(Boolean)) assert.ok(noSound(`/${sound}/`) === "" && sound.split("ˈ").length === 2, `${word}: ${sound}`);
+  });
+});
+
+describe("an A", () => {
+  /** What the voice is told: ^A for the letter, _A for the article, ~B for a letter that keeps its full stop, and nothing where it finds out by itself. */
+  const told = (text: string, named?: boolean) =>
+    spellLetters(text, named === undefined ? lettered([text]) : named ? "AB" : "").replace(/\[(A(?:'s)?|a)\]\(\/ˈ+Az?\/\)/g, "^$1").replace(/\[(A|a)\]\(\/ɐ\/\)/g, "_$1").replace(/\[(\w+)\]\(=\1\)/g, "~$1");
+  const check = (sentences: string, named?: boolean) => {
+    for (const line of sentences.trim().split("\n").map((x) => x.trim())) assert.equal(told(line.replace(/[\^_~]/g, ""), named), line);
+  };
+
+  it("is a letter where it is the name of something, whatever comes after it", () => {
+    check(`
+      Process ^A synchronizes with process B.
+      First, ^A writes. Then B reads.
+      When ^A rises, B falls. Plan ^A works.
+      ^A and B share a lock. ^A is faster, but ^A was late.
+      ^A sends a message to B, and B tells A.
+      ^A waits for B. ^A reads files, B writes them.
+      ^A then waits, ^A never asks, and ^A only reads.
+      ^A will wait. ^A can go first.
+      ^A asked B for a file. ^A left the room.
+      From ^A to B. ^A plus B is ten. ^A mimics B.
+      Two threads (^A and B) share it. He said: "^A waits for B."
+      ^A's lock is free. An ^A student and a B student.
+      Vitamin ^A is in carrots. Vitamin B is not.
+      Class ^A IP addresses are gone. In group ^A John won.
+      ^A crashed yesterday, B did not. ^A left without a word. ^A never gave it back.
+      ^A timed out. ^A backed up the file. ^A rolled back, and B went on.
+      ^A no longer waits. ^A later returns it. ^A quickly takes the lock. ^A will always wait.
+      ^A crashed, and B took over. ^A turned it off. ^A thought it was free. ^A let go of the lock. ^A once more wins.
+      ^A started writing. ^A looked fine. ^A froze, too. ^A made none, B made three.
+      ^A sends small files. ^A sent data to B. ^A lost packets. ^A returned true, B returned false. ^A turned left, B turned right.
+      ^A made mistakes, too. ^A cost ten dollars. ^A rose by ten points. ^A rose to the top. ^A shut down. ^A split the file. ^A won by a point.
+      ^A bit B. ^A fed the cat. ^A hung up. ^A hung for ten seconds. ^A stuck to the plan. ^A spent the day. ^A reset it. ^A rewrote B's file.
+      ^A idle, B busy. ^A (blue) is faster than B (red). ^A next to B. ^A times two is ten.
+      ^A minor is the saddest key.`, true);
+    assert.equal(spellLetters("Plan A works.", ""), "Plan [A](/ˈˈA/) works.", "with one stress the voice says something like planner works");
+    // one sentence shows how the other is meant
+    check("Client ^A connects. ^A gets stuck. ^A will wait.");
+  });
+  it("is the article everywhere else", () => {
+    const always = `
+      A synchronous process waits for a client.
+      A client connects first. A new process starts.
+      A settings page opens. A series of steps. A sales call.
+      A bus stops here. A famous actress. A physics book.
+      A while ago it rained. A will is a document. A can of paint. A must for all.
+      A means to an end. A first step. A still life. A not so good idea.
+      A family gets a card. A reply comes back. A used car. A left turn.
+      A 10 minute walk, a $5 bill and a 3D model.
+      A [walkthrough](/wˈɔkθɹˌu/) helps. We watched A Quiet Place.
+      A to-do list. A must-see. Rent-A-Car. THIS IS A TEST.
+      A for loop runs ten times. A where clause picks the rows. A read from the disk is slow. A bed for two.
+      (Laughs) A good one. At 9:46 A tired guest arrives. A used one. A planned first stop.
+      A timed out request is sent again. A rolled back transaction. A shared nothing design.
+      A blues is twelve bars long. A thermos. A results page that changes. A terms and conditions page opens.
+      A to scale model. A for each loop. A from scratch rewrite. A left to right scan. A can opener is handy.
+      A used clothes shop. A mixed doubles match. A paid parking lot. A cost of ten dollars. A rose is a flower. A shut down server. A lost keys notice.
+      A bit more time. A bit later. A shot in the dark. A bet on red. A split second. A reset link. A hung process. A fed up guest. A spent cartridge.
+      A later or a better one. A slowly moving train. A first for the team. A combined 30 points.`;
+    check(always, false);
+    check(always, true);
+    // these could be either, and nothing else is called by a letter here
+    check("A notes image is kept. A minor is under age. A hit song.");
+    check("A would be thief. A to the point answer. A waits and measures list. A left the room note. A students union meets.", false);
+  });
+  it("is the article also before a quote or a bracket, where the voice takes it for the letter", () => {
+    check(`
+      _A "smart" fridge. Buy _a “smart” fridge, or _a ‘cheap’ one.
+      _A (small) dog. _A (small dog. _A "was" is a verb.`);
+    check('_A "to do" list. _A "waits for" arrow.', true);
+    check("Is ^A \"ready\"? B is.");
+  });
+  it("is a letter in compounds, and in formulas", () => {
+    assert.equal(spellLetters("An A-B test, two A-levels and a USB-A plug.", ""), "An [A](/ˈA/)-B test, two [A](/ˈA/)-levels and a USB-[A](/ˈA/) plug.");
+    check("If ^a is ten, ^a plus b is more. ^a and b. Let ^a be ten. ^a squared plus b squared. ^A - B is five.");
+    assert.equal(spellLetters("If A=B or a=b, stop.", "AB"), "If A = B or a = b, stop.", "the voice says uh equals bee");
+    assert.equal(spellLetters("If A==B, A!=B, A>=B or A<B. Wow!! A => B.", "AB"), "If A == B, A != B, A >= B or A < B. Wow!! A => B.");
+    check("If B=^A then stop. X = a list of things. **Look at this.** A lost reply. Use a -v option.", true);
+    check("> A lost reply is sent again.", true);
+  });
+  it("is left to the voice where that knows, and to the script where that says so", () => {
+    for (const text of ["Plan A, plan B, or A?", "It is plan A", "a", "A ", "An A/B test, an A+ and an A4 page at 7 a.m.", "[A](=ay) waits for B.", "Look: {cue:m3}A, B and C.", "A-ha."]) assert.equal(spellLetters(text, "AB"), text);
+    assert.equal(told("Now {cue:m1}A {cue:m2}waits."), "Now {cue:m1}^A {cue:m2}waits.");
+  });
+  it("keeps its full stop, as any letter, where the voice would hear an initial", () => {
+    check(`
+      The winner is ~A. B is second. Send it to ~A. Send it to ~B. Everybody waits.
+      Press ~C. Release it. Client ~A. Client ~B. 4 of them wait. It was ~A. "B is slow," she says.
+      Shoot in ~4K. Nobody sees it. It goes to {cue:m1}~B. {cue:m2}Press Enter.
+      Plan A. The plan is B. A waits. A.
+      John F. Kennedy met J. K. Rowling and George B. Shaw. A. Smith wrote B.`.replace("B. A waits. A.", "B. ^A waits. A."), true);
+    check(`
+      Take vitamin ~C. Drink water. It is in ~C. Compile it.
+      It is by I. M. Pei. Ask J. Smith. He met J. Robert Oppenheimer.
+      The author is J. Smith. It was J. Edgar Hoover. The winner is H. Kane, the player J. Smith.
+      It is in N. America. That is an E. Coli strain. Then ask A. Smith.`, false);
+    check("Draw a line to ~B. (It may be short.) It is by B. (2021).", true);
+    // the voice reads "one", "five" and "the fifth"
+    const numbers = "It was World War I. Nobody won. The end of World War I. The soldiers go. See Part V. Everybody has it. Read Henry V. The play is short. It is Type I. Doctors know it.";
+    check(numbers, true);
+    check(numbers, false);
+  });
+  it("ends a sentence, or is an initial, for the voice, the breaths and the captions alike", () => {
+    // each of them is a film of its own; "|" is where a sentence ends after a letter
+    const films = `
+      The first server is A.| The second is B.| The third is C.
+      Send it to B.| Everybody waits.
+      Give the medal to B.| Give the rest to A.| That is fair.
+      Point P is here. Go to P.| Turn left.
+      The winner is A.| B is second. Then John F. Kennedy came.
+      Take vitamin C.| Drink water. Press X.| Release it. It is by J. S. Bach.
+      It is by the poet A. Pope and nobody else. The physicist C. Raman won it.
+      A letter from B. Franklin arrives. It was described by A. Winter in 1936.
+      The speaker A. Jones answers B.| The player J. Smith scores for team B.
+      A book by the late A. Milne helps B.| Thanks to the author D. Brown, B is known.
+      As told by C. Scott, A waits for B.| He waits. A. Smith comes.
+      Here is John F. "Jack" Kennedy. Ann B. First won. Henry V. liked it, and the book is by V. Woolf. It is in C.| Nobody knows C, but it is by C. Shannon and D. Ritchie. She got a B.| "Not bad," he said. It was World War I.| The soldiers went home.`;
+    for (const film of films.trim().split("\n").map((x) => x.trim())) {
+      const text = film.replaceAll("|", "");
+      const wanted = film.split(" ").flatMap((w, i) => (w.endsWith("|") ? [i] : []));
+      const words = initials(text.split(" ").map((w, i) => ({ w, s: i, e: i + 0.9 })), lettered([text]));
+      const letters = words.flatMap(({ w }, i) => (/^\p{Lu}\.$/u.test(w) && i < words.length - 1 ? [i] : []));
+      assert.deepEqual(letters.filter((i) => ends(words[i], words[i + 1])), wanted, `captions: ${film}`);
+      assert.deepEqual(breathe({ words, cues: {}, duration: 99 }).gaps.map(({ from }) => words.findIndex(({ e }) => e === from)).filter((i) => letters.includes(i)), wanted, `breaths: ${film}`);
+      assert.equal(spellLetters(text, lettered([text])).split("](=").length - 1, wanted.filter((i) => !HEARD.has(words[i + 1].w)).length, `voice: ${film}`);
+    }
+    // and so it is on its way from the script to the captions
+    const { plan } = planned("## title: One\n\nHere is a line by the poet A. Pope and nobody else. Point B is far away. All of the others went to B. Everybody else has to wait.");
+    assert.deepEqual(plan.captions.map(({ words }) => words.at(-1)!.w).filter((w) => /^[AB]\.$/.test(w)), ["B."], plan.captions.map(({ words }) => words.map(({ w }) => w).join(" ")).join(" | "));
+  });
+  it("is looked at in the light of the whole film", () => {
+    assert.deepEqual(["Then B waits.", "Client A", "A", "Then A waits.", "got an A.", "In C major."].map((text) => /[AB]/.test(lettered([text]))), Array(6).fill(true));
+    assert.deepEqual(["A client waits.", "B-side and B&B", "In A Quiet Place", "THIS IS A TEST", "At 7 A.M. sharp", "Once. A dog.", "Then Susan B. Anthony and Thomas A. Edison."].map((text) => lettered([text])), Array(7).fill(""));
+    // what is said or written in one scene holds for all of them, but for no other film that is spoken in the same go
+    const film = (first: string) => planned(`${first}\n\n## title: Two\n\nA reads files.\n`).video;
+    const films = [film("## title: One\n\nSo B waits."), film("## flow: One\n- 💻 Client A\n- 💾 Disk\n\nThe client, then the disk."), film("## title: One\n\nA client waits.")];
+    assert.deepEqual(films.map(({ scenes }) => scenes.map((scene) => !!scene.lettered)), [[true, true], [true, true], [false, false]]);
+    assert.deepEqual(asOne(films).flatMap(({ scenes }) => scenes.map((scene) => !!scene.lettered)), [true, true, true, true, false, false]);
+  });
+});
+
 describe("names that the voice has to guess", drawing, () => {
   const { folder, nv, put } = commands({});
   const script = (text: string, more = "") => `---\nsize: 640x360\nfps: 10\n${more}---\n## title: One\n\n${text}\n`;
@@ -55,6 +224,8 @@ describe("names that the voice has to guess", drawing, () => {
     put("a.md", script("Zork met Neil. Zork's hat is red, and Zelda's is blue.", "say: Zork = zoh-rk\n"));
     assert.equal(told("build", "a.md"), "guessed Zelda's /zelda's/; as you say Zork /zoh-rk/");
     assert.equal(told("check", "a.md"), undefined, "it has been spoken");
+    put("a.md", script("The walkthrough of Zoe and Zapier."));
+    assert.equal(told("check", "a.md"), "guessed Zoe /zoe/", "what the skill puts right by itself is not worth a word");
     process.env.NV_TTS = other;
   });
 });
@@ -70,7 +241,12 @@ describe("what is spoken for a scene", drawing, () => {
     rmSync(at("held"), { force: true });
     writeFileSync(at("hold"), "");
     const build = start("build", "a.md");
-    while (!existsSync(at("held"))) await new Promise((done) => setTimeout(done, 20));
+    let over = "";
+    void build.then(({ out }) => (over = `it ended before: ${out}`));
+    while (!existsSync(at("held"))) {
+      assert.equal(over, "");
+      await new Promise((done) => setTimeout(done, 20));
+    }
     return { build };
   };
 
@@ -162,8 +338,49 @@ describe("what is spoken for a scene", drawing, () => {
     assert.deepEqual(build(talk("am_fenrir")), []);
     assert.deepEqual(build(talk("timbre=am_michael;pitch=-1")), one("timbre=am_michael;pitch=-1"));
     assert.deepEqual(build(talk("am_fenrir", "\nCleo: Wait for me!\n")), ["af_sky: Wait for me!", ...two].sort());
+    // what the voice would say wrong is put right for each of them in their own accent, and for nobody whose lexicon knows better
+    const page = (more = "") => talk("am_fenrir").replace("size: ", `${more}size: `).replace("They meet again.", "They meet on a webpage.").replace("Good evening, Ben.", "Good webpage, Ben.").replace(/## title: Two[^]*/, "");
+    assert.deepEqual(build(page()), ["am_fenrir: And a good evening to you.", "calm-narrator: They meet on a [webpage](/wˈɛbpAʤ/).", "curious-host: Good [webpage](/wˈɛbpˌAʤ/), Ben."]);
+    put("own.json", JSON.stringify({ webpage: "web page" }));
+    assert.deepEqual(build(page("lexicon: own.json\n")), ["am_fenrir: And a good evening to you.", "calm-narrator: They meet on a [webpage](=web page).", "curious-host: Good [webpage](=web page), Ben."]);
+    // a file that is not there, or that nobody can read
+    writeFileSync(join(folder, "bad.json"), "Webpage = web page");
+    assert.match(errors(page("lexicon: gone.json\n")).join(), /^file: lexicon: no file gone\.json \(looked in .*Fix: write such a file like this: \{"Novalume"/);
+    assert.match(errors(page("lexicon: bad.json\n"), join(folder, "a.md")).join(), /^file: lexicon: bad\.json is no JSON/);
+    // sliders and mixtures sound like the first voice that they name, and what the script says comes before all else
+    const alone = (more: string, words: string) => `---\nsize: 640x360\nfps: 10\n${more}\n---\n## title: One\n\n${words}\n`;
+    assert.deepEqual(build(alone("voice: timbre=bf_emma*0.6+af_bella*0.4;pace=-1", "One webpage.")), ["timbre=bf_emma*0.6+af_bella*0.4;pace=-1: One [webpage](/wˈɛbpAʤ/)."]);
+    assert.deepEqual(build(alone("voice: af_bella\nsay: webpage = web page", "Two webpages, one webpage, and A waits for B.")), ["af_bella: Two [webpages](/wˈɛbpˌAʤɪz/), one [webpage](=web page), and [A](/ˈˈA/) waits for B."]);
+    const reads = (first: string) => build(alone("voice: af_bella", `${first}\n\n## title: Two\n\nA reads files.`)).at(-1);
+    assert.deepEqual([reads("So B waits."), reads("So it waits.")], ["af_bella: [A](/ˈˈA/) reads files.", "af_bella: So it waits."]);
     delete process.env.NV_TTS;
   });
+});
+
+describe("the end of what is said", () => {
+  /** Stretches of a tone, each from one second to another and so many decibels below the loudest that there can be. */
+  const heard = (...parts: [from: number, to: number, below: number][]) => {
+    const samples = new Float32Array(24000 * 4);
+    for (const [from, to, below] of parts) for (let i = Math.round(from * 24000); i < to * 24000; i++) samples[i] = 10 ** (-below / 20) * Math.sin(i / 8);
+    return { rate: 24000, samples };
+  };
+  const about = (is: number, wanted: number) => assert.ok(Math.abs(is - wanted) < 0.011, `${is.toFixed(3)} and not ${wanted}`);
+
+  it("is where the voice falls silent, whatever else was spoken with it", () => {
+    // the tail of the word is 32 dB quieter than the word: it belongs to it, next to a loud scene as well, where it was given up too early
+    const scene: [number, number, number][] = [[1, 2, 12], [2, 2.1, 44]];
+    about(saidBy(heard(...scene), 1, 2.1, 4), 2.1);
+    about(saidBy(heard([0, 0.8, 0], ...scene, [3, 3.5, 0]), 1, 2, 3), 2.1);
+  });
+  it("comes before a breath, whether somebody took that for the word or not", () => {
+    const breath: [number, number, number][] = [[1, 2, 6], [2.35, 2.6, 38]];
+    for (const guess of [2, 2.6]) about(saidBy(heard(...breath), 1, guess, 4), 2);
+  });
+  it("comes after a last consonant, for which the mouth closes for a moment, and after all the parts of a number", () => {
+    about(saidBy(heard([1, 2, 6], [2.1, 2.14, 36]), 1, 2.14, 4), 2.14);
+    about(saidBy(heard([1, 1.4, 6], [1.8, 2.2, 14]), 1, 2.2, 4), 2.2);
+  });
+  it("is left as it was in silence", () => assert.equal(saidBy(heard(), 1, 2, 4), 2));
 });
 
 describe("what a voice would get wrong", () => {
@@ -171,6 +388,15 @@ describe("what a voice would get wrong", () => {
     assert.equal(spellPlurals("Two Ms, three B's and both {cue:m3} As."), "Two [Ms](=ems), three [B's](=bees) and both {cue:m3} [As](/ˈAz/).");
     assert.equal(spellPlurals("The Ms in it are silent."), "The [Ms](=ems) in it are silent.");
     for (const text of ["Ask the two Ms. Lee is there.", "The Ms Lee file", "The Us in us. All Is Well.", "Ask Ms. Lee about the US.", "Two TVs and both CDs", "As we know, it is so."]) assert.equal(spellPlurals(text), text);
+  });
+  it("straight As are no word, either", () => {
+    assert.equal(spellPlurals("She has straight As, and {cue:m1} As are rare. As we know, the As wait."), "She has straight [As](/ˈAz/), and {cue:m1} [As](/ˈAz/) are rare. As we know, the [As](/ˈAz/) wait.");
+    assert.equal(spellPlurals("As and Bs wait."), "[As](/ˈAz/) and [Bs](=bees) wait.");
+    for (const text of ["Do As I Say", "\"As if,\" he said."]) assert.equal(spellPlurals(text), text);
+  });
+  it("there is a breath after a letter, too, but not in a name", () => {
+    const added = (text: string) => breathe({ words: initials(text.split(" ").map((w, i) => ({ w, s: i * 0.5, e: i * 0.5 + 0.4 })), "AB"), cues: {}, duration: 9 }).gaps.length;
+    assert.deepEqual(["Send it to A. Send it to B. Everybody waits.", "The winner is A. B is second.", "Then John F. Kennedy came.", "By J. S. Bach.", "Take vitamin C. Drink water."].map(added), [2, 1, 0, 0, 1]);
   });
   it("there is a breath between two sentences, but not after Ms. or in the middle of one", () => {
     const words = "Ask Ms. Lee now. She knows it! And then... wait. For what?".split(" ").map((w, i) => ({ w, s: i * 0.5, e: i * 0.5 + 0.4 }));

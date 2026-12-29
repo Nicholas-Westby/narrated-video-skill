@@ -36,10 +36,17 @@ addEventListener
 addLink
 addScriptToEvaluateOnNewDocument
 adoptedStyleSheets
+AdSense
 afterAll
 aimAt
 AIOQTWYabcdefhijklmnopqrstuvwxyzæçðøŋœɐɑɒɔɕɖəɚɛɜɟɡɣɤɥɨɪɯɰɲɳɴɸɹɻɽɾʁʂʃʈʊʋʌʎʒʔʝʤʧβθχˈˌːʰʲᵊᵻ
 AIOQWYaiouæɑɐɒɔəɛɜɪɨʊʌᵊᵻ
+AirPlay
+AirPod
+AirPods
+AirPrint
+AirTag
+AirTags
 allowImportingTsExtensions
 allowPositionals
 altKey
@@ -51,6 +58,8 @@ answerIt
 answersOf
 apartInTime
 appendFileSync
+AppKit
+AppleScript
 arcTo
 arrayBuffer
 ArrayLike
@@ -76,6 +85,7 @@ bB
 beginPath
 bezierCurveTo
 bindingCalled
+BitLocker
 BlackHole
 blockOf
 BlockStyle
@@ -112,6 +122,7 @@ captureMayGo
 CaptureOptions
 captureScreen
 captureScreenshot
+CarPlay
 CDs
 chainIn
 changeInSilence
@@ -132,6 +143,7 @@ choiceInSilence
 chosenFor
 classList
 className
+clearDeviceMetricsOverride
 clearFaces
 clearInterval
 clearRect
@@ -146,6 +158,7 @@ closeAllConnections
 closePath
 closeSync
 closeUps
+CloudFront
 codeOf
 codePointAt
 colAt
@@ -184,6 +197,7 @@ createSurface
 createTarget
 createTreeWalker
 crowdOf
+CrowdStrike
 CSSStyleSheet
 cssText
 ctrlKey
@@ -201,6 +215,7 @@ depFile
 detailOf
 devDependencies
 deviceScaleFactor
+DevOps
 DevTools
 DevToolsActivePort
 digitsAt
@@ -213,6 +228,7 @@ documentElement
 doesNotMatch
 DOMContentLoaded
 DOMRect
+DoorDash
 dotsOf
 drawBalance
 drawBlock
@@ -231,7 +247,9 @@ drawSize
 DynamoDB
 easeInOut
 EaseName
+easyJet
 echoCancellation
+editionOf
 effectsOf
 elementFromPoint
 elementsFromPoint
@@ -244,6 +262,8 @@ engineKey
 erasableSyntaxOnly
 ErrnoException
 errorText
+eSIM
+eSIMs
 eventAge
 EventSource
 exceptionDetails
@@ -269,6 +289,7 @@ FFmpeg
 ffmpegPath
 fieldInk
 fieldOf
+FileMaker
 fileNames
 FileReader
 fileURLToPath
@@ -338,6 +359,7 @@ getTime
 getTimezoneOffset
 getTracks
 getTransform
+getWindowForTarget
 GitHub
 GitHub's
 globalAlpha
@@ -376,6 +398,7 @@ HTMLInputElement
 HTMLSelectElement
 HTMLUnknownElement
 HTMLVideoElement
+HubSpot
 hueOf
 huesOf
 iconAt
@@ -385,6 +408,7 @@ iconOn
 IconSet
 iconsIn
 iconsOf
+IDEs
 ImageData
 imageSmoothingEnabled
 imageSmoothingQuality
@@ -413,6 +437,7 @@ IPv6
 isArray
 isBoardDeed
 isBright
+isBritish
 isBundled
 isCalled
 isCollapsed
@@ -428,6 +453,7 @@ isInteger
 isIPv4
 isIPv6
 isMade
+isName
 isNaN
 isOurs
 isPhrase
@@ -454,6 +480,7 @@ knowInSilence
 knownBy
 knownFrom
 kˈuːskOz
+kˈɔːlWt
 labelRoom
 labelsOf
 labelStyle
@@ -464,6 +491,7 @@ lastIndexOf
 layersOf
 layNote
 layoutOf
+LeetCode
 lengthOf
 letGo
 lettersOf
@@ -508,6 +536,8 @@ lostFor
 MacBook
 MacOS
 macOS
+makeRoom
+MapKit
 marksOf
 matchAll
 matchClues
@@ -582,6 +612,8 @@ offerAhead
 offsetHeight
 offsetWidth
 OKLab
+OneDrive
+OneNote
 onFalse
 onOneCard
 onOneScale
@@ -590,9 +622,12 @@ onSphere
 onTheWay
 onTime
 openSync
+OpenTable
 orderOf
 outBack
 outCubic
+outerHeight
+outerWidth
 outOf
 ownBrowser
 ownKey
@@ -651,7 +686,9 @@ ProgramFiles
 putImageData
 querySelector
 querySelectorAll
+QuickBooks
 quietClip
+quoteAt
 raceOf
 randomUUID
 rareIn
@@ -727,10 +764,13 @@ runIfWaitingForDebugger
 runOf
 runTts
 safeArea
+saidBy
 saidIn
 saidOf
 sameFile
 scaleOf
+screenHeight
+screenWidth
 scriptOf
 scrollBy
 scrollHeight
@@ -770,6 +810,7 @@ settleHours
 settleKnown
 setTransform
 setValueAtTime
+setWindowBounds
 SFMono-Regular
 shadowBlur
 shadowColor
@@ -779,6 +820,7 @@ shadowRoot
 shapeOf
 shapesOf
 SharedArrayBuffer
+SharePoint
 sharesOf
 ShotInfo
 shownBy
@@ -798,6 +840,7 @@ sk-proj-Xy7Qa9Lm
 skipLibCheck
 slipsOf
 soundAt
+SoundCloud
 soundFile
 soundInputs
 soundOf
@@ -808,9 +851,11 @@ spareX
 spareY
 spawnSync
 speakLane
+spellLetters
 spellPlurals
 splitMark
 spokenOf
+spotAt
 spotFor
 SQLite
 stageArea
@@ -852,9 +897,12 @@ takeTime
 takeTurn
 takeValue
 targetId
+TaskRabbit
+TeamViewer
 tellStill
 tempFolder
 termsIn
+TestFlight
 TeX
 tex2svgPromise
 texOf
@@ -924,6 +972,7 @@ viewBox
 viewCalled
 visibilityProperty
 voiceBehind
+voiceOf
 waitForDebuggerOnStart
 waitingForDebugger
 wantedView
@@ -933,8 +982,13 @@ wayOut
 waysAt
 waysOf
 WeakMap
+WebKit
 WebM
 WebSocket
+WebView
+WebViews
+WeChat
+WeWork
 whatIsKnown
 whenAt
 whenChanged
@@ -948,6 +1002,7 @@ wideOf
 wideOld
 wideText
 WIDTHxHEIGHT
+windowId
 windowsHide
 windowsVirtualKeyCode
 withFileTypes
@@ -975,7 +1030,9 @@ writeUInt32LE
 writeWav
 writeWhole
 wrongBytes
+wˈɛbpAʤ
 xOf
 xX
 zIndex
 ZXing
+ˈInQd

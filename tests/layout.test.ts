@@ -226,6 +226,14 @@ describe("a comparison", drawing, () => {
       assert.ok(far[lit] < 30 && far[1 - lit] > 100, `${more || "nothing"}: ${far}`);
     }
   });
+  it("leaves every row some room below its name, however many there are", async () => {
+    const long = "A title that is so long that it needs three whole lines of a square picture, and then a few more words";
+    const { video, plan } = planned(`---\nsize: square\n---\n## compare: ${long} | and a line below it that is not short either, so that little is left\nleft: Blue\nright: Red\n${Array.from({ length: 7 }, (_, i) => `- Name ${i} | 💾 three | four\n`).join("")}\nBlue is three.\n`);
+    const composer = await Composer.open(video, plan, 270, 270);
+    composer.draw(video.scenes[0].end - 0.3);
+    const sizes = composer.pen.drawn.filter(({ layer }) => /^row \d side/.test(layer)).map(({ h }) => h);
+    assert.ok(sizes.length >= 14 && Math.min(...sizes) > 4, `${sizes}`);
+  });
 });
 
 describe("code", drawing, () => {

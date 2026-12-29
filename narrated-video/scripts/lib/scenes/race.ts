@@ -170,17 +170,25 @@ export function race(pen: Pen, scene: Scene, area: Rect): void {
   for (let value = 0; value <= (far ? now : whole) * 1.0001; value += every) tick(value, 1);
 
   const going = pen.p(pins[0].t - 0.1, 0.3) * (1 - pen.p(pins.at(-1)!.t + 0.25, 0.4));
+  /** What the line of the clock passes behind: names over their lanes, and results. */
   const results: (() => void)[] = [];
   lanes.forEach(({ item, total, ends }, i) => {
     const y = middle(i);
     const through = now >= total * 0.999999;
-    pen.layer = `lane ${i + 1}`;
-    pen.put(box.x, y, { a: early(pen, scene, item.cue) }, () => {
-      const above = y - thick / 2 - 66;
-      if (item.icon) pen.icon(item.icon, box.x + 32, beside ? y : above + 26, beside ? 68 : 56);
-      if (beside) pen.block(item.label, { x: box.x + pictured, y: y - row / 2 + 4, w: names - pictured - 34, h: row - 8 }, { ...name, valign: "middle" });
-      else pen.block(item.label, { x: box.x + pictured, y: above, w: box.w - pictured, h: 54 }, { ...name, lines: 1, valign: "middle" });
-    });
+    const called = () => {
+      pen.layer = `lane ${i + 1}`;
+      const a = early(pen, scene, item.cue);
+      const r = { x: box.x + pictured, y: y - thick / 2 - 66, w: box.w - pictured, h: 54 };
+      // no line shows through it, however faint the name still is
+      if (!beside) pen.put(0, 0, { a: Math.min(1, a * 3) }, () => pen.box({ x: box.x - 8, y: r.y + 2, w: pictured + 18 + pen.fit(item.label, r, { ...name, lines: 1 }).width, h: 50 }, 8, look.bg[0]));
+      pen.put(box.x, y, { a }, () => {
+        if (item.icon) pen.icon(item.icon, box.x + 32, beside ? y : r.y + 26, beside ? 68 : 56);
+        if (beside) pen.block(item.label, { x: box.x + pictured, y: y - row / 2 + 4, w: names - pictured - 34, h: row - 8 }, { ...name, valign: "middle" });
+        else pen.block(item.label, r, { ...name, lines: 1, valign: "middle" });
+      });
+    };
+    if (beside) called();
+    else results.unshift(called);
     pen.put(0, 0, { a: opened * (1 - pen.p(whenAt(pins, far, total) - 0.1, 0.2)) }, () => pen.box({ x: x0, y: y - 4, w: x1 - x0, h: 8 }, 4, look.line));
     let from = 0;
     item.legs!.forEach((leg, k) => {
@@ -211,13 +219,13 @@ export function race(pen: Pen, scene: Scene, area: Rect): void {
       if (mine && now >= end * 0.999999) {
         // how long it took, right where it ended
         const t = whenAt(pins, far, end);
-        pen.layer = `result ${i + 1}`;
-        pen.put(x(end), y - thick / 2, pen.enter(t), () => {
+        results.push(() => pen.put(x(end), y - thick / 2, pen.enter(t), () => {
+          pen.layer = `result ${i + 1}`;
           pen.line([[x(end), flag(y)], [x(end), y]], { color: look.hi, width: 5 });
           const text = `${leg.label}: ${say(end)}`;
           const wide = pen.width(text, { size: 34, weight: 700 }) + 40;
           pen.chip(text, Math.max(x0 + wide / 2, Math.min(x1 + 30 - wide / 2, x(end))), flag(y), { size: 34 });
-        });
+        }));
       }
     });
     if (through && !following) {

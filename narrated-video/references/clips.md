@@ -79,7 +79,9 @@ somebody presses snooze.
 - `sound: low` keeps it far below while the voice talks over it; `sound: off` is the usual screencast. Both start with the
   scene, or at `{play}`.
 - **Let picture and words meet.** Stop and go on: `Press add plant. {play to 1.4} A form opens. {play to 3.3} Give it a name.
-  {play} Save it.` In between, the picture stands still. If the voice gets to a `{play}` too early, it waits.
+  {play} Save it.` In between, the picture stands still. If the voice gets to a `{play}` too early, it waits where that
+  sentence begins, or after a comma. With neither it stops between two words, and `W clip` tells. So put `{play}` where a
+  sentence begins: nobody notices the wait there.
 - `{play 12-15}` jumps. The next `clip` scene with the same `file:` goes on where this one stopped.
 - `speed: 2` for waiting times (sound is then off unless you ask for it).
 - Items take the same verbs and targets as on a `shot`. With seconds of the file in front they show at that time

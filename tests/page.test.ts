@@ -35,6 +35,10 @@ describe("a page", drawing, () => {
     }
     assert.match(list, /tldr/i);
   });
+  it("has files with plain names, each film its own, whatever its script is called", async () => {
+    const page = await html([made("Küche", "First"), made("Кот", "Second"), made("Пёс", "Third"), made("two words", "Fourth")]);
+    assert.deepEqual([...page.matchAll(/<video[^>]* src="([^"]+)\.mp4/g)].map(([, name]) => name), ["Kuche", "film", "film-2", "two-words"]);
+  });
   it("has a line under a video that brings one", async () => {
     const one = made("one", "First");
     one.video.settings.note = 'From <the> [report](https://example.com/r?a=1&b=2), "Q3"';

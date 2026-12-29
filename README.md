@@ -7,7 +7,7 @@ that Claude programs for this one video. On a web page, viewers can also answer 
 on its words.
 
 Everything runs on your own computer. It is free, needs no API key and no admin rights, and is made for Windows, macOS and
-Linux. It is tested on Windows 11 and Ubuntu; nobody has run it on a Mac yet.
+Linux. It is tested on Windows 11, Ubuntu and macOS 27.
 
 ![Frames from thirteen videos made with this skill](examples/frames.jpg)
 

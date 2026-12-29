@@ -55,9 +55,14 @@ nothing into system folders. `nv setup` can be run again at any time and goes on
   video, or say so to the user.
 - local-tts is found in this order: `NV_TTS`, the user's or project's skills folder, a copy fetched from GitHub, the
   copy in `backup/`. A newer version that answers differently is tried first and the bundled one takes over.
-- "guessed" and "letter by letter" in the build's output are words that are in no dictionary, mostly names. Say how they
-  sound at the top of the script: `say: Kalman = kal-man, Xi = shee` (or `Kalman = /kˈælmən/` for exact sounds).
+- Words that `nv check` or `nv build` calls "guessed" are in no dictionary, mostly names; "probably" are those that only a less careful
+  dictionary has. Say how they sound at the top of the script: `say: Kalman = kal-man, Xi = shee` (or `Kalman = /kˈælmən/` for exact sounds).
   `[word](=as it sounds)` does it for one place only.
+- The voice's dictionaries also have some ordinary words wrong, often without a word about it: "walkthrough" was a walk-throw. The
+  known ones are put right in `scripts/lib/say.ts`. When somebody hears another, `say:` puts it right in this film, and a line in
+  `MISSAID` there in every film. `lexicon: names.json` with `{"Novalume": "Nova Loom"}` serves all films that name the file.
+- An A that is the name of something ("client A", "A waits for B") is said as the letter, any other as the article. Only listening
+  tells when it took the wrong one. Then `[A](/ˈˈA/)` is the letter, and stays apart from the next word, and `[A](/ɐ/)` is the article.
 
 ## Recordings
 

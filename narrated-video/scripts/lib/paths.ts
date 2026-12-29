@@ -31,13 +31,13 @@ const inside = (dir: string, folders: boolean): string[] => {
     return [];
   }
 };
-/** A file that a script names, as it can be found from the script: beside it, or else in the one folder there that has it. */
 /** Whether two names lead to the same file, as ./Keys.png and keys.png do on Windows. */
 export function sameFile(a: string, b: string): boolean {
   if (resolve(a) === resolve(b)) return true;
   const [x, y] = [a, b].map((path) => statSync(path, { bigint: true, throwIfNoEntry: false }));
   return Boolean(x && y && x.ino && x.ino === y.ino && x.dev === y.dev);
 }
+/** A file that a script names, as it can be found from the script: beside it, or else in the one folder there that has it. */
 export function located(dir: string, name: string): string {
   if (!name || existsSync(resolve(dir, name))) return name;
   const found = inside(dir, true).filter((folder) => existsSync(join(dir, folder, name)));

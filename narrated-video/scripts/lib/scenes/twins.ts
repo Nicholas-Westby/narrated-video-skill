@@ -70,7 +70,9 @@ export function compare(pen: Pen, scene: Scene, area: Rect): void {
   const between = named.length > 0 && wide(pen);
   const headed = opts.left || opts.right;
   const top = headed ? 96 : 0;
-  const above = named.length > 0 && !between ? Math.max(48, Math.min(66, 0.42 * ((box.h - top + 22) / items.length - 22))) : 0;
+  // of many rows below a long title, each is so low that its name may only have half of it
+  const low = Math.max(0, (box.h - top + 22) / items.length - 22);
+  const above = named.length > 0 && !between ? Math.min(low * 0.5, Math.max(48, Math.min(66, 0.42 * low))) : 0;
   const gap = between ? 56 + Math.max(...named.map((item) => pen.fit(item.label, { w: 280, h: 150 }, { ...NAME, lines: 2 }).width + (item.icon ? NAME.size * 2 + 24 : 0))) : wide(pen) ? 48 : 24;
   const w = (box.w - gap) / 2;
   const sides = [box.x, box.x + w + gap];

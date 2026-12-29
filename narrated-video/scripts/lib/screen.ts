@@ -1,11 +1,11 @@
 // Takes the desktop itself, or one window, with the grabbers that ffmpeg brings along. No window opens and the system
 // asks for nothing, so it is up to whoever calls this to ask the user first.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, renameSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { type ask, ffmpegPath, peak, run } from "./ffmpeg.ts";
 import { captureMayGo } from "./keep.ts";
-import { UserError } from "./paths.ts";
+import { UserError, moveFile } from "./paths.ts";
 import { FPS, SOUND_ONLY } from "./record.ts";
 
 /** Inputs that carry what the computer plays rather than what a microphone hears. Few computers have one. */
@@ -61,7 +61,7 @@ export async function recordScreen(out: string, inputs: string[], seconds: numbe
     rmSync(part, { force: true });
     throw explain((error as Error).message);
   }
-  renameSync(part, out);
+  moveFile(part, out);
   const loudest = withSound ? peak(out) : NaN;
   tell(`${out}  ${seconds} s  ${loudest > -60 ? `with sound (peak ${Math.round(loudest)} dB)` : withSound ? "silent: nothing was played, or it went to another device" : "without sound: this computer has no input that carries it. See references/clips.md"}`);
 }

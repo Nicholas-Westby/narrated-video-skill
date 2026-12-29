@@ -122,10 +122,20 @@ export function shot(pen: Pen, scene: Scene, area: Rect, view: View): void {
       // in a recording also when its time is over, or when what it marks is about to move
       return pen.p(Math.min(next ? next.cue - 0.25 : Infinity, item.until ?? Infinity, places.get(item)!.until), seconds, linear);
     };
-    /** Where the label goes, for where the camera comes to rest: so it neither swims nor jumps. */
+    /** Where the label goes, for where the camera comes to rest: so it neither swims nor jumps. When the camera moves on, it goes along. */
     const settled = (item: Item) => {
-      const still = project(lens(item.cue + 0.5));
-      return spotFor(pen, item, still(rect(item)), glass, places.get(item)!.elements.filter((e) => e.text && !e.behind).map(still));
+      const spotAt = (t: number) => {
+        const still = project(lens(t));
+        return spotFor(pen, item, still(rect(item)), glass, places.get(item)!.elements.filter((e) => e.text && !e.behind).map(still));
+      };
+      const since = item.cue + 0.5;
+      return path.filter(({ t }) => t > since).reduce((from, { t }) => {
+        const p = pen.p(t, 0.9, inOutCubic);
+        if (!p) return from;
+        const to = spotAt(t);
+        const between = (a: number, b: number) => a + (b - a) * p;
+        return { ...to, x: between(from.x, to.x), y: between(from.y, to.y), tail: [between(from.tail[0], to.tail[0]), between(from.tail[1], to.tail[1])] as [number, number] };
+      }, spotAt(since));
     };
     marks.forEach((item, i) => {
       const a = pen.p(item.cue, 0.2, linear) * (1 - leaving(item, 0.3));

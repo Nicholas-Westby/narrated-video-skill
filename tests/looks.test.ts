@@ -111,6 +111,27 @@ describe("an icon", drawing, () => {
   });
 });
 
+describe("an icon with a name", drawing, () => {
+  it("has the colour of its own film, also if several are made in one go", async () => {
+    // what is seen most often of the icon, without the edges
+    const colorOf = (look: keyof typeof LOOKS) => {
+      const g = createSurface(160, 160).getContext("2d");
+      g.drawImage(iconOn(LOOKS[look], ":server:", 160)!, 0, 0);
+      const { data } = g.getImageData(0, 0, 160, 160);
+      const seen = new Map<string, number>();
+      for (let i = 0; i < data.length; i += 4) if (data[i + 3] === 255) {
+        const color = `#${[...data.subarray(i, i + 3)].map((part) => part.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+        seen.set(color, (seen.get(color) ?? 0) + 1);
+      }
+      return [...seen].sort((a, b) => b[1] - a[1])[0][0];
+    };
+    for (const look of ["midnight", "daylight", "midnight"] as const) {
+      await loadIcons([":server:"], LOOKS[look].hi);
+      assert.equal(colorOf(look), LOOKS[look].hi.toUpperCase(), look);
+    }
+  });
+});
+
 describe("a dark icon", drawing, () => {
   it("gets a light rim on a dark card, and only there", async () => {
     await loadIcons(["🥷", "🍎", "🎵", "♠️"], "#FFFFFF");

@@ -1,6 +1,7 @@
 // Finds the spoken word at which each item should appear: the moment its label is said. This is what lets a
 // script go without timing marks.
 import { numbersIn } from "./facts.ts";
+import { articles } from "./letter.ts";
 import { calledAs } from "./tex.ts";
 import type { Item, Word } from "./types.ts";
 
@@ -34,7 +35,7 @@ function alike(a: string, b: string): number {
 const STOP = new Set("a an the of to in on at by for from with and or but as is are was be it its this that your you my our their his her we they i so then than into out up get got make do does did have has had go can will".split(" ").map(stem));
 /** How people tell that something comes back. */
 const REPLY = new Set("back answer return reply replies response respond".split(" ").map(stem));
-const split = (text: string) => text.replace(/([a-z])([A-Z])/g, "$1 $2").split(/[\s\-/_:.,()]+/).map(stem).filter(Boolean);
+const split = (text: string) => text.replace(/([a-z])([A-Z])/g, "$1 $2").split(/[\s\-–—/_:.,()]+/).map(stem).filter(Boolean);
 /** Numbers as they are compared: "4,200" and "four thousand two hundred" are "#4200", 13:10 and 1:10 pm are "#t790". Who says
  *  "at nine" may mean 9:00. */
 const amounts = (text: string) => numbersIn(text).map(({ said, at, values, times }) => {
@@ -64,12 +65,15 @@ export interface Candidate { word: number; score: number; /** The last word that
 export const listen = (words: Word[], from: number, to: number): Heard[] => {
   const heard: Heard[] = [];
   let [sentence, unit, at] = [0, 0, 0];
-  const numbers = amounts(words.slice(from, to + 1).map(({ w }) => w).join(" "));
+  const all = words.slice(from, to + 1).map(({ w }) => w).join(" ");
+  const [numbers, unnamed] = [amounts(all), articles(all)];
   for (let i = from; i <= to; i++) {
     const end = at + words[i].w.length;
     const number = numbers.find((x) => x.at < end && x.end > at);
     if (number && number.at >= at) heard.push({ token: number.token, word: i, sentence, unit: ++unit });
-    for (const token of split(words[i].w)) heard.push({ token, word: i, sentence, unit: number ? unit : ++unit });
+    // "a server" does not speak of client A
+    const article = unnamed.some((x) => x >= at && x < end);
+    for (const token of split(words[i].w)) if (!article || token !== "a") heard.push({ token, word: i, sentence, unit: number ? unit : ++unit });
     at = end + 1;
     if (/[.!?]["”’)]*$/.test(words[i].w)) sentence++;
   }
@@ -188,14 +192,14 @@ export function touched(items: Item[], words: Word[], from: number, to: number, 
   return undefined;
 }
 
-/** Whether a sentence stops between two words. "e.g." and "Dr." end in a full stop and do not end a sentence, nor does "No. 5". */
-export const ends = (word: string, next: string): boolean => /[.!?…]["'”’)\]]*$/.test(word) && !/^(?:mr|mrs|ms|dr|st|vs|etc|e\.g|i\.e|\p{L})\.$/iu.test(word) && !(/^no\.$/i.test(word) && /^\d/.test(next)) && !/^\p{Ll}/u.test(next);
+/** Whether a sentence stops between two words. "e.g." and "Dr." end in a full stop and do not end a sentence, nor does "No. 5" or an initial. */
+export const ends = ({ w, initial }: Word, next: Word): boolean => /[.!?…]["'”’)\]]*$/.test(w) && !initial && !/^(?:mr|mrs|ms|dr|st|vs|etc|e\.g|i\.e)\.$/i.test(w) && !(/^no\.$/i.test(w) && /^\d/.test(next.w)) && !/^\p{Ll}/u.test(next.w);
 
 /** The sentences that are said: when each begins and ends, when the next one begins, and whether it asks something. "The club?" only calls a name. */
 export function sentencesOf(words: Word[], a: number, b: number): { s: number; t: number; next: number; asks: boolean; words: Word[] }[] {
   const found: ReturnType<typeof sentencesOf> = [];
   let from = a;
-  for (let i = a; i <= b; i++) if (i === b || ends(words[i].w, words[i + 1].w)) {
+  for (let i = a; i <= b; i++) if (i === b || ends(words[i], words[i + 1])) {
     found.push({ s: words[from].s, t: words[i].e, next: i < b ? words[i + 1].s : Infinity, asks: i - from >= 2 && /\?["”’)]*$/.test(words[i].w), words: words.slice(from, i + 1) });
     from = i + 1;
   }

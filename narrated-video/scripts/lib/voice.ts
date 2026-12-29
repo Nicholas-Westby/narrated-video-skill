@@ -6,15 +6,16 @@
 // costs the time to speak one scene, and changing only pictures costs none.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism, homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
-import { type Sound, quietest, readWav, splice, writeWav } from "./audio.ts";
+import { type Sound, quietest, readWav, saidBy, splice, writeWav } from "./audio.ts";
+import { initials, spellLetters } from "./letter.ts";
 import type { Log } from "./log.ts";
 import { freeMemory } from "./memory.ts";
-import { HOME, SKILL, UserError, nvCommand, readJson, writeWhole } from "./paths.ts";
-import { type Rare, type Sayings, rareIn, respell } from "./say.ts";
-import { APPROACHES } from "./styles.ts";
+import { HOME, SKILL, UserError, moveFolder, nvCommand, readJson, writeWhole } from "./paths.ts";
+import { type Rare, correct, rareIn, respell } from "./say.ts";
+import { APPROACHES, voiceBehind } from "./styles.ts";
 import { untar } from "./tar.ts";
 import { type Pace, estimate, pauses, silently } from "./timeline.ts";
 import type { Scene, Track, Video } from "./types.ts";
@@ -61,8 +62,7 @@ function unpack(archive: Buffer, dir: string, from: string): Tts {
     rmSync(next, { recursive: true, force: true });
     throw new Error("it lacks options that this skill uses");
   }
-  rmSync(dir, { recursive: true, force: true });
-  renameSync(next, dir);
+  moveFolder(next, dir);
   const made = { dir, from: `${from}${commit ? ` ${commit.slice(0, 7)}` : ""}` };
   writeFileSync(`${dir}.json`, JSON.stringify({ from: made.from, commit }));
   return made;
@@ -131,16 +131,27 @@ const LETTERS: Record<string, string> = {
 };
 const COUNT = `(?:${"two three four five six seven eight nine ten eleven twelve both these those".replace(/\b([a-z])/g, (a) => `[${a.toUpperCase()}${a}]`).replaceAll(" ", "|")}|\\d+)`;
 const PLURAL = "(?:\\{[^{}]*\\} ?)*[A-Z]['’]?s\\b(?!\\.? \\p{Lu}\\p{Ll}+)";
-const SEVERAL = new RegExp(`\\b(?:${COUNT}|[Tt]he|[Aa]ll) ${PLURAL}(?:,? (?:(?:and|or) )?(?:${COUNT} )?${PLURAL})*`, "gu");
+const SEVERAL = new RegExp(`\\b(?:${COUNT}|[Tt]he|[Aa]ll) ${PLURAL}(?:,? (?:(?:and|or) )?(?:${COUNT} )?${PLURAL})*|\\b${PLURAL} (?:and|or) ${PLURAL}`, "gu");
 export const spellPlurals = (text: string): string => text.replace(SEVERAL, (some) => some.replace(/(?<![\p{L}{:])([A-Z])['’]?s\b/gu, (word, letter) =>
   // "The Us", "All Is Well": without a number these are words
-  (/^(?:the|all) /i.test(some) && /[AIU]/.test(letter) ? word : `[${word}](${LETTERS[letter]})`)));
+  (/^(?:the|all) /i.test(some) && /[AIU]/.test(letter) ? word : `[${word}](${LETTERS[letter]})`)))
+  // "straight As"; at the beginning of a sentence, or in "Do As I Say", it is a word
+  .replace(/(?<=[\p{L}\p{N},] (?:\{[^{}]*\} ?)*)As\b(?!['’\]]| \p{Lu})/gu, `[As](${LETTERS.A})`);
+
+const lexiconPath = (video: Video) => (video.settings.lexicon ? resolve(video.dir, video.settings.lexicon) : "");
+
+/** The voice of somebody in the cast, or of the narrator. */
+const voiceOf = ({ settings, cast }: Video, who: string): string => cast.find(({ name }) => name === who)?.voice ?? settings.voice;
+/** Whether a voice speaks as in Britain. With sliders, or as a mixture, it does so as the one that it sounds like. */
+const isBritish = (voice: string) => /^b[fm]_/.test(/timbre=\s*(\w+)/.exec(voiceBehind(voice))?.[1] ?? voiceBehind(voice));
 
 /** What a scene says: `said` is for the voice, and in `text` its marks are numbered from 0. The voice knows nothing of marks, so whoever adds
  *  or moves one keeps what was spoken, to the hundredth of a second. */
-function textOf(scene: Scene, say: Sayings): { text: string; said: string; marks: number[] } {
+function textOf(video: Video, scene: Scene): { text: string; said: string; marks: number[] } {
   const marks: number[] = [];
-  const text = spellPlurals(respell(scene.prose.join("\n\n"), say)).replace(/\{cue:m(\d+)\}/g, (_, n) => `{cue:m${marks.push(Number(n)) - 1}}`);
+  const own = readJson<Record<string, string>>(lexiconPath(video)) ?? {};
+  const prose = scene.prose.map((words, i) => spellLetters(correct(respell(words, video.say), isBritish(voiceOf(video, scene.who[i])), own), scene.lettered ?? ""));
+  const text = spellPlurals(prose.join("\n\n")).replace(/\{cue:m(\d+)\}/g, (_, n) => `{cue:m${marks.push(Number(n)) - 1}}`);
   return { text, said: unmarked(text), marks };
 }
 
@@ -168,14 +179,12 @@ function clipOf(file: string): Clip | undefined {
 /** Nobody speaks, though things happen: there are only marks and pauses. */
 const acted = (scene: Scene) => !/[\p{L}\p{N}]/u.test(scene.prose.join(" ").replace(/\{[^{}]*\}/g, ""));
 
-const lexiconPath = (video: Video) => (video.settings.lexicon ? resolve(video.dir, video.settings.lexicon) : "");
-
 /** Changes when, and only when, the scene would sound different. */
 function keyOf(video: Video, scene: Scene): string {
   const { voice, speed } = video.settings;
   const lexicon = lexiconPath(video);
   const others = scene.who.some(Boolean) ? [scene.who.map((who) => video.cast.find(({ name }) => name === who)?.voice ?? "")] : [];
-  return createHash("sha256").update(JSON.stringify([textOf(scene, video.say).said, voice, speed, lexicon && existsSync(lexicon) ? readFileSync(lexicon, "utf8") : "", ...others])).digest("hex").slice(0, 16);
+  return createHash("sha256").update(JSON.stringify([textOf(video, scene).said, voice, speed, lexicon && existsSync(lexicon) ? readFileSync(lexicon, "utf8") : "", ...others])).digest("hex").slice(0, 16);
 }
 
 /** Whether a voice is given by its name or by sliders, and not as a persona. */
@@ -186,7 +195,7 @@ function linesOf(video: Video, scenes: Scene[]): { text: string; cast?: Record<s
   const several = scenes.some((scene) => scene.who.some(Boolean));
   const narrator = ["Narrator", "The narrator", "Storyteller"].find((name) => !video.cast.some((x) => x.name.toLowerCase() === name.toLowerCase()))!;
   const text = scenes.flatMap((scene) => {
-    const paragraphs = textOf(scene, video.say).said.split("\n\n").map((words, i) => ({ words, who: scene.who[i] || narrator })).filter(({ words }) => words);
+    const paragraphs = textOf(video, scene).said.split("\n\n").map((words, i) => ({ words, who: scene.who[i] || narrator })).filter(({ words }) => words);
     return paragraphs.map(({ words, who }, i) => `${several ? `${who}: ` : ""}${i ? "" : `{cue:s${scene.index}}`}${words}`);
   }).join("\n\n");
   const sound = (voice: string) => (isVoice(voice) ? { voice } : { persona: voice });
@@ -203,8 +212,8 @@ const PACE: Record<string, Pace> = {
 };
 const OTHERS: Pace = [255, 0.38, 0.1];
 /** The pace of each paragraph, by who speaks in it. */
-const pacesOf = ({ settings: { voice }, cast }: Video, scene: Scene): Pace[] => scene.who.map((who) => {
-  const own = cast.find(({ name }) => name === who)?.voice ?? voice;
+const pacesOf = (video: Video, scene: Scene): Pace[] => scene.who.map((who) => {
+  const own = voiceOf(video, who);
   return PACE[own] ?? PACE[/timbre=(\w+)/.exec(own)?.[1] ?? ""] ?? OTHERS;
 });
 
@@ -214,26 +223,26 @@ export interface Narration { track: Track; notes: string[]; from: string; /** Sc
 /** The least silence between two sentences, in seconds. */
 const BREATH = 0.3;
 /** A point at the end of these ends no sentence. */
-const SHORT = /^["“‘(]*(?:\p{Lu}|mr|mrs|ms|dr|st|prof|no|vs|e\.g|i\.e|approx|jr|sr|inc|ltd|co|fig|[ap]\.m|u\.s)\.$/iu;
+const SHORT = /^["“‘(]*(?:mr|mrs|ms|dr|st|prof|no|vs|e\.g|i\.e|approx|jr|sr|inc|ltd|co|fig|[ap]\.m|u\.s)\.$/iu;
 /** Lively voices run one sentence into the next: where there is hardly any silence between two, some is added. Tells where. */
 export function breathe(track: Track): { track: Track; gaps: { from: number; to: number; add: number }[] } {
-  const gaps = track.words.flatMap(({ w, e }, i) => {
+  const gaps = track.words.flatMap(({ w, e, initial }, i) => {
     const next = track.words[i + 1];
-    if (!next || !/[.!?…]["”’)]*$/.test(w) || SHORT.test(w) || !/^["“‘(]*[\p{Lu}\d]/u.test(next.w)) return [];
+    if (!next || !/[.!?…]["”’)]*$/.test(w) || initial || SHORT.test(w) || !/^["“‘(]*[\p{Lu}\d]/u.test(next.w)) return [];
     const add = BREATH - (next.s - e);
     return add > 0.02 ? [{ from: e, to: next.s, add, before: i + 1 }] : [];
   });
   const shift = (word: number) => gaps.reduce((sum, { add, before }) => sum + (word >= before || word < 0 ? add : 0), 0);
   return { gaps, track: {
-    words: track.words.map(({ w, s, e }, i) => ({ w, s: s + shift(i), e: e + shift(i) })),
+    words: track.words.map((word, i) => ({ ...word, s: word.s + shift(i), e: word.e + shift(i) })),
     cues: Object.fromEntries(Object.entries(track.cues).map(([name, cue]) => [name, { ...cue, t: cue.t + shift(cue.word) }])),
     duration: track.duration + shift(Infinity),
   } };
 }
 
 /** The words of a clip with breaths between its sentences, and the marks of the text among them. */
-function heard(spoken: Track, text: string): ReturnType<typeof breathe> {
-  const { track, gaps } = breathe(spoken);
+function heard(spoken: Track, text: string, names?: string): ReturnType<typeof breathe> {
+  const { track, gaps } = breathe({ ...spoken, words: initials(spoken.words.map(({ w, s, e }) => ({ w, s, e })), names) });
   return { gaps, track: { ...track, cues: placed(text, track) } };
 }
 
@@ -247,11 +256,11 @@ export function assemble(video: Video, log: Log, withSound: boolean, fresh = new
   let at = 0.12;
   for (const scene of video.scenes) {
     if (!scene.prose.length) continue;
-    const { text, marks } = textOf(scene, video.say);
+    const { text, marks } = textOf(video, scene);
     const key = keyOf(video, scene);
     const file = log.shared(`_voice/${key}`);
     const clip = voice === "none" ? undefined : clipOf(file);
-    const { track, gaps } = clip ? heard(clip.track, text) : { gaps: [], track: estimate(text, voice === "none" ? [] : pacesOf(video, scene), speed, acted(scene) ? silently(scene).seconds - gap : 0) };
+    const { track, gaps } = clip ? heard(clip.track, text, scene.lettered) : { gaps: [], track: estimate(text, voice === "none" ? [] : pacesOf(video, scene), speed, acted(scene) ? silently(scene).seconds - gap : 0) };
     const first = all.track.words.length;
     const { lead, tail, marks: around } = acted(scene) ? { lead: 0, tail: 0, marks: [] } : pauses(text);
     const start = at + lead;
@@ -278,7 +287,7 @@ export function assemble(video: Video, log: Log, withSound: boolean, fresh = new
       // what stands before a pause happens before it
       else if (cue) all.track.cues[`m${n}`] = { t: start + (after ? Math.max(track.words[cue.word - 1]?.e ?? -lead, cue.t - after) : cue.t), word: first + cue.word };
     });
-    for (const { w, s, e } of track.words) all.track.words.push({ w, s: start + s, e: start + e });
+    for (const word of initials(track.words, scene.lettered)) all.track.words.push({ ...word, s: start + word.s, e: start + word.e });
     all.track.duration = start + track.duration + tail;
     all.track.cues[`e${scene.index}`] = { t: all.track.duration, word: all.track.words.length - 1 };
     at = all.track.duration + gap;
@@ -430,10 +439,12 @@ function cut(log: Log, scenes: [string, Scene][], wav: string, from: string, not
   const at = (name: string) => cues.find((cue) => cue.name === name);
   const firsts = scenes.map(([, scene]) => at(`s${scene.index}`)?.word ?? -1);
   if (firsts.some((word, i) => word < 0 || word <= (firsts[i - 1] ?? -1))) throw new Error("its cues do not follow the script");
-  const { rate, samples } = readWav(wav);
+  const recording = readWav(wav);
+  const { rate, samples } = recording;
   return scenes.map(([key, scene], i) => {
     const [a, b] = [firsts[i], (firsts[i + 1] ?? words.length) - 1];
     const start = words[a].s;
+    words[b].e = saidBy(recording, start, words[b].e, words[b + 1]?.s ?? duration);
     // the clip takes half of the silence around it, but no more than sounds natural
     const before = Math.min(0.12, a ? (start - words[a - 1].e) / 2 : start);
     const after = Math.min(0.3, (b + 1 < words.length ? words[b + 1].s - words[b].e : duration - words[b].e) / 2);

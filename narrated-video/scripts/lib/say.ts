@@ -28,13 +28,16 @@ export function readSay(setting: string): { say: Sayings; wrong: string } {
 }
 
 const same = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/['’]/g, "['’]").replace(/\s+/g, "\\s+");
-/** The word where it stands alone, as "khipu" also at the beginning of a sentence, and with an s for what it owns. */
-const places = (word: string) => `(?<![\\p{L}\\p{N}])(?:${same(word)}|${same(word[0].toUpperCase() + word.slice(1))})(?:['’]s)?(?![\\p{L}\\p{N}])`;
+/** A sign that makes one word of what is on both sides of it, as in "khipu.org". A dash, a comma, a bracket or a slash does not. */
+const JOINT = "[^\\s\\p{L}\\p{N}/…—–,\"“”'‘’()[\\]{}-]";
+/** The word where it stands alone, as "khipu" also at the beginning of a sentence, and with an s for what it owns. Not in "khipu.org": a voice takes all of
+ *  that for one word, and would say no more than this part of it. `joint` is another such sign. */
+const places = (word: string, joint = JOINT) => `(?<![\\p{L}\\p{N}_@]|[\\p{L}\\p{N}](?:${joint}))(?:${same(word)}|${same(word[0].toUpperCase() + word.slice(1))})(?:['’]s)?(?![\\p{L}\\p{N}_@]|(?:${joint})[\\p{L}\\p{N}])`;
 export const isSaid = (word: string, text: string): boolean => new RegExp(places(word), "u").test(text);
 
 /** Writes how it is said behind every such word: "[Tawil](=ta-weel)". Links and marks stay as they are. */
-export function respell(text: string, say: Sayings): string {
-  return text.replace(new RegExp(["\\[[^\\]]*\\]\\([^)]*\\)", "\\{[^{}]*\\}", ...say.map(([word]) => places(word))].join("|"), "gu"), (found) => {
+export function respell(text: string, say: Sayings, joint?: string): string {
+  return text.replace(new RegExp(["\\[[^\\]]*\\]\\([^)]*\\)", "\\{[^{}]*\\}", ...say.map(([word]) => places(word, joint))].join("|"), "gu"), (found) => {
     const own = /^(\[[^\]]*\])\(\/(.*)\/\)$/.exec(found);
     if (own) return `${own[1]}(/${toSigns(own[2])}/)`;
     if (/^[[{]/.test(found)) return found;
@@ -44,6 +47,52 @@ export function respell(text: string, say: Sayings): string {
     const signs = toSigns(sound.slice(1, -1));
     return `[${found}](/${signs}${!owns ? "" : /[szʃʒʧʤ]$/.test(signs) ? "ᵻz" : /[ptkfθ]$/.test(signs) ? "s" : "z"}/)`;
   });
+}
+
+/** Ordinary words and well-known names that a dictionary of the voice has wrong, or that it guesses wrong: a walk-throw, a dee-moss, a face-TIME. Of many it
+ *  says nothing, and nobody who writes a script would suspect them. How they are said in America, and how in Britain; "" where it is right already. */
+export const MISSAID: Record<string, [american: string, british: string]> = {
+  walkthrough: ["ˈwɔkˌθru", "ˈwɔːkθruː"], walkthroughs: ["ˈwɔkˌθruz", "ˈwɔːkθruːz"], "walk-through": ["ˈwɔkˌθru", ""], "walk-throughs": ["ˈwɔkˌθruz", ""],
+  webpage: ["ˈwɛbˌpeɪdʒ", "ˈwɛbpeɪdʒ"], webpages: ["ˈwɛbˌpeɪdʒɪz", "ˈwɛbpeɪdʒɪz"],
+  callout: ["ˈkɔlˌaʊt", "ˈkɔːlaʊt"], callouts: ["ˈkɔlˌaʊts", "ˈkɔːlaʊts"],
+  demos: ["ˈdɛmoʊz", "ˈdɛməʊz"], logos: ["ˈloʊˌɡoʊz", "ˈləʊɡəʊz"],
+  coworking: ["ˈkoʊˌwɜrkɪŋ", "ˌkəʊˈwɜːkɪŋ"],
+  ebike: ["ˈiˌbaɪk", "ˈiːbaɪk"], ebikes: ["ˈiˌbaɪks", "ˈiːbaɪks"], eSIM: ["ˈiˌsɪm", "ˈiːsɪm"], eSIMs: ["ˈiˌsɪmz", "ˈiːsɪmz"],
+  iframe: ["ˈaɪˌfreɪm", "ˈaɪfreɪm"], iframes: ["ˈaɪˌfreɪmz", "ˈaɪfreɪmz"],
+  inode: ["ˈaɪˌnoʊd", "ˈaɪnəʊd"], inodes: ["ˈaɪˌnoʊdz", "ˈaɪnəʊdz"],
+  heredoc: ["ˈhɪrˌdɑk", "ˈhɪədɒk"], heredocs: ["ˈhɪrˌdɑks", "ˈhɪədɒks"],
+  cmdlet: ["kəˈmændlət", "kəˈmɑːndlət"], cmdlets: ["kəˈmændləts", "kəˈmɑːndləts"],
+  debounce: ["diˈbaʊns", "diːˈbaʊns"], debounces: ["diˈbaʊnsɪz", "diːˈbaʊnsɪz"], debounced: ["diˈbaʊnst", "diːˈbaʊnst"], debouncing: ["diˈbaʊnsɪŋ", "diːˈbaʊnsɪŋ"],
+  retime: ["riˈtaɪm", ""], retimes: ["riˈtaɪmz", ""], retimed: ["riˈtaɪmd", ""], retiming: ["riˈtaɪmɪŋ", "riːˈtaɪmɪŋ"],
+  automating: ["ˈɔtəˌmeɪtɪŋ", "ˈɔːtəmeɪtɪŋ"], resending: ["riˈsɛndɪŋ", "riːˈsɛndɪŋ"], interpolated: ["ɪnˈtɜrpəˌleɪtɪd", "ɪnˈtɜːpəleɪtɪd"],
+  idempotence: ["ˌaɪdɛmˈpoʊtəns", "ˌɪdɛmˈpəʊtəns"], idempotency: ["ˌaɪdɛmˈpoʊtənsi", "ˌɪdɛmˈpəʊtənsi"],
+  denied: ["", "dɪˈnaɪd"], routed: ["", "ˈruːtɪd"], routing: ["", "ˈruːtɪŋ"], transported: ["", "tranˈspɔːtɪd"], consult: ["", "kənˈsʌlt"], consults: ["", "kənˈsʌlts"], consulted: ["", "kənˈsʌltɪd"],
+  terminate: ["ˈtɜrməˌneɪt", ""], terminates: ["ˈtɜrməˌneɪts", ""], terminated: ["ˈtɜrməˌneɪtɪd", ""], stipulated: ["ˈstɪpjəˌleɪtɪd", ""], superposition: ["ˌsupərpəˈzɪʃən", ""],
+  imagines: ["ɪˈmædʒɪnz", "ɪˈmadʒɪnz"], breathed: ["ˈbriðd", ""], skied: ["ˈskid", ""], dives: ["ˈdaɪvz", "ˈdaɪvz"], hypothermia: ["ˌhaɪpəˈθɜrmiə", ""], derby: ["ˈdɜrbi", ""],
+  tours: ["ˈtʊrz", "ˈtʊəz"], "en suite": ["ˌɑn ˈswit", "ˌɒn ˈswiːt"], "en-suite": ["ˌɑnˈswit", "ˌɒnˈswiːt"], chalets: ["", "ˈʃaleɪz"], valets: ["væˈleɪz", ""], ballets: ["bæˈleɪz", "ˈbaleɪz"], berets: ["bəˈreɪz", "ˈbɛreɪz"],
+  "mahi-mahi": ["ˌmɑhiˈmɑhi", "ˌmɑːhiˈmɑːhi"], soles: ["", "ˈsəʊlz"], combs: ["", "ˈkəʊmz"], graves: ["", "ˈɡreɪvz"], bros: ["", "ˈbrəʊz"], scariest: ["", "ˈskɛːriɪst"],
+  labourer: ["", "ˈleɪbərə"], labourers: ["", "ˈleɪbərəz"], laborer: ["", "ˈleɪbərə"], laborers: ["", "ˈleɪbərəz"],
+  IDE: ["", "ˌaɪdiːˈiː"], IDEs: ["", "ˌaɪdiːˈiːz"], GUID: ["", "ˈɡuːɪd"], LAX: ["ˌɛlˌeɪˈɛks", "ˌɛleɪˈɛks"], PO: ["ˌpiˈoʊ", "ˌpiːˈəʊ"], TOEFL: ["ˈtoʊfəl", "ˈtəʊfəl"],
+  vitest: ["ˈviˌtɛst", "ˈviːtɛst"], airtable: ["ˈɛrˌteɪbəl", "ˈɛːteɪbəl"], zapier: ["ˈzæpiər", "ˈzapiə"], ethereum: ["ɪˈθɪriəm", "ɪˈθɪəriəm"], tripadvisor: ["ˌtrɪpədˈvaɪzər", "ˌtrɪpədˈvaɪzə"],
+  SharePoint: ["ˈʃɛrˌpɔɪnt", "ˈʃɛːpɔɪnt"], OneDrive: ["ˈwʌnˌdraɪv", "ˈwʌndraɪv"], OneNote: ["ˈwʌnˌnoʊt", "ˈwʌnnəʊt"], QuickBooks: ["ˈkwɪkˌbʊks", "ˈkwɪkbʊks"], HubSpot: ["ˈhʌbˌspɑt", "ˈhʌbspɒt"],
+  FaceTime: ["ˈfeɪsˌtaɪm", "ˈfeɪstaɪm"], CarPlay: ["ˈkɑrˌpleɪ", "ˈkɑːpleɪ"], AirPlay: ["ˈɛrˌpleɪ", "ˈɛːpleɪ"], AirPod: ["ˈɛrˌpɑd", "ˈɛːpɒd"], AirPods: ["ˈɛrˌpɑdz", "ˈɛːpɒdz"], AirPrint: ["ˈɛrˌprɪnt", "ˈɛːprɪnt"], AirTag: ["ˈɛrˌtæɡ", "ˈɛːtaɡ"], AirTags: ["ˈɛrˌtæɡz", "ˈɛːtaɡz"],
+  TestFlight: ["ˈtɛstˌflaɪt", "ˈtɛstflaɪt"], WebKit: ["ˈwɛbˌkɪt", "ˈwɛbkɪt"], DevOps: ["ˈdɛvˌɑps", "ˈdɛvɒps"], devops: ["ˈdɛvˌɑps", "ˈdɛvɒps"], DevTools: ["ˈdɛvˌtulz", "ˈdɛvtuːlz"], DoorDash: ["ˈdɔrˌdæʃ", "ˈdɔːdaʃ"], SoundCloud: ["ˈsaʊndˌklaʊd", "ˈsaʊndklaʊd"],
+  WeChat: ["ˈwiˌtʃæt", "ˈwiːtʃat"], WeWork: ["ˈwiˌwɜrk", "ˈwiːwɜːk"], CloudFront: ["ˈklaʊdˌfrʌnt", "ˈklaʊdfrʌnt"], CrowdStrike: ["ˈkraʊdˌstraɪk", "ˈkraʊdstraɪk"], TeamViewer: ["ˈtimˌvjuər", "ˈtiːmvjuːə"],
+  MapKit: ["ˈmæpˌkɪt", "ˈmapkɪt"], AppKit: ["ˈæpˌkɪt", "ˈapkɪt"], WebView: ["ˈwɛbˌvju", "ˈwɛbvjuː"], WebViews: ["ˈwɛbˌvjuz", "ˈwɛbvjuːz"], AppleScript: ["ˈæpəlˌskrɪpt", "ˈapəlskrɪpt"], BitLocker: ["ˈbɪtˌlɑkər", "ˈbɪtlɒkə"], FileMaker: ["ˈfaɪlˌmeɪkər", "ˈfaɪlmeɪkə"],
+  LeetCode: ["ˈlitˌkoʊd", "ˈliːtkəʊd"], AdSense: ["ˈædˌsɛns", "ˈadsɛns"], easyJet: ["ˈiziˌdʒɛt", "ˈiːzidʒɛt"], OpenTable: ["ˈoʊpənˌteɪbəl", "ˈəʊpənteɪbəl"], TaskRabbit: ["ˈtæskˌræbɪt", "ˈtɑːskrabɪt"],
+  Anna: ["ˈænə", ""], Barry: ["ˈbæri", "ˈbari"], Caleb: ["ˈkeɪləb", "ˈkeɪləb"], Karen: ["ˈkærən", "ˈkarən"], Kris: ["ˈkrɪs", ""], Logan: ["", "ˈləʊɡən"], Margaux: ["mɑrˈɡoʊ", "ˈmɑːɡəʊ"], Maria: ["məˈriə", "məˈriːə"],
+  Pauline: ["pɔˈlin", "ˈpɔːliːn"], Pierre: ["piˈɛr", "piˈɛː"], Reginald: ["ˈrɛdʒɪnəld", "ˈrɛdʒɪnəld"], Roberto: ["rəˈbɛrtoʊ", "rəˈbɛːtəʊ"], Amman: ["ɑˈmɑn", ""], Loa: ["ˈloʊə", ""], Viva: ["ˈvivə", "ˈviːvə"],
+};
+/** Puts them right, also in capitals. What the film's lexicon says of such a word goes for every way to write it, while the voice itself looks for the very same
+ *  letters. A path or an address, "docs/walkthrough", is left to the voice as a whole. */
+export function correct(text: string, british: boolean, lexicon: Record<string, string> = {}): string {
+  const own = new Map(Object.entries(lexicon).map(([word, sound]) => [word.toLowerCase(), sound]));
+  const small = text.toLowerCase().replace(/\s+/g, " ");
+  const say = Object.entries(MISSAID).filter(([word]) => small.includes(word.toLowerCase())).flatMap(([word, sounds]): Sayings => {
+    const sound = own.get(word.toLowerCase()) ?? (sounds[Number(british)] && `/${sounds[Number(british)]}/`);
+    return sound ? [[word, sound], [word.toUpperCase(), sound]] : [];
+  });
+  return respell(text, say, `${JOINT}|/`);
 }
 
 export interface Rare { word: string; sound: string; /** Where the sound is from: nowhere, the big and careless dictionary, or the script. */ from: "guess" | "list" | "script" }

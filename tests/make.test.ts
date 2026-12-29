@@ -1,7 +1,8 @@
 // Makes real, very small videos: silent, so that they take seconds.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { ffmpegPath } from "../narrated-video/scripts/lib/ffmpeg.ts";
@@ -43,12 +44,12 @@ function pictures(file: string): string[] {
 }
 
 it("a build only names the warnings that the check has told in full", drawing, () => {
-  const { nv, put } = commands({ "a.md": script().replace("- ⚡ Another", "- ⚡ Another\n- 🐘 Elephant") });
-  const full = /^W unsaid a\.md:24 the captions say nothing about "Elephant" Fix: /m;
+  const { nv, put } = commands({ "a.md": script().replace("fps: 10", "fps: 10\nsay: Qux = kucks, Quux = kwucks").replace("- ⚡ Another", "- ⚡ Another\n- 🐘 Elephant") });
+  const full = /^W unsaid a\.md:\d+ the captions say nothing about "Elephant" Fix: /m;
   assert.match(nv("check", "a.md").out, full);
   const { status, out } = nv("build", "a.md");
   assert.equal(status, 0, out);
-  assert.match(out, /^W as in the check: unsaid:24$/m);
+  assert.match(out, /^W as in the check: say:1, unsaid:25$/m, "two about the same line are named once");
   assert.doesNotMatch(out, full);
   assert.doesNotMatch(nv("build", "a.md", "--out", "b.mp4").out, full, "whatever the video is called");
   // a script that nobody has checked is told about in full
@@ -152,6 +153,28 @@ describe("two builds at once", drawing, () => {
     assert.deepEqual((readdirSync(path(".nv"), { recursive: true }) as string[]).filter((name) => /work-|\.part/.test(name)), []);
   });
 
+  it("are stopped by a newer one of the same video only, and not by what cannot be read just then", () => {
+    const [mine, other] = [new Log(path("c.md"), path("c.mp4")), new Log(path("d.md"), path("d.mp4"))];
+    const turns = () => readdirSync(tmpdir()).filter((name) => /^nv-turn-[\da-f]{16}\.txt$/.test(name));
+    const before = new Set(turns());
+    mine.begin(path("c.mp4"));
+    const turn = join(tmpdir(), turns().find((name) => !before.has(name) && readFileSync(join(tmpdir(), name), "utf8").startsWith(`${process.pid} `))!);
+    // another build finds the file just as this one is writing it: there is nothing in it yet
+    const id = readFileSync(turn, "utf8");
+    writeFileSync(turn, "");
+    other.begin(path("d.mp4"));
+    assert.ok(existsSync(turn), "taken for one of a build that was stopped");
+    writeFileSync(turn, id);
+    assert.equal(mine.outdated(), false);
+    // a virus scanner holds on to it for a moment: that says nothing about who is newer
+    rmSync(turn);
+    mkdirSync(turn);
+    assert.equal(mine.outdated(), false);
+    rmSync(turn, { recursive: true });
+    assert.equal(mine.outdated(), true, "the newer one is done already");
+    for (const log of [mine, other]) log.end();
+  });
+
   it("know each other by the place of the video, and none takes away what another one needs", () => {
     const [here, there] = [new Log(path("a.md"), path("en/film.mp4")), new Log(path("a.md"), path("de/film.mp4"))];
     assert.notEqual(here.dir, there.dir);
@@ -182,7 +205,8 @@ describe("two builds at once", drawing, () => {
 
 it("what a killed run left half written is made again", drawing, () => {
   const { folder, nv } = commands({ "a.md": script() });
-  assert.equal(nv("build", "a.md").status, 0);
+  const first = nv("build", "a.md");
+  assert.equal(first.status, 0, first.out);
   for (const name of ["report.json", "draft.json"]) writeFileSync(join(folder, ".nv/a", name), '{"source": "---');
   writeFileSync(join(folder, ".nv/_shots.json"), "{");
   const { status, out } = nv("build", "a.md");

@@ -13,7 +13,8 @@ import { ARROW, IDLE, annotationOf, findIcon, inOrder, isCalled, isDeed, leftove
 import { soundFile } from "./made.ts";
 import { nameOf } from "./match.ts";
 import { grouped, inOneUnit, numberIn, onOneScale } from "./numbers.ts";
-import { absent, located } from "./paths.ts";
+import { lettered } from "./letter.ts";
+import { absent, located, readJson } from "./paths.ts";
 import { type Problems, nearest } from "./problems.ts";
 import { isSaid, noSound, readSay } from "./say.ts";
 import { wantedView } from "./scenes/atlas.ts";
@@ -307,9 +308,13 @@ export function parse(file: string, source: string, problems: Problems, given: {
     const meant = nearest(word, (speech.match(/[\p{L}\p{M}\p{N}'’-]+/gu) ?? []).filter((x) => x.length > 2 && Math.abs(x.length - word.length) <= word.length / 4 + 1));
     problems.warn("say", 1, `nobody says "${word}", so say: does nothing for it`, meant ? `write it as in the narration: ${meant}` : "take it out, or write it as in the narration");
   }
+  const letters = lettered([speech, ...scenes.flatMap(({ title, sub, items }) => [title, sub, ...items.map(({ label }) => label)])]);
+  if (letters) for (const s of scenes) s.lettered = letters;
   const { wrong } = factsOf(kept.facts, dir);
   if (wrong) problems.error("file", 1, `facts: ${wrong}`, "give a text file next to the script; save the text of a PDF or a page as .txt first");
   for (const name of fontFiles(kept.font)) if (!existsSync(resolve(dir, name))) problems.error("file", 1, `font: ${absent(dir, name)}`, "give a .ttf, .otf or .woff2 file, or one of Figtree, Fredoka, Fraunces, Oswald, JetBrains Mono");
+  const lexicon = kept.lexicon && resolve(dir, kept.lexicon);
+  if (lexicon && !readJson(lexicon)) problems.error("file", 1, `lexicon: ${existsSync(lexicon) ? `${kept.lexicon} is no JSON` : absent(dir, kept.lexicon)}`, 'write such a file like this: {"Novalume": "Nova Loom", "Kalman": "/kˈælmən/"}');
   const tunes = readMusic(kept.music, scenes, dir, problems);
   // whoever comes back wears what they wore before
   const people = new Map<string, number>();

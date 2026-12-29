@@ -64,6 +64,92 @@ describe("a clip", tools, () => {
     assert.ok(two[1] < end, "nothing is cut off by the next scene");
   });
 
+  describe("whose next part is due before the last one is over", () => {
+    /** The words, the parts of the clip and what is told about them, in a scene that is mostly one long sentence. */
+    const timed = (words: string) => {
+      const source = scene("sound: off", words);
+      const { video: { scenes }, plan, problems } = planned(source);
+      const n = (text: string) => plan.words.findIndex(({ w }) => w === text);
+      return {
+        at: (text: string) => plan.words[n(text)].s,
+        /** The silence before a word. */
+        gap: (text: string) => plan.words[n(text)].s - plan.words[n(text) - 1].e,
+        parts: inside(scenes[1].clip!), start: scenes[1].start, end: scenes[1].end,
+        told: problems.filter(({ code }) => code === "clip").map(({ message, fix, line }) => `${source.split("\n")[line - 1] === words ? "" : "elsewhere: "}${message}. ${fix}`),
+      };
+    };
+    const natural = 0.1;
+
+    it("lets the voice wait before the sentence, and plays on meanwhile", () => {
+      const { at, gap, parts: [one, two], start, told } = timed("{play to 3} A form opens, and it lights up {play to 4} one part at a time.");
+      assert.ok(gap("one") < natural && gap("it") < natural, "nothing interrupts the sentence");
+      assert.ok(Math.abs(two[0] - at("one")) < 0.05 && two[0] >= one[1] - 1e-6, `the second part comes with its word: ${two[0]} and ${at("one")}`);
+      assert.ok(one[0] >= start + 0.6 - 1e-6 && one[0] < start + 0.64, "the first one begins as soon as the scene is there");
+      assert.ok(at("A") - one[0] > 0.4, "and ahead of the sentence");
+      assert.deepEqual(told, []);
+    });
+    it("lets it wait before the last sentence that begins meanwhile", () => {
+      const { at, gap, parts: [one, two], told } = timed("{play to 3} Look. A form opens and lights up {play to 4} one part.");
+      assert.ok(gap("A") > 0.8 && gap("one") < natural, `${gap("A")} s before the sentence`);
+      assert.ok(at("Look.") < one[0], "what comes before that is not moved");
+      assert.ok(Math.abs(two[0] - at("one")) < 0.05);
+      assert.deepEqual(told, []);
+    });
+    it("takes a comma where no sentence begins, and says so when that takes long", () => {
+      const { at, gap, parts: [, two], told } = timed("First of all {play to 2.5} a form opens, and lights up {play to 4} one part.");
+      assert.ok(gap("and") > 0.6 && gap("a") < natural && gap("one") < natural, `${gap("and")} s after the comma`);
+      assert.ok(Math.abs(two[0] - at("one")) < 0.05);
+      assert.match(told.join("\n"), /^the voice stops for [\d.]+ s in the middle of a sentence, before "and".*\. move the \{play\} from before "one" to where a sentence begins/);
+    });
+    it("comes a little late rather than stop the voice between any two words", () => {
+      const few = timed("First of all {play to 1.2} a form lights up {play to 2.5} one part.");
+      const late = few.parts[1][0] - few.at("one");
+      assert.ok(few.gap("one") < natural && late > 0.1 && late < 0.35, `${late} s late`);
+      assert.deepEqual(few.told, []);
+      const more = timed("First of all {play to 2.5} a form lights up {play to 4} one part.");
+      assert.ok(more.gap("one") > 0.5, "that is not enough here");
+      assert.ok(Math.abs(more.parts[1][0] - more.at("one") - 0.3) < 0.05);
+      assert.match(more.told.join("\n"), /^the voice stops for [\d.]+ s in the middle of a sentence, before "one"/);
+    });
+    it("takes the place where the script has a pause", () => {
+      const { gap, told } = timed("First of all {play to 2.5} a form lights up {pause 0.4} {play to 4} one part.");
+      assert.ok(gap("one") > 0.9 && gap("a") < natural, `${gap("one")} s in the pause`);
+      assert.deepEqual(told, []);
+      // what is written before the pause happens before it
+      const { at, parts: [, two] } = timed("First of all {play to 2.5} a form lights up {play to 4} {pause 1} one part.");
+      assert.ok(at("one") - two[0] > 0.95, `${at("one") - two[0]} s after the clip goes on`);
+    });
+    it("says when the voice waits long, and where", () => {
+      const { told } = timed("{play to 5} A form opens and lights up {play} one part at a time.");
+      assert.match(told.join("\n"), /^the voice waits [23]\.\d s for the clip before "A"\. say more before "one", play less, or add speed: 2$/);
+    });
+    it("is no reason to wait after the last word", () => {
+      const { at, gap, parts: [one, two], end } = timed("{play to 2.5} One two. {play to 4}");
+      assert.ok(gap("two.") < natural && at("One") - one[0] < 0.1, "neither there nor before the first one");
+      assert.ok(Math.abs(two[0] - one[1]) < 0.05 && two[1] < end);
+    });
+    it("lets it wait before the first word of the film, too", () => {
+      const { video, plan, problems } = planned(`${scene("sound: off", "{play to 3} A form opens, and it lights up {play to 4} one part.").replace(/^## title[^]*?(?=## clip)/m, "")}`);
+      const [one, two] = inside(video.scenes[0].clip!);
+      const at = (text: string) => plan.words.find(({ w }) => w === text)!.s;
+      assert.ok(at("A") - one[0] > 0.4 && Math.abs(two[0] - at("one")) < 0.05, `${one[0]} ${at("A")} ${two[0]} ${at("one")}`);
+      assert.deepEqual(problems.filter(({ code }) => code === "clip"), []);
+    });
+    it("adds up what it waits at one place", () => {
+      const { gap, told } = timed("{play to 1.7} Quail? {play to 2.6} Zenith {play to 4.4} wagon.");
+      assert.ok(gap("Zenith") > 1.5);
+      assert.match(told.join("\n"), /^the voice waits [12]\.\d s for the clip before "Zenith"\. say more before "Zenith"/, "words after it would not help the first of the two");
+      const twice = timed("{play to 2.5} Quail? {play to 4} Zenith {play to 6} wagon.").told;
+      assert.equal(twice.length, 1, `one place is told of once: ${twice.join(" ")}`);
+      assert.match(twice[0], /^the voice waits [23]\.\d s for the clip before "Zenith"\. say more before "Zenith"/, "words after it would not help the first of the two");
+    });
+    it("does not wait inside of a name", () => {
+      const { gap } = timed("{play to 2} Samuel L. Jackson came. {play to 5} Then J. S. Bach {play} and George W. Bush.");
+      assert.ok(gap("Bach") < 0.5 && gap("Bush.") < 0.5 && gap("Then") > 0.5, `${gap("Then")} s, but ${gap("Bach")} and ${gap("Bush.")} s after an initial`);
+    });
+    it("is not told where nobody speaks", () => assert.deepEqual(timed("{play to 3} {pause 1} {play to 5} {pause 0.3} {play}").told, []));
+  });
+
   it("goes on in the next scene where it stopped", () => {
     const { video: { scenes } } = planned(scene("", "First. {play to 2.5} Then.").replace("## title: Bye", `## clip: More\nfile: ${at("beeps.mp4")}\n\nAnd on.\n\n## title: Bye`));
     assert.deepEqual(scenes[2].clip!.parts.map(({ from, to }) => [from, to]), [[2.5, 6]]);
@@ -81,6 +167,8 @@ describe("a clip", tools, () => {
     const quote = plan.captions.find(({ words }) => words[0].w === "Somebody")!;
     assert.deepEqual([quote.start, quote.end].map((t) => +(t - start).toFixed(3)), [3, 4.5]);
     assert.ok(quote.words.every(({ s }) => s === Infinity), "nobody knows when each word is said, so none lights up");
+    const { plan: poem } = planned(scene('- 1-5.5 "Here is a line by the poet A. Pope and nobody else"', "Listen. {play} Good."));
+    assert.ok(poem.captions.every(({ words }) => words.at(-1)!.w !== "A."), "an initial ends no caption");
   });
 
   it("says what is wrong with it", () => {
@@ -260,6 +348,36 @@ it("a mark on a recorded page stays with its target until the page moves", () =>
   assert.equal((follow(info, "#go", 4.5).at as { y: number }).y, 60);
   assert.equal(typeof follow(info, "#new", 1.2).at, "object", "a mark may come a moment before its target");
   assert.equal(typeof follow(info, "#new", 0.1).at, "string");
+});
+it("its label goes along when the camera moves on", drawing, async (t) => {
+  // the camera comes near for the mark, and for the step it looks at the whole page again
+  make("-f", "lavfi", "-i", "color=white:s=1280x720:r=10:d=6", at("page.mp4"));
+  const button = { tag: "button", id: "save", classes: [], text: "Save", mark: "", x: 200, y: 180, w: 70, h: 40 };
+  writeFileSync(at("page.mp4.json"), JSON.stringify({ url: "", title: "", width: 1280, height: 720, scale: 1, elements: [button], steps: [{ t: 3, step: "scroll=200" }], states: [{ t: 0, elements: [button] }, { t: 4, elements: [button] }] }));
+  const { video, plan } = planned(`---\nvoice: none\n---\n## clip: Shop\nfile: ${at("page.mp4")}\n- 1.5-5.5 box "Save" | Keeps it\n\n`);
+  const composer = await Composer.open(video, plan, 1280, 720);
+  t.after(() => composer.close());
+  const [scene] = video.scenes;
+  /** How large the page is drawn, and how far the label stands from what it names. */
+  const look = async (second: number) => {
+    await composer.show(scene.clip!.parts[0].start + second);
+    const screen = composer.pen.areas.get("screen")!;
+    const label = composer.pen.drawn.find(({ text }) => text === "Keeps it");
+    const k = screen.w / 1280;
+    if (!label) return undefined;
+    return { k, x: label.x, y: label.y, gap: Math.hypot(Math.max(0, label.x - (screen.x + 270 * k), screen.x + 200 * k - label.x - label.w), Math.max(0, label.y - (screen.y + 220 * k), screen.y + 180 * k - label.y - label.h)) };
+  };
+  const [near, far] = [(await look(2.5))!, (await look(5))!];
+  assert.ok(near.k > far.k * 1.2, `the camera moves from ${near.k} to ${far.k}`);
+  assert.ok(near.gap < 80 && far.gap < 80, `${near.gap} and ${far.gap} px away`);
+  // it is there while the camera still comes near, and stands still; then it glides once and stands still again
+  const places: { x: number; y: number }[] = [];
+  for (let n = 0; n <= 50; n++) places.push(...[await look(n / 10)].flatMap((place) => place ?? []));
+  const steps = places.slice(1).map(({ x, y }, i) => Math.hypot(x - places[i].x, y - places[i].y));
+  const moves = steps.flatMap((step, i) => (step > 0.5 ? [i] : []));
+  const way = Math.hypot(far.x - near.x, far.y - near.y);
+  assert.ok(way > 30 && Math.max(...steps) < way / 3, `${way} px, at most ${Math.max(...steps)} at once`);
+  assert.ok(moves[0] > 5 && moves.at(-1)! - moves[0] === moves.length - 1, `it moves at ${moves}`);
 });
 
 describe("the screen", () => {

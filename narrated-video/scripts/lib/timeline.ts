@@ -8,6 +8,7 @@ import { setDial } from "./dial.ts";
 import { lengthOf } from "./effects.ts";
 import { longSaid } from "./day.ts";
 import { besides, sentence } from "./edit.ts";
+import { initials } from "./letter.ts";
 import { answers, countSaid, ends, follow, listen, matchItems, nameOf, says, touched, wordOf, written } from "./match.ts";
 import { answerInSilence, knowInSilence, knownBy, matchClues, settleKnown, whenKnown } from "./know.ts";
 import { clock } from "./numbers.ts";
@@ -26,6 +27,7 @@ const AHEAD = 0.14; // an item starts to appear this long before its word, and i
 export const SWITCH = 0.6; // the length of a scene change
 const SILENT = 2.5; // a scene without narration
 const REST = 0.3; // after a clip, before the voice goes on
+const LATE = 0.3; // so much after its word a clip may go on, where the voice would else stop in the middle of a phrase
 const GLANCE = 2.2; // the least that a photo gets of which nobody speaks
 const RING = 4; // a sound that goes on after the last word holds the picture for so long at most
 
@@ -160,7 +162,7 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
   // 1. in recording time: explicit marks, then items matched to the words that name them
   const fixed = new Map<Item, number>();
   const turns = new Map<number, string>(); // the first words of those who are not the narrator, and of the narrator after them
-  const stops = new Map<Scene, Track["cues"][string][]>(); // where the parts of a clip play
+  const stops = new Map<Scene, (Track["cues"][string] & { line: number })[]>(); // where the parts of a clip play
   const strong = new Set<number>(); // words that are marked in large type
   const named = new Map<Scene, { item: Item; t: number }[]>(); // whom the marks name in a change, before and after it
   let since = 0;
@@ -189,7 +191,7 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
       const [name, seconds, db] = JSON.parse(mark.arg) as [string, number | null, number];
       scene.sounds.push({ name, seconds: seconds ?? undefined, db, t: cue.t });
     }
-    else if (mark.verb === "play") stops.set(scene, [...(stops.get(scene) ?? []), cue]);
+    else if (mark.verb === "play") stops.set(scene, [...(stops.get(scene) ?? []), { ...cue, line: mark.line }]);
     else if (mark.verb === "link") scene.links.push({ url: mark.arg.split(" ")[0], label: mark.arg.replace(/^\S+ /, ""), t: cue.t, word: cue.word });
     else if (mark.verb === "zoom") scene.camera.push({ item, t: cue.t, ...(mark.arg && { view: mark.arg }) });
     else if (mark.verb === "answer") scene.answer = cue.t;
@@ -226,7 +228,7 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
     for (const look of scene.focus ?? []) if (look.item?.gap) {
       // the minutes run while the sentence leads up to their number, and when it has been said, all of them are there
       const at = Math.max(a, words.findLastIndex(({ s }) => s <= look.t + 1e-3));
-      const since = words.findLastIndex(({ w }, i) => i <= at && (i === a || (i > a && ends(words[i - 1].w, w))));
+      const since = words.findLastIndex((_, i) => i <= at && (i === a || (i > a && ends(words[i - 1], words[i]))));
       const { gap } = look.item;
       const before = told.findLast(({ word }) => word < at);
       // "After standup you have 75 minutes" is about these minutes from its first word on
@@ -236,17 +238,17 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
       look.t = look.item.cue = Math.min(look.t, after ? words[Math.max(since, before.word - 1)].s : Math.max(words[since].s, before ? words[before.word].s + 0.9 : 0));
       // a sentence that begins with the number leaves no time for it but the breath before
       if (at === since && at > a) look.t = look.item.cue = Math.max(words[at - 1].e, look.t - 0.45);
-      const last = words.findIndex(({ w }, i) => i >= at && (i >= b || ends(w, words[i + 1].w)));
+      const last = words.findIndex((_, i) => i >= at && (i >= b || ends(words[i], words[i + 1])));
       beside.push({ from: after ? before.word : at, to: last, items: [gap.from, gap.to] });
       // what this time is for, if the voice says so now or in the next sentence
-      const then = words.findIndex(({ w }, i) => i > last && i <= b && (i === b || ends(w, words[i + 1].w)));
+      const then = words.findIndex((_, i) => i > last && i <= b && (i === b || ends(words[i], words[i + 1])));
       const goes = touched(items.filter(({ gate }) => gate), words, at + 1, Math.max(last, then), (word) => told.some((x) => !x.item.gate && word >= x.word && word <= x.end));
       if (goes) gap.goes = { item: goes.item, t: words[goes.word].s };
     }
     // the whole day stays in view until the sentence is over
     for (const { item, t } of scene.focus ?? []) if (!item) {
       const at = Math.max(a, words.findLastIndex(({ s }) => s <= t + 1e-3));
-      beside.push({ from: at, to: words.findIndex(({ w }, i) => i >= at && (i >= b || ends(w, words[i + 1].w))), items });
+      beside.push({ from: at, to: words.findIndex((_, i) => i >= at && (i >= b || ends(words[i], words[i + 1]))), items });
     }
     for (const { word, item, detail, over } of told) {
       if (detail) item.noted ??= words[word].s;
@@ -306,7 +308,7 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
       if (Number.isNaN(slip.cue)) return;
       const name = wordAt(slip.cue);
       const next = slips.slice(i + 1).map(({ cue }) => cue).find((cue) => !Number.isNaN(cue));
-      const since = words.findLastIndex((_, k) => k <= name && (k === a || ends(words[k - 1].w, words[k].w)));
+      const since = words.findLastIndex((_, k) => k <= name && (k === a || ends(words[k - 1], words[k])));
       const said = countSaid(slip.value, words, since, next === undefined ? b : wordAt(next) - 1, name);
       if (said === undefined) {
         // perhaps it is said, but the next paper was taken to be meant before
@@ -324,7 +326,7 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
       if (lost[0] && lost[0] === scene.items[0]) lost[0].cue = start;
       lost.length = 0;
       // typing takes a while, so it starts with the sentence that speaks of it
-      for (const item of scene.items) if (!item.marked && !Number.isNaN(item.cue)) item.cue = Math.max(start, ...words.slice(a, b + 1).filter((w, i, all) => w.s <= item.cue && (i === 0 || ends(all[i - 1].w, w.w))).map((w) => w.s));
+      for (const item of scene.items) if (!item.marked && !Number.isNaN(item.cue)) item.cue = Math.max(start, ...words.slice(a, b + 1).filter((w, i, all) => w.s <= item.cue && (i === 0 || ends(all[i - 1], w))).map((w) => w.s));
     }
     spread(items, start, start + (end - start) * 0.85);
     if (/^(?:compare|map)$/.test(scene.kind)) bothSides(scene, words, a, b);
@@ -335,7 +337,9 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
     if (scene.kind === "photos" || scene.kind === "question") silent.length = 0;
     const free = /^(flow|stage|shot|clip|code)$/.test(scene.kind);
     const lines = (x: Item) => (x.lines && !x.label ? [...new Set(x.lines)].join("-") : "");
-    if (silent.length) problems.warn("unsaid", silent[0].line, `the ${unheard ? "captions say" : "voice says"} nothing about ${silent.map((x) => `"${lines(x) ? `line ${lines(x)}` : nameOf(x)}"`).join(", ")}`, free ? `speak of it in its words, or put {${lines(silent[0]) || "its label"}} into the narration, before the word it belongs to` : `give ${silent.length > 1 ? "each a sentence, in this order," : "it a sentence"} or delete ${silent.length > 1 ? "them" : "it"}`);
+    // "Zoom" and "Sound: on" would be marks of their own
+    const mark = silent.length && (lines(silent[0]) || nameOf(silent[0]));
+    if (silent.length) problems.warn("unsaid", silent[0].line, `the ${unheard ? "captions say" : "voice says"} nothing about ${silent.map((x) => `"${lines(x) ? `line ${lines(x)}` : nameOf(x)}"`).join(", ")}`, free ? `speak of it in its words${/^(?:zoom|sound)\b/i.test(mark || "") ? "" : `, or put {${mark}} into the narration, before the word it belongs to`}` : `give ${silent.length > 1 ? "each a sentence, in this order," : "it a sentence"} or delete ${silent.length > 1 ? "them" : "it"}`);
   }
 
   // 2. silence to add: around scenes nobody speaks in, and where the last item needs longer to be read. It all goes
@@ -344,32 +348,65 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
   const begin = new Map<Scene, number>(); // recording time at which each scene takes over
   const stretched = new Map<Scene, number>(); // what is added after the last word of each
   const starts = new Map<Scene, { t: number; lead: number }[]>(); // when the parts of its clip start, in recording time
+  /** Before which word the voice may stop when a clip is not ready for `last`, the later the better: where the scene (with its word `a`) or a
+   *  sentence begins or the script has a pause, else after a comma. Looks back as far as `first`, the word of what still plays. Without such
+   *  a place it is in the middle of a phrase. `most` is how long that sounds right, `late` how much the clip may come after its word instead. */
+  const resting = (a: number, first: number, last: number): { word: number; most: number; late: number } => {
+    const where = (fits: (word: number) => boolean) => {
+      for (let word = last; word >= first; word--) if (fits(word)) return word;
+      return undefined;
+    };
+    const sentence = where((n) => n === a || ends(words[n - 1], words[n]) || (!words[n - 1].initial && words[n].s - words[n - 1].e >= 0.3));
+    if (sentence !== undefined) return { word: sentence, most: 1.5, late: 0 };
+    const comma = where((n) => /[,;:–—]["'”’)\]]*$/.test(words[n - 1].w));
+    return comma !== undefined ? { word: comma, most: 0.5, late: 0 } : { word: last, most: 0.15, late: LATE };
+  };
   /** Makes the voice wait for a clip that is heard, and a clip that is not wait for its word. `ready` is when the
    *  picture is there, `end` when the scene would end. Returns how much longer it has to last. */
   const run = (scene: Scene, clip: Clip, ready: number, end: number): number => {
     const [a, b] = range.get(scene)!;
-    const last = { t: scene.spoken[1], word: b };
-    let [delay, free] = [0, -Infinity];
-    starts.set(scene, clip.parts.map((part, i) => {
-      const { t, word } = stops.get(scene)?.[i] ?? (clip.sound === "on" ? last : { t: ready, word: a });
+    const last = { t: scene.spoken[1], word: b, line: scene.line };
+    /** The middle of the silence before a word, or before a mark in that silence. */
+    const before = (word: number, t = words[word].s) => Math.min(t - 1e-3, word > a ? (words[word - 1].e + t) / 2 : t - 0.03);
+    const begun: { t: number; lead: number }[] = [];
+    /** How long the voice waits before a word, for one part or for more of them, and the word that the first of these belongs to. */
+    const waits = new Map<number, { all: number; most: number; word: number; line: number }>();
+    let [delay, free, playing] = [0, -Infinity, a];
+    clip.parts.forEach((part, i) => {
+      const { t, word, line } = stops.get(scene)?.[i] ?? (clip.sound === "on" ? last : { t: ready, word: a, line: scene.line });
       const long = (part.to - part.from) / clip.speed;
-      // between two words, or right after the last one
-      const pause = (t >= words[b].e - 1e-3 ? t + 0.04 : Math.min(t - 1e-3, word > a ? (words[word - 1].e + t) / 2 : t - 0.03)) + i * 1e-5;
+      const over = t >= words[b].e - 1e-3; // nobody says anything after it
       if (clip.sound === "on") {
+        const pause = (over ? t + 0.04 : before(word, t)) + i * 1e-5;
         const lead = Math.max(0.15, ready - pause);
         cuts.push({ at: pause, add: lead + long + REST });
-        return { t: pause, lead };
+        begun.push({ t: pause, lead });
+        return;
       }
       const start = Math.max(t, ready);
-      const wait = free - start - delay;
-      if (wait > 1.5) problems.warn("clip", scene.line, `the voice waits ${wait.toFixed(1)} s for the clip before "${words[word].w}"`, "say more before that word, play less, or add speed: 2");
-      if (wait > 0.04) {
+      const { word: at, most, late } = resting(a, playing, word);
+      const wait = free - start - delay - late; // the word comes so much too early for a clip that is still busy
+      if (wait > 0.04 && !over) {
+        const pause = before(at, at === word ? t : undefined);
         cuts.push({ at: pause, add: wait });
+        // the clip plays on while the voice waits, so what follows the pause comes that much later than its picture
+        for (const own of begun) if (own.t > pause) own.lead -= wait;
         delay += wait;
+        const others = waits.get(at);
+        waits.set(at, { all: (others?.all ?? 0) + wait, most, word: others?.word ?? word, line: others?.line ?? line });
       }
-      free = start + delay + long;
-      return { t: start, lead: 0 };
-    }));
+      free = Math.max(free, start + delay) + long;
+      playing = word;
+      begun.push({ t: start, lead: 0 });
+    });
+    starts.set(scene, begun);
+    for (const [at, { all, most, word, line }] of waits) {
+      // where there are only marks and pauses, nobody hears it
+      if (all <= most || !words[at].w) continue;
+      const [stop, next] = [at, word].map((n) => `"${words[n].w}"`);
+      if (most > 1) problems.warn("clip", line, `the voice waits ${all.toFixed(1)} s for the clip before ${stop}`, `say more before ${next}, play less, or add speed: 2`);
+      else problems.warn("clip", line, `the voice stops for ${all.toFixed(1)} s in the middle of a sentence, before ${stop}, until the clip is ready`, `move the {play} from before ${next} to where a sentence begins, say more before it, or play less`);
+    }
     const more = clip.sound === "on" ? 0 : free - delay + 0.4 - end;
     if (more > 4) problems.warn("clip", scene.line, `the clip goes on for ${more.toFixed(0)} s after the last word`, "say more, end it with to:, or add speed: 2");
     return more;
@@ -425,7 +462,7 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
   const moved = words.map((w, i): Word => {
     // every scene begins with the narrator, unless it says otherwise
     who = turns.get(i) ?? (begins.has(i) ? "" : who);
-    return { w: w.w, s: map(w.s), e: map(w.e), ...(who && { who }) };
+    return { ...w, s: map(w.s), e: map(w.e), ...(who && { who }) };
   });
   let silentAt = 0;
   scenes.forEach((scene, i) => {
@@ -476,7 +513,7 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
       // with the sentence that says it, or else when everybody is what they stand for
       const since = Math.max(floor, ...scene.items.flatMap(({ acts }) => acts.filter(({ verb }) => verb === "becomes").map(({ t }) => t)));
       const later = moved.filter(({ w, s }) => w && s > since && s < scene.end);
-      const from = later.filter((word, n) => !n || ends(later[n - 1].w, word.w));
+      const from = later.filter((_, n) => !n || ends(later[n - 1], later[n]));
       const told = from.find((word, n) => says(later.slice(later.indexOf(word), from[n + 1] ? later.indexOf(from[n + 1]) : undefined).map(({ w }) => w).join(" "), scene.opts.limit, 0.3));
       scene.limit = scene.limit !== undefined ? map(scene.limit) - AHEAD : told ? told.s - AHEAD : Math.min(since + 1.6, scene.end - 1.5);
     }
@@ -566,13 +603,13 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
     const verses = captions(own, new Set([...breaks, ...[...turns.keys()].map((n) => n - a)]), video.width > video.height ? 34 : 26, (n) => strong.has(a + n) && strong.has(a + n + 1));
     scene.verses = verses.map((verse, n) => ({ t: n ? verse.start : scene.start, words: verse.words.map((word) => ({ w: word.w, t: word.s, strong: none ? /\d/.test(word.w) : strong.has(moved.indexOf(word)) })) }));
   }
-  for (const { clip } of scenes) if (clip) said.push(...quoted(clip, chars, problems));
+  for (const { clip, lettered } of scenes) if (clip) said.push(...quoted(clip, chars, problems, lettered));
   for (const { links } of scenes) for (const link of links) if (link.word !== undefined) link.word -= moved.slice(0, link.word).filter(({ w }) => !w).length;
   return { duration, cuts, words: moved.filter(({ w }) => w), captions: said.sort((a, b) => a.start - b.start) };
 }
 
 /** Captions for what is said in a clip. Nobody knows when each word is said, so none is highlighted. */
-function quoted(clip: Clip, chars: number, problems: Problems): Caption[] {
+function quoted(clip: Clip, chars: number, problems: Problems, names?: string): Caption[] {
   return clip.quotes.flatMap(({ from, to, text, line }) => {
     const [start, end] = [moment(clip, from), moment(clip, to)];
     if (!(end > start)) {
@@ -581,7 +618,7 @@ function quoted(clip: Clip, chars: number, problems: Problems): Caption[] {
     }
     let at = start;
     const pace = (end - start) / (text.length + 1);
-    const lines = captions(text.split(/\s+/).map((w) => ({ w, s: at, e: (at += pace * (w.length + 1)) })), new Set([0]), chars);
+    const lines = captions(initials(text.split(/\s+/).map((w) => ({ w, s: at, e: (at += pace * (w.length + 1)) })), names), new Set([0]), chars);
     return lines.map(({ words }, i) => ({ words: words.map(({ w }) => ({ w, s: Infinity, e: Infinity })), start: words[0].s, end: lines[i + 1]?.words[0].s ?? end }));
   });
 }
@@ -604,7 +641,7 @@ function spread(items: Item[], start: number, end: number): void {
 function afterAll({ items, end }: Scene, words: Word[]): number | undefined {
   const last = Math.max(...items.flatMap(({ cue, sides }) => [cue, ...(sides ?? [])]).filter(Number.isFinite)) + AHEAD;
   const later = words.filter(({ w, s }) => w && s >= last - 1e-3 && s < end);
-  const next = later.find((word, n) => n > 0 && ends(later[n - 1].w, word.w));
+  const next = later.find((_, n) => n > 0 && ends(later[n - 1], later[n]));
   return next && next.s - AHEAD;
 }
 
@@ -614,7 +651,8 @@ function bothSides({ items, kind }: Scene, words: Word[], a: number, b: number):
   items.forEach((item, i) => {
     const next = items.slice(i + 1).find(({ cue }) => cue > item.cue);
     const cue = words.findLastIndex(({ s }) => s <= item.cue + 1e-3);
-    const from = Math.max(a, words.findLastIndex((_, k) => k <= cue && (k === a || ends(words[k - 1].w, words[k].w))));
+    // a row that nobody speaks of may come a moment before the first word
+    const from = Math.max(a, words.findLastIndex((_, k) => k > a && k <= cue && ends(words[k - 1], words[k])));
     const to = next ? words.findLastIndex(({ s }) => s < next.cue - 1e-3) : b;
     if (cue < 0 || to < from || !words[a].w) return;
     const heard = listen(words, from, to);
@@ -631,7 +669,7 @@ function bothSides({ items, kind }: Scene, words: Word[], a: number, b: number):
 /** When the pencil comes and when the sentence is read again, where no mark says so: after the evidence, and with the sentence as it is right. */
 function whenCorrected({ items, line }: Scene, edit: Edit, words: Word[], a: number, b: number, problems: Problems): void {
   const last = Math.max(words[a].s, ...items.map(({ cue }) => cue).filter(Number.isFinite));
-  const starts = words.flatMap((_, i) => (i >= a && i <= b && (i === a || ends(words[i - 1].w, words[i].w)) ? [i] : []));
+  const starts = words.flatMap((_, i) => (i >= a && i <= b && (i === a || ends(words[i - 1], words[i])) ? [i] : []));
   // the sentence in which the last of the evidence comes is over
   const over = starts.find((i) => words[i].s > last + 0.01) ?? b + 1;
   const free = words[over - 1].e;
@@ -660,7 +698,7 @@ function matchSlips(items: Item[], words: Word[], from: number, to: number, code
     }
     const name = fixed.get(slip) ?? at.get(slip);
     if (slip.value === undefined || name === undefined) continue;
-    const begins = words.findLastIndex((_, k) => k <= name && (k === from || (k > from && ends(words[k - 1].w, words[k].w))));
+    const begins = words.findLastIndex((_, k) => k <= name && (k === from || (k > from && ends(words[k - 1], words[k]))));
     const said = countSaid(slip.value, words, Math.max(since, begins), to, name);
     if (said !== undefined) since = Math.min(to, Math.max(since, name + 1, said + 1));
   }
@@ -679,7 +717,7 @@ export function captions(words: Word[], starts: Set<number>, chars: number, whol
   words.forEach((word, i) => {
     if (!word.w) return;
     const last = sentences.at(-1);
-    if (!last || starts.has(i) || ends(words[i - 1].w, word.w) || word.s - words[i - 1].e > 0.9) sentences.push([word]);
+    if (!last || starts.has(i) || ends(words[i - 1], words[i]) || word.s - words[i - 1].e > 0.9) sentences.push([word]);
     else last.push(word);
   });
   const size = (line: Word[]) => line.reduce((n, w) => n + w.w.length + 1, -1);

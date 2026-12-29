@@ -53,6 +53,21 @@ export function quietest({ rate, samples }: Sound, from: number, to: number): nu
   return best / rate;
 }
 
+/** When somebody has said what begins at `from`, which was thought to end at `about`, before somebody begins again at `next`. It is measured against
+ *  the loudest moment of this stretch alone, so it is the same whatever else was spoken with it; and a breath after it does not count. */
+export function saidBy({ rate, samples }: Sound, from: number, about: number, next: number): number {
+  const size = Math.round(rate * 0.005);
+  const first = Math.round(from * rate);
+  const loud = Array.from({ length: Math.max(0, Math.floor((Math.min(samples.length, next * rate) - first) / size)) }, (_, n) => Math.sqrt(samples.subarray(first + n * size, first + (n + 1) * size).reduce((sum, x) => sum + x * x, 0) / size));
+  const thought = loud.slice(0, Math.round(((about - from) * rate) / size));
+  const most = thought.reduce((a, b) => Math.max(a, b), 0);
+  if (!most) return about;
+  // what is this loud is a voice for certain; whatever else belongs to it follows before a fifth of a second is over
+  let end = thought.findLastIndex((x) => x > most * 10 ** (-25 / 20)) + 1;
+  for (let n = end; n < Math.min(loud.length, end + 40); n++) if (loud[n] > most * 10 ** (-35 / 20)) end = n + 1;
+  return (first + end * size) / rate;
+}
+
 /** The sound with `cuts` of silence in it, and exactly `duration` seconds long. */
 export function splice({ rate, samples }: Sound, cuts: Cut[], duration: number): Sound {
   const out = new Float32Array(Math.round(duration * rate));
