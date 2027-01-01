@@ -10,7 +10,9 @@ import { type Motion, alike, bodyOf, bottomOf, figure, fits, handAt, hatOn, isBa
 /** A box of a diagram or an actor of a stage, around (x, y). `whole`: a figure with a body, or a crowd of them. */
 export interface Node { item: Item; x: number; y: number; w: number; h: number; card: boolean; /** The size of its label. */ text?: number; whole?: boolean; /** Stands on the ground. */ firm?: boolean; /** In whose left (-1) or right (1) hand it is, as seen by the viewer. */ hand?: -1 | 1;
   /** Its name is above it, because below it is somebody's face. */
-  over?: boolean }
+  over?: boolean;
+  /** It hovers elsewhere than the script says: where that was, what it would have hidden there or been hidden by, and whether that one only comes later. */
+  aside?: { from: [number, number]; of?: Node; later?: boolean } }
 /** What a node looks like at one moment. `air` is how far its feet are off the ground; `worn`: by somebody else. */
 export interface Pose extends Motion { x: number; y: number; air: number; worn: boolean; /** On its way to somebody or somewhere. */ moving: boolean; /** When it last set out or arrived. */ since: number; k: number; rot: number; a: number; icon: string; count: number; glow: number }
 
@@ -93,6 +95,14 @@ function firstHand(pen: Pen, scene: Scene, by: Node, carried: Item[]): -1 | 1 {
   return by.x > pen.W * 0.6 ? -1 : 1;
 }
 
+/** Whether somebody may stand in front of what hovers, which is no reason to step aside: it is larger than they are, as a moon is, and its name can be
+ *  read. Whoever is listed later stands in front. */
+export function behind(pen: Pen, nodes: Node[], node: Node, other: Node, [x, y] = [node.x, node.y], [ox, oy] = [other.x, other.y]): boolean {
+  if (nodes.indexOf(other) < nodes.indexOf(node) || node.h < other.h) return false;
+  const { label } = node.item;
+  return !label || Math.abs(x - ox) > (pen.width(label, { size: 38, weight: 700 }) + 46 + other.w * 0.7) / 2 || Math.abs(y + node.h / 2 + 30 - oy) > (other.h + 60) / 2;
+}
+
 /** Finds a place for everybody. `old`: whoever was there on the last visit, and where they were in the end. */
 export function placeStage(pen: Pen, scene: Scene, nodes: Item[], old: (Node & { now: [number, number] })[] = []): Node[] {
   const box = stageArea(pen);
@@ -105,7 +115,7 @@ export function placeStage(pen: Pen, scene: Scene, nodes: Item[], old: (Node & {
       const was = old.find((node) => node.item === item.was);
       if (was) {
         const { now: _, ...same } = was;
-        placed.push({ ...same, item });
+        placed.push({ ...same, item, aside: undefined });
         continue;
       }
       const unit = (upright(pen) ? 0.88 : 1) * crowd;
@@ -159,13 +169,16 @@ export function placeStage(pen: Pen, scene: Scene, nodes: Item[], old: (Node & {
       // what is in front of the lower half of something is meant to be there
       const others = placed.filter((other) => other !== node && other.item !== node.item.near && !(other.firm && other.y < y) && !(other.item.on && other.item.near === node.item));
       const shared = (px: number, py: number, cx: number, cy: number, w: number, h: number) => Math.max(0, (w + node.w * 0.9) / 2 - Math.abs(px - cx)) * Math.max(0, (h + node.h + label) / 2 - Math.abs(py + label / 2 - cy));
-      const hides = (px: number, py: number) => others.reduce((sum, other) => sum + shared(px, py, other.x, other.y, other.w * 0.9, other.h), 0) + shared(px, py, plate.x + plate.w / 2, plate.y + plate.h / 2, plate.w, plate.h);
+      const meets = (other: Node, px: number, py: number) => (behind(pen, placed, node, other, [px, py]) ? 0 : shared(px, py, other.x, other.y, other.w * 0.9, other.h));
+      const hides = (px: number, py: number) => others.reduce((sum, other) => sum + meets(other, px, py), 0) + shared(px, py, plate.x + plate.w / 2, plate.y + plate.h / 2, plate.w, plate.h);
       if (hides(x, y) <= 0) continue;
+      const [most] = others.filter((other) => meets(other, x, y) > 0).sort((a, b) => meets(b, x, y) - meets(a, x, y));
       const beside = others.flatMap((other) => [-1, 1].map((side) => [other.x + side * ((other.w + node.w) * 0.45 + 2), y]));
       const above = others.map((other) => [x, other.y - (other.h + node.h) / 2 - label - 4]);
       const places = [[x, y], ...above, [x, plate.y + plate.h + node.h / 2 + 4], ...beside, ...beside.flatMap(([px]) => above.map(([, py]) => [px, py]))].map(([px, py]) => [Math.min(right, Math.max(left, px)), Math.max(box.y + node.h / 2, py)]);
       const cost = ([px, py]: number[]) => hides(px, py) / 40 + Math.abs(px - x) * 2 + Math.abs(py - y);
       [node.x, node.y] = places.reduce((best, place) => (cost(place) < cost(best) - 1 ? place : best)) as [number, number];
+      if (node.x !== x || node.y !== y) node.aside = { from: [x, y], of: most };
     }
     return placed;
   };

@@ -25,7 +25,7 @@ import { misread } from "./facts.ts";
 import { lintSettled } from "./home.ts";
 import { findItem } from "./script.ts";
 import { floorOf } from "./scenes/common.ts";
-import { wayOf } from "./scenes/diagram.ts";
+import { astray, wayOf } from "./scenes/diagram.ts";
 import { CARRIED, alike, alive, fits } from "./scenes/figure.ts";
 import { texOf } from "./scenes/formula.ts";
 import { thinkOf } from "./scenes/question.ts";
@@ -78,6 +78,7 @@ export const LINTS: Record<string, string> = {
   small: "letters too small to read on a phone",
   cut: "text that did not fit, even at the smallest size, and lost its end",
   outside: "something leaves the picture or runs under the captions",
+  place: "something that hovers is far from where the script puts it, since it would hide somebody there, or they it",
   borders: "a map shows a border that not everybody agrees with: say whose view it is, in source:",
   icon: "an emoji or a :name: that is in no set of pictures here, so it looks different on every computer, or is not there at all",
   proof: "a sentence is corrected, and nobody learns who or what says so",
@@ -560,6 +561,11 @@ function lintScenes(composer: Composer, watch: Watch, problems: Problems): void 
       const count = Math.max(...each.map((some) => [...new Set(some.filter(({ layer }) => !many || !layer.startsWith("fact")).map(({ text }) => text))].reduce((n, text) => n + words(text).length, 0)));
       // a day is a plan to be looked at, and what matters of it stands large
       if (count > (scene.kind === "day" ? 90 : scene.know ? 70 : 55)) tell("dense", "words", t, `${count} words on screen`, "show key words only, or split the scene");
+    }
+    for (const { item, at, of, front, larger, later } of scene.kind === "stage" ? astray(pen, scene) : []) {
+      const who = of && quote(shortArt(name(of)));
+      const stay = later ? `, or keep it there with {${item.label || item.art || `#${scene.items.indexOf(item) + 1}`}: to ${item.at![0]}}` : "";
+      problems.warn("place", item.line, `${quote(shortArt(name(item)))} hovers at ${at.map(Math.round).join()} and not at ${item.at!.join()}, where ${!who ? "it would hide the title" : front ? `${who} would hide ${larger ? "its name" : "it"}` : `it would hide ${who}`}`, `${!who ? "give it another place" : !larger ? "give one of them another place" : front ? "leave its name out, or give one of them another place" : `list it before ${who}, who then stands in front of it`}${stay}`);
     }
   }
 }

@@ -11,7 +11,7 @@ import { takeIcon } from "../loose.ts";
 import { findItem } from "../script.ts";
 import { type View, cornerOf, focus, ghost, heading, heads, hueOf, inkOn, quietly, safeArea, signAt, upright, wide } from "./common.ts";
 import { bodyOf, bottomOf, chestOf, handAt, rolls, walks } from "./figure.ts";
-import { HELD, type Node, type Pose, across, actor, grounded, inHand, level, placeStage, shadow, stageArea, takes, titlePlate } from "./stage.ts";
+import { HELD, type Node, type Pose, across, actor, behind, grounded, inHand, level, placeStage, shadow, stageArea, takes, titlePlate } from "./stage.ts";
 
 type Point = [number, number];
 
@@ -504,15 +504,29 @@ const rests = (scene: Scene, nodes: Node[]): number[] => [scene.start + 0.6, ...
 function clearFaces(pen: Pen, scene: Scene, nodes: Node[]): void {
   for (const node of nodes) {
     if (node.firm || node.item.on || node.item.near || node.item.was || node.x < 0 || node.x > pen.W || node.item.acts.some((act) => act.verb === "to")) continue;
-    const heads = rests(scene, nodes).filter((t) => present(node.item, t)).flatMap((t) => nodes.filter((other) => other.whole && present(other.item, t) && other.item.acts.some((act) => act.verb === "to" && act.t < t)).map((other) => {
+    const heads = rests(scene, nodes).filter((t) => present(node.item, t)).flatMap((t) => nodes.filter((other) => other.whole && present(other.item, t) && other.item.acts.some((act) => act.verb === "to" && act.t < t)).flatMap((other) => {
       const [x, y] = standing(pen, scene, nodes, other, t);
-      return { x, y: y - other.h * 0.3, w: other.w * 0.62, h: other.h * 0.42 };
+      return behind(pen, nodes, node, other, undefined, [x, y]) ? [] : [{ other, x, y: y - other.h * 0.3, w: other.w * 0.62, h: other.h * 0.42 }];
     }));
-    const hides = (x: number) => heads.reduce((sum, head) => sum + Math.max(0, (head.w + node.w * 0.9) / 2 - Math.abs(x - head.x)) * Math.max(0, (head.h + node.h * 0.9) / 2 - Math.abs(node.y - head.y)), 0);
-    if (!hides(node.x)) continue;
+    const hides = (x: number) => heads.find((head) => Math.abs(x - head.x) < (head.w + node.w * 0.9) / 2 && Math.abs(node.y - head.y) < (head.h + node.h * 0.9) / 2);
+    const first = hides(node.x);
+    if (!first) continue;
     const free = heads.flatMap((head) => [-1, 1].map((side) => head.x + side * ((head.w + node.w * 0.9) / 2 + 4))).filter((x) => x > node.w * 0.55 && x < pen.W - node.w * 0.55 && !hides(x));
-    if (free.length) node.x = free.reduce((a, b) => (Math.abs(b - node.x) < Math.abs(a - node.x) ? b : a));
+    if (!free.length) continue;
+    node.aside = { from: node.aside?.from ?? [node.x, node.y], of: first.other, later: true };
+    node.x = free.reduce((a, b) => (Math.abs(b - node.x) < Math.abs(a - node.x) ? b : a));
   }
+}
+/** What hovers far from the place that the script gives it: where it is instead, and because of whom. `front`: they would hide it, and not it them. */
+export function astray(pen: Pen, scene: Scene): { item: Item; at: [number, number]; of?: Item; front: boolean; larger: boolean; later: boolean }[] {
+  const nodes = placed.get(scene) ?? [];
+  const { w, h } = stageArea(pen);
+  return nodes.flatMap((node) => {
+    const { item, x, y, aside: { from, of, later = false } = { from: [node.x, node.y] } } = node;
+    const [dx, dy] = [x - from[0], y - from[1]];
+    if (!item.at || Math.hypot(dx, dy) < pen.W * 0.1) return [];
+    return [{ item, at: [item.at[0] + (dx / w) * 100, item.at[1] + (dy / h) * 100], of: of?.item, front: Boolean(of) && nodes.indexOf(of!) > nodes.indexOf(node), larger: Boolean(of) && node.h >= of!.h, later }];
+  });
 }
 
 /** Whether the name of something that hovers would lie on a face, wherever it comes to rest. Judged once for a scene, so that

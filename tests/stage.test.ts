@@ -198,6 +198,27 @@ Pia has a hat and a key, and Ada has a crown and a rose. {pause 2}
     const board = planned("## board: Here\n- 📥 To do\n- ✅ Done\n- 🔑 Key in To do\n\nHere is the key. {Key: to Done in 2 s} And now it is done.\n");
     assert.deepEqual(board.problems.filter(({ code }) => code === "mark").map(({ message }) => message), ['{Key: to Done in 2 s}: "in 2 s" changes nothing']);
   });
+  it("what is larger than somebody stays behind them, and whatever steps far aside is told, with a way to keep it", async () => {
+    /** Where the moon ends up, from 0 to 100, and what the check says about it. */
+    const moon = async (lines: string, marks = ["", ""]) => {
+      const { scenes, where, composer } = await staged(`## stage: The moon\nbg: room\n${lines}\n\n${marks[0]}Here we are, and we look up at the sky. ${marks[1]} And so it goes on, and on, until the end of it.\n`);
+      const problems = new Problems();
+      lintPicture(composer, problems);
+      const place = scenes[0].items.find(({ icon }) => icon === ":art/moon:")!.at![0];
+      const x = (where(":art/moon:", scenes[0].end - 0.1)!.x - 50) / 18.2;
+      return [Math.abs(x - place) < 0.5 ? "there" : "aside", ...problems.list.filter(({ code }) => code === "place").map(({ message, fix }) => `${message.replace(/^.* not at /, "")}: ${fix}`)];
+    };
+    const [large, small, here, comes, walk] = ["- :art/moon: at 70,35 size 3", "- :art/moon: at 70,55", "- 🙂 Sam at 70", "- 🙂 Sam at 10", ["", "{Sam: to 70}"]];
+    assert.deepEqual(await moon(`${large}\n${here}`), ["there"], "he stands in front of it");
+    assert.deepEqual(await moon(`${large}\n${comes}`, walk), ["there"], "he comes, and stands in front of it");
+    assert.deepEqual(await moon(`${here}\n${large}`), ["aside", '70,35, where it would hide "Sam": list it before "Sam", who then stands in front of it']);
+    assert.deepEqual(await moon(`${comes}\n${large}`, walk), ["aside", '70,35, where it would hide "Sam": list it before "Sam", who then stands in front of it, or keep it there with {moon: to 70}']);
+    for (const name of ["moon", "#2"]) assert.deepEqual(await moon(`${comes}\n${large}`, [`{${name}: to 70} `, walk[1]]), ["there"]);
+    assert.deepEqual(await moon(`${small}\n${comes}`, walk), ["aside", '70,55, where "Sam" would hide it: give one of them another place, or keep it there with {moon: to 70}']);
+    assert.deepEqual(await moon(`- :art/moon: The full moon at 70,35 size 2\n${here}`), ["aside", '70,35, where "Sam" would hide its name: leave its name out, or give one of them another place']);
+    // a step that nobody notices is not worth a word
+    assert.deepEqual(await moon("- 🙂 Sam at 40\n- :art/moon: at 62,55"), ["there"]);
+  });
   it("a name that something else covers is told, and what covers it is called by its own name", async () => {
     const covered = async (actors: string, text: string) => {
       const { video, plan } = planned(`---\nvoice: none\n---\n## stage: A\nbg: room\n${actors}\n\n${text}\n`);
