@@ -93,7 +93,7 @@ The kinds are shortcuts, not the menu: what makes this film unlike any other, dr
 icons everywhere: `- :home#pump: Pump`. `references/picture.md`
 
 **Characters, things and backdrops from a few words:** `- :art/spy,head=fox: Pip`, `{Pip: face curious}`,
-`bg: :art/starry-night:`. `nv help art` lists them. `references/art.md`
+`bg: :art/starry-night:`. `nv help art` lists them, `nv gallery styles spy` shows them on a sheet. `references/art.md`
 
 kind | shows | items and options
 ---|---|---

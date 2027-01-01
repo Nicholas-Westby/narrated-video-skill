@@ -76,10 +76,13 @@ voice or silent; in your own colour and with your logo.
 
 ## Cast and art direction
 
+![Sample of characters, creatures, objects and patterns drawn by the renderer](examples/gallery.jpg)
+
 Use a short name for a recurring design. For example, define `art pip: steampunk head=fox hold=watchworks` in the
 script header and put `- :art/pip: Pip at 25` on stage. Put `{Pip: face worried}` or
 `{Pip: art pose=wave hold=none}` at the word where the picture changes.
 
+Browse thumbnails with `nv gallery`, `nv gallery roles`, `nv gallery forms` or `nv gallery styles spy`.
 The [art guide](narrated-video/references/art.md) covers custom sprite sheets, repeat patterns, finishes and
 moving a prop between actors. [The missing moon](examples/moon.md) puts a detective, an octopus and a black hole
 in one scene. [The shape of time](examples/time.md) moves from a film portrait to clockwork, oil paint and abstraction.

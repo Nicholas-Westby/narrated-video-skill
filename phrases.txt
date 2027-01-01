@@ -432,6 +432,7 @@ fromEntries
 fromTable
 fsSL
 fsSLO
+galleryGroups
 gapOf
 gapX
 gapY

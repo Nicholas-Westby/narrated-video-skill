@@ -32,14 +32,14 @@ const artTopics: Record<string, () => string> = {
   On a stage or a flow: {Sam: flip} {Sam: flip vertical} {Sam: rotate 90 in 1 s} {Sam: rotate -45 slowly}
   On a stage: {Moon: orbit Earth in 3 s}    Backdrop: bg: :art/starry-night:    Animate it with {phase 90 in 3 s}
   nv help characters, roles, myths, objects, subjects, styles, patterns, arrange (one at a time)
-  More in references/art.md`,
+  nv gallery styles spy   for a sheet, nv gallery for groups. More in references/art.md`,
   characters: () => `:art/person,body=octopus,hair=curls:   hold=key, a stock icon, or none. Use #RRGGBB for skin and dye too.
 ${list({ ...characterOptions, skin: Object.keys(tones), dye: Object.keys(hairColors) })}`,
   roles: () => `Start with a role, then change any part. :art/spy,hair=braids,hold=watchworks:   nv help characters\n${list(byRole)}`,
   myths: () => `Storybook interpretations. Verify the details for a particular tradition.\n${list({ ...Object.fromEntries(["olympus", "nile", "north", "legends", "folklore"].map((key) => [key, byRole[key]])), objects: objectGroups.myth })}`,
   objects: () => `:art/apple:   add face=wink,lines=light,x=50,y=55,width=35 (percent)   nv help characters for expressions\n${list(objectGroups)}`,
   subjects: () => `Generated stills, for illustration. :art/film-spy,style=aged:   :art/photo,file=real.png: for your own picture\n${list(subjectGroups)}`,
-  styles: () => `Combine up to four, drawing style first: :art/spy,style=anime+aged,palette=copper:
+  styles: () => `Combine up to four, drawing style first: :art/spy,style=anime+aged,palette=copper:   nv gallery styles spy
   Drawing styles redraw people and faces; realistic also things such as the moon. All others change any picture.
   color, accent, dark, light take #RRGGBB. detail=low, medium or high. flip=horizontal, vertical, both or none. rotate in degrees.
 ${list({ ...styleGroups, palette: [...Object.keys(palettes), "film"] })}`,
@@ -130,6 +130,7 @@ const overview = () => `nv = ${nvCommand}
   nv record URL [steps] OUT.mp4                     a page as a film, with its sound;  nv look FILE  tells what is in one,
                                                     nv look FOLDER  shows all its photos on one sheet
   nv setup [--browser] [--offline]                  install;  nv doctor  inspects
+  nv gallery GROUP [SUBJECT] [--out sheet.jpg]     compare pictures. Try heads, subjects, styles spy or arrange leaf
   nv help NAME                                      one of:
     topics      ${Object.keys(TOPICS).join(" ")}
     scenes      ${Object.keys(KINDS).join(" ")}

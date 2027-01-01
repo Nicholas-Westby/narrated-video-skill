@@ -15,6 +15,7 @@ import { lookUp } from "./lib/facts.ts";
 import { mightAsk } from "./lib/later.ts";
 import { ask } from "./lib/ffmpeg.ts";
 import { infoPath, readInfo } from "./lib/shotinfo.ts";
+import { gallery } from "./lib/gallery.ts";
 import { help } from "./lib/help.ts";
 import { captionsMayGo, videoMayGo } from "./lib/keep.ts";
 import { KINDS } from "./lib/kinds.ts";
@@ -587,6 +588,10 @@ const COMMANDS: Record<string, () => unknown> = {
   at: () => at(script(), rest.slice(1), values),
   page: () => page(scripts(), values),
   look: () => look(rest),
+  gallery: async () => {
+    const result = await gallery(rest, values.out);
+    console.log(rest.length ? shown(result) : result);
+  },
   shot: () => shot(rest, values),
   record: () => shot(rest, values, true),
   setup: () => setup(values),

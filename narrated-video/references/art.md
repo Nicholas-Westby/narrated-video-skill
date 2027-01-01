@@ -4,6 +4,10 @@ Use `:art/database:` wherever an icon goes. To give it a face and a finish, writ
 `:art/database,face=curious,style=chrome:`. Keep it one word, with commas between options and a colon at each end.
 Give the item a short spoken name. That name is how you move it.
 
+Preview a group with `nv gallery heads`, `nv gallery machines` or `nv gallery subjects`. Compare one design with
+`nv gallery styles spy`, `nv gallery palettes airship` or `nv gallery arrange leaf`. Run `nv gallery` for all groups.
+Sheets go under `.nv/_gallery` unless you give a path such as `--out cast.jpg`.
+
 For a recurring actor, put `art name: ...` between the two `---` lines at the start of the script.
 Here is a complete silent teaser.
 

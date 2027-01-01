@@ -9,7 +9,7 @@ Each 1536 × 1024 sheet holds two rows of three. The cut lines in
 Inspect each replacement over a light and a dark background and update the cut lines if necessary.
 The tool gives PNGs of almost 3 MB. Save them as WebP with `encode("webp", 90)` of `canvas.ts`: a quarter of the size, with
 the same edges and no difference to be seen at twice the size.
-Run `nv help subjects` to see all the names.
+Run `nv gallery subjects` to see all the names and `node dev/gallery.ts` to rebuild the sampler.
 
 ## Generation prompts
 

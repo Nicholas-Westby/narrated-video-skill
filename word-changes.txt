@@ -64,6 +64,7 @@
 +0c3066
 +0c5799
 +0c8e96
++0e5761
 +0f1741
 +0h-18m-20
 +0h-5a
@@ -1284,6 +1285,7 @@
 +39zm45
 +3a3690
 +3ad7ac
++3b5442
 +3bb784
 +3c-20
 +3c-38
@@ -1523,6 +1525,7 @@
 +45zm37
 +46595e
 +46b565
++46bac7
 +46c13
 +46h12q8
 +46h29l34
@@ -3016,6 +3019,7 @@
 +87a4bc
 +87c-28
 +87c36
++87cdf8
 +87h14v14h86v87h53v72h70v47h52v31h32v55h45v67h31v77h23v64
 +87h78z
 +87l19
@@ -3389,15 +3393,18 @@
 +arcing
 +armor
 +armour
++arrange-leaf
 +arranged
 +arrangements
 +artemis
 +artwork
++ascii
 +asian
 +astronaut
 +asymmetry
 +atan
 +athena
++atlases
 +atom
 +auburn
 +audacious
@@ -3484,6 +3491,7 @@
 +brow
 +brown-skinned
 +brows
++browse
 +bruise
 +brushstrokes
 +brushwork
@@ -3612,6 +3620,7 @@
 +cube
 +curiosities
 +curling
++cut-out
 +cut-outs
 +cutout
 +cutouts
@@ -3865,6 +3874,7 @@
 +f9b84f
 +f9e8bf
 +f9e8cb
++f9f6ee
 +f9ffff
 +fa4053
 +fa587d
@@ -3876,6 +3886,7 @@
 +facfaf
 +facing
 +fad885
++fad971
 +fae9ce
 +fairy
 +fairy-queen
@@ -3957,6 +3968,7 @@
 +ffc24d
 +ffc64f
 +ffc650
++ffc65a
 +ffc94a
 +ffca36
 +ffca65
@@ -4039,6 +4051,7 @@
 +fff7df
 +fff8dc
 +fff8e4
++fff8ee
 +fff8f3
 +fff9c8
 +fff9cc
@@ -4050,6 +4063,7 @@
 +fffbce
 +fffbec
 +fffbf1
++fffcf2
 +fffcf4
 +fffcf6
 +ffffb9
@@ -4132,6 +4146,7 @@
 +fractal
 +fractals
 +fractions
++frame's
 +framing
 +freely
 +freyja
@@ -4147,6 +4162,7 @@
 +fully
 +future
 +galaxy
++galleries
 +game-host
 +ganesha
 +garden-robot
@@ -4297,6 +4313,7 @@
 +l44
 +l5
 +l6
++labelled
 +labyrinth
 +lagoon
 +lamp-spirit
@@ -4755,6 +4772,7 @@
 +normally
 +normals
 +nose
++nosuchperson
 +nucleus
 +numerals
 +numerical
@@ -4783,6 +4801,7 @@
 +ostrich
 +outermost
 +outfit
++outfits
 +outlaw
 +outstretched
 +outweigh
@@ -4836,6 +4855,7 @@
 +plaid
 +plains
 +planes
++planning
 +pleased
 +plumage
 +plume
@@ -4848,6 +4868,7 @@
 +potion
 +premium
 +preserve
++previews
 +primary
 +princess
 +prior
@@ -4861,6 +4882,7 @@
 +prompts
 +prop
 +proportions
++protecting
 +proudly
 +provide
 +psychological
@@ -4888,6 +4910,7 @@
 +reaching
 +realism
 +realistic
++rebuild
 +recipe
 +recipes
 +rectangular
@@ -4899,6 +4922,7 @@
 +regardless
 +regions
 +relief
++remake
 +rendered
 +renders
 +repetitions
@@ -4945,6 +4969,7 @@
 +sailing
 +sailor
 +sails
++sampler
 +samurai
 +sandals
 +sash
@@ -5072,6 +5097,7 @@
 +studies
 +studs
 +stunt-double
++styels
 +subjects
 +submarine
 +sue
@@ -5115,6 +5141,7 @@
 +thoth
 +three-quarter
 +throat
++thumbnails
 +thunder-drum
 +thunderbolt
 +tiara
@@ -5130,6 +5157,7 @@
 +transforms
 +transparency
 +treasure-hunter
++treatments
 +trellis
 +trench
 +triangular
@@ -5145,6 +5173,7 @@
 +ultra-photoreal
 +umber
 +umbrella
++unchanged
 +underdog
 +undoes
 +unfinished
@@ -5172,6 +5201,7 @@
 +wallpaper
 +wand
 +wandering-poet
++wardrobe
 +warp
 +wash
 +wasteland-scout

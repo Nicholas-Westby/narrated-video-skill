@@ -181,7 +181,7 @@ export function parse(file: string, source: string, problems: Problems, given: {
     }
     if (beside && !/^##\s/.test(text)) {
       const art = artIn(text);
-      if (art) problems.error("art", n, `a page cannot draw ${shortArt(art)}`, "it shows files: ![What it shows](heads.jpg). In backticks the recipe stays as it is");
+      if (art) problems.error("art", n, `a page cannot draw ${shortArt(art)}`, "it shows files: ![What it shows](heads.jpg), and nv gallery heads --out heads.jpg makes one. In backticks the recipe stays as it is");
       beside.lines.push({ text: lines[at], line: n });
       // what looks like a heading in a listing is none
       const [, mark] = /^(`{3,}|~{3,})/.exec(text) ?? [];
