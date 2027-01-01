@@ -29,6 +29,7 @@ import { type Problem, Problems } from "./lib/problems.ts";
 import { type Piece, engineKey, piecesOf, prune } from "./lib/pieces.ts";
 import { type Made, artifactOf, givenTo, titleOf, writePage } from "./lib/page.ts";
 import type { Given } from "./lib/parts.ts";
+import { shortArt } from "./lib/recipes.ts";
 import { recite } from "./lib/recite.ts";
 import { isRecording, record } from "./lib/record.ts";
 import { type Job, Room, drawPieces, plan, readJob, render } from "./lib/render.ts";
@@ -314,7 +315,14 @@ async function make({ file, source, video: first }: Script, options: Options, lo
   await check();
   log.goOn();
   said = assemble(first, log, false, spoken);
-  await log.step("lint", async () => lintPicture(await Composer.open(video, made, Math.round(video.width / 4), Math.round(video.height / 4)), problems));
+  await log.step("lint", async () => {
+    const composer = await Composer.open(video, made, Math.round(video.width / 4), Math.round(video.height / 4));
+    try {
+      lintPicture(composer, problems);
+    } finally {
+      composer.close();
+    }
+  });
   // after an edit, only what looks different is worth looking at again; after an update of the skill, everything is. The drawing of a home is in
   // many scenes, and an edit of it can often be seen in one of them only
   const last = before?.engine === engineKey() ? before : undefined;
@@ -443,7 +451,7 @@ async function at(file: string, times: string[], options: Options): Promise<void
       if (last?.kind === "text" && d.kind === "text" && last.layer === d.layer && Math.abs(last.y - d.y) < 2 && Math.abs(last.x + last.w - d.x) < 3) Object.assign(last, { text: last.text + d.text, w: d.x + d.w - last.x });
       else seen.push({ ...d });
     }
-    console.log(`  ${seen.slice(0, 30).map((d) => `${d.text.trim()}@${Math.round(d.x)},${Math.round(d.y)}+${Math.round(d.w)}x${Math.round(d.h)}`).join("  ")}`);
+    console.log(`  ${seen.slice(0, 30).map((d) => `${shortArt(d.text.trim())}@${Math.round(d.x)},${Math.round(d.y)}+${Math.round(d.w)}x${Math.round(d.h)}`).join("  ")}`);
   }
   composer.close();
 }

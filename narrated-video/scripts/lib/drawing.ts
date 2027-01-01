@@ -2,7 +2,7 @@
 // parts there are, what a mark can ask of them, and what is wrong with either.
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { takeIcon } from "./loose.ts";
+import { masked, takeIcon } from "./loose.ts";
 import { absent } from "./paths.ts";
 import { type Problems, nearest } from "./problems.ts";
 import { type Drawing, type Part, type Slip, TONES, boxOf, readSvg, wrongColor } from "./svg.ts";
@@ -59,6 +59,11 @@ export function readDrawing(scene: Scene, dir: string, problems: Problems, last?
 /** The lines of a part: what something can move along. */
 export const tracksOf = (part: Part): Part[] => (part.kind === "shape" ? [part] : part.parts.flatMap(tracksOf));
 
+/** "80% in 4 s" or "90 slowly": what is asked, and how long it may take. */
+export function timed(text: string): { rest: string; long?: number; back: string } {
+  const [, rest = text, time, slowly, back = ""] = /^(.*?)\s*(?:\b(?:in|over|within|for|during)\s+([\d.]+)\s*(?:s|secs?|seconds?)|\b(slowly))(\s+back(?:wards)?)?$/is.exec(text) ?? [];
+  return { rest, long: time ? Number(time) : slowly ? 4 : undefined, back };
+}
 /** What can be told how long it takes: {water: level 80% in 4 s}. */
 const TIMED = /^(?:show|hide|draw|to|by|along|turn|level|color|becomes|grow|shrink|dim)$/;
 const LONGEST = 30;
@@ -70,11 +75,11 @@ export function askPart(scene: Scene, item: Item, action: string, find: (name: s
   const [, first = "", all = ""] = /^([\p{L}-]+)\s*(.*)$/su.exec(action.trim()) ?? [];
   const word = first.toLowerCase();
   const verb = Object.hasOwn(DEEDS, word) ? word : SAME[word] ?? "";
-  const [, rest = all, time, slowly, after = ""] = (verb !== "say" && /^(.*?)\s*(?:\b(?:in|over|within|for|during)\s+([\d.]+)\s*(?:s|secs?|seconds?)|\b(slowly))(\s+back(?:wards)?)?$/is.exec(all)) || [];
-  const long = Number(time) || (slowly ? 4 : undefined);
+  const { rest, back, ...time } = verb === "say" ? { rest: all, back: "" } : timed(all);
+  const long = ("long" in time && time.long) || undefined;
   if (long && verb && !TIMED.test(verb)) return { wrong: `"${verb}" takes no time`, fix: /^(?:spin|flow)$/.test(verb) ? `{${item.target}: ${verb}}, and later {${item.target}: stop}` : `{${item.target}: ${`${verb} ${rest}`.trim()}}` };
   if (long && long > LONGEST) return { wrong: `${long} s is longer than anybody watches one movement`, fix: `up to ${LONGEST} s` };
-  const asked = askDeed(scene, item, { first, word, verb, rest: `${rest}${after}` }, find);
+  const asked = askDeed(scene, item, { first, word, verb, rest: `${rest}${back}` }, find);
   return "wrong" in asked || !long ? asked : { ...asked, long };
 }
 
@@ -127,7 +132,7 @@ function askDeed(scene: Scene, item: Item, { first, word, verb, rest }: { first:
 
 /** A "- " line of a drawing: "fan | Fan", "fan at left | Fan | blows air in", "pipe: draw | Pipe". */
 export function takePart(parts: string[]): { target: string; side: string; deed: string; label: string; detail: string } {
-  const [, name, deed = ""] = /^(.+?)(?:\s*:\s+(\S.*))?$/s.exec(parts[0])!;
+  const [name, deed = ""] = masked(parts[0], (text) => /^(.+?)(?:\s*:\s+(\S.*))?$/s.exec(text)!.slice(1));
   const [, front, side = ""] = /^(.*?)(?:\s+(?:(?:at|on|to)\s+(?:the\s+)?)?(left|right|above|below|inside|top|bottom))?$/i.exec(takeIcon(name)[1] || name)!;
   const word = side.toLowerCase();
   return { target: front.trim(), side: word === "top" ? "above" : word === "bottom" ? "below" : word, deed, label: parts[1] ?? "", detail: parts[2] ?? "" };

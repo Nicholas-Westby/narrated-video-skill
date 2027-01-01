@@ -5,8 +5,10 @@ import type { Item } from "./types.ts";
 
 /** Flags and 1️⃣ are made of signs that are no pictures by themselves. */
 export const MADE = String.raw`\p{RI}\p{RI}|\u{1F3F4}[\u{E0061}-\u{E007A}]+\u{E007F}|[0-9#*]\uFE0F?\u20E3`;
-/** One emoji, with whatever is joined to it, or one :name:, or a part of a drawing of the script's own, :name#part:. */
-export const PICTURE = String.raw`(?::(?=\d*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*(?:#[\w-]+)?:|${MADE}|\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})*(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})*)*)`;
+/** A picture in letters: one :name:, or a part of a drawing of the script's own, :name#part:, or :art/apple,seed=3:. */
+const SPELLED = String.raw`:art/[^:\s|{}<>]+:|:(?=\d*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*(?:#[\w-]+)?:`;
+/** One emoji, with whatever is joined to it, or a picture in letters, or the sign that stands for one in `masked`. */
+export const PICTURE = String.raw`(?:${SPELLED}|[\uFDD0-\uFDEF]|${MADE}|\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})*(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})*)*)`;
 const [FIRST, LAST] = [new RegExp(`^(${PICTURE})\\s*`, "u"), new RegExp(`^(.*[^\\s:,–—-])[\\s:,–—-]+(${PICTURE})$`, "u")];
 
 /** "🔒 Private" -> ["🔒", "Private"] */
@@ -18,6 +20,23 @@ export function takeIcon(text: string): [string, string] {
 export function findIcon(text: string): [string, string] {
   const last = !FIRST.test(text) && LAST.exec(text.trim());
   return last ? [last[2], last[1]] : takeIcon(text);
+}
+/** In a text, such a picture begins where a word can: "user:admin: 5" and "/users/:id: 5" have none. */
+const SHOWN = new RegExp(String.raw`(?<=^|[\s("“'‘[*>=])(?:${SPELLED})`, "gu");
+/** ":art/apple,seed=3: Ana 7" has colons, a comma and a number that belong to the picture, and a line must not be split there. So while `read` takes
+ *  it apart, each picture in letters is one sign that no text has, as an emoji is. In all that comes back they are written out again. */
+export function masked<T>(text: string, read: (text: string, back: (text: string) => string) => T): T {
+  const pictures = text.match(SHOWN) ?? [];
+  if (!pictures.length || pictures.length > 32) return read(text, (same) => same);
+  let next = 0;
+  const back = (text: string) => text.replace(/[\uFDD0-\uFDEF]/g, (sign) => pictures[sign.charCodeAt(0) - 0xfdd0]);
+  // an item that is named in the answer stays the one it is
+  const whole = (made: unknown, inside = false): unknown => {
+    if (typeof made === "string") return back(made);
+    if (Array.isArray(made)) return made.map((one) => whole(one));
+    return made && typeof made === "object" && !inside ? Object.fromEntries(Object.entries(made).map(([key, one]) => [key, whole(one, true)])) : made;
+  };
+  return whole(read(text.replace(SHOWN, () => String.fromCharCode(0xfdd0 + next++)), back)) as T;
 }
 export const unquote = (text: string): string => text.replace(/^["'“](.*)["'”]$/s, "$1");
 
@@ -54,19 +73,21 @@ const FORMS: [RegExp, (found: string[]) => Place | undefined][] = [
 ];
 /** "Sam at 20, hidden" -> ["Sam", { at: [20, NaN], hidden: true }]; without `where`, "at 20" stays in the name. */
 export function takePlace(text: string, where = true): [string, Place] {
-  const place: Place = {};
-  for (let before = ""; before !== text; ) {
-    before = text;
-    for (const [form, read] of where ? FORMS : FORMS.slice(2)) {
-      const found = form.exec(text);
-      const more = found && read(found);
-      // "Standup at 9 at 20": only the last one is its place
-      if (!more || Object.keys(more).some((key) => key in place)) continue;
-      Object.assign(place, more);
-      text = text.slice(0, found.index);
+  return masked(text, (text) => {
+    const place: Place = {};
+    for (let before = ""; before !== text; ) {
+      before = text;
+      for (const [form, read] of where ? FORMS : FORMS.slice(2)) {
+        const found = form.exec(text);
+        const more = found && read(found);
+        // "Standup at 9 at 20": only the last one is its place
+        if (!more || Object.keys(more).some((key) => key in place)) continue;
+        Object.assign(place, more);
+        text = text.slice(0, found.index);
+      }
     }
-  }
-  return [text, place];
+    return [text, place];
+  });
 }
 
 // ---- arrows
@@ -270,16 +291,17 @@ export function takeCommands(lines: string[]): { at: number; prompt: string; com
 
 const AMOUNT = String.raw`[-−–+~≈<>]?\s?[$€£¥]?\s?[-−–]?(?:\.?\d|[½¼¾⅓⅔⅛⅜⅝⅞])`;
 /** "After: 4 min", "After | 4 min", "After = 4", "After 4 min" -> ["After", "4 min"] */
-export function takeValue(parts: string[]): [label: string, written: string, more: string] | undefined {
-  const [text, value, note = ""] = parts;
-  // the last colon counts, because "9:00: 40 orders" has more of them
-  const forms = [/^(.+):\s+(\S.*)$/, /^([^:=]+?)\s*[:=]\s*(\S.*)$/];
-  // with two numbers, nobody knows which of them is the value
-  if (text.match(/\d[\d.,]*/g)?.length === 1) forms.push(new RegExp(String.raw`^(.*?\S)(?:\s*\(|\s+[–—-]?\s*)(${AMOUNT}.*?)\)?$`));
-  const inside = forms.map((form) => form.exec(text)).filter((found) => found && !Number.isNaN(numberIn(found[2])));
-  const best = inside.find((found) => new RegExp(`^${AMOUNT}`).test(found![2])) ?? inside[0];
-  if (value !== undefined && !(best && Number.isNaN(numberIn(value)))) return Number.isNaN(numberIn(value)) ? undefined : [text, value, note];
-  return best ? [best[1], best[2], value ?? ""] : undefined;
+export function takeValue([name, value, note = ""]: string[]): [label: string, written: string, more: string] | undefined {
+  return masked(name, (text) => {
+    // the last colon counts, because "9:00: 40 orders" has more of them
+    const forms = [/^(.+):\s+(\S.*)$/, /^([^:=]+?)\s*[:=]\s*(\S.*)$/];
+    // with two numbers, nobody knows which of them is the value
+    if (text.match(/\d[\d.,]*/g)?.length === 1) forms.push(new RegExp(String.raw`^(.*?\S)(?:\s*\(|\s+[–—-]?\s*)(${AMOUNT}.*?)\)?$`));
+    const inside = forms.map((form) => form.exec(text)).filter((found) => found && !Number.isNaN(numberIn(found[2])));
+    const best = inside.find((found) => new RegExp(`^${AMOUNT}`).test(found![2])) ?? inside[0];
+    if (value !== undefined && !(best && Number.isNaN(numberIn(value)))) return Number.isNaN(numberIn(value)) ? undefined : [text, value, note];
+    return best ? [best[1], best[2], value ?? ""] : undefined;
+  });
 }
 /** "82% of viewers leave", "$4.5M in revenue" -> the number as it is written, and the words */
 export function takeFigure(text: string): [written: string, label: string] | undefined {
@@ -290,17 +312,21 @@ const COUNT = String.raw`\d{1,3}(?:[,.\u00A0 ]\d{3})+(?!\d)|\d+`;
 /** "1000 people", "9 of ill: positive", "9 positive of the ill", "positive of ill: 9": how many, what they are, and the group
  *  that they are a part of. `lost` is one that nobody knows. */
 export function takeCount(text: string, group: (name: string) => Item | undefined): { count: number; percent: boolean; label: string; of?: Item; lost?: string } | undefined {
-  const front = new RegExp(`^(${COUNT})\\s*(%|percent\\b)?(?:\\s*[:|–—-])?\\s*(.*)$`, "i").exec(text);
-  const back = front ? null : new RegExp(`^(.+?)\\s*[:=|]\\s*(${COUNT})\\s*(%|percent\\b)?$`, "i").exec(text);
-  if (!front && !back) return undefined;
-  const [digits, percent, words] = front ? front.slice(1) : [back![2], back![3], back![1]];
-  const found = { count: Number(digits.replace(/\D/g, "")), percent: Boolean(percent) };
-  const some = String.raw`(?:out\s+of|of|among)\s+(?:(?:the|those|these)\s+)?(?:\d[\d,]*\s+)?`;
-  const [, first, label] = new RegExp(`^${some}(.+?)(?:\\s*[:|=–—]\\s*|\\s+(?:are|is|were|test|tests|get|gets|have|has)\\s+)(.+)$`, "i").exec(words) ?? [];
-  if (first) return { ...found, label, of: group(first), lost: group(first) ? undefined : first };
-  // "cans of beer" are no part of anything, unless there is some beer
-  const [, name, whole] = new RegExp(`^(.+?)\\s+${some}(.+)$`, "i").exec(words) ?? [];
-  return whole && group(whole) ? { ...found, label: name, of: group(whole) } : { ...found, label: words };
+  return masked(text, (text, full) => {
+    const front = new RegExp(`^(${COUNT})\\s*(%|percent\\b)?(?:\\s*[:|–—-])?\\s*(.*)$`, "i").exec(text);
+    const back = front ? null : new RegExp(`^(.+?)\\s*[:=|]\\s*(${COUNT})\\s*(%|percent\\b)?$`, "i").exec(text);
+    if (!front && !back) return undefined;
+    const [digits, percent, words] = front ? front.slice(1) : [back![2], back![3], back![1]];
+    const found = { count: Number(digits.replace(/\D/g, "")), percent: Boolean(percent) };
+    const some = String.raw`(?:out\s+of|of|among)\s+(?:(?:the|those|these)\s+)?(?:\d[\d,]*\s+)?`;
+    const [, first, label] = new RegExp(`^${some}(.+?)(?:\\s*[:|=–—]\\s*|\\s+(?:are|is|were|test|tests|get|gets|have|has)\\s+)(.+)$`, "i").exec(words) ?? [];
+    const part = first && group(full(first));
+    if (first) return { ...found, label, of: part || undefined, lost: part ? undefined : first };
+    // "cans of beer" are no part of anything, unless there is some beer
+    const [, name, whole] = new RegExp(`^(.+?)\\s+${some}(.+)$`, "i").exec(words) ?? [];
+    const of = whole && group(full(whole));
+    return of ? { ...found, label: name, of } : { ...found, label: words };
+  });
 }
 /** "Shortest first: You 1 min, Ana 1, wait 2, Report 8": a lane, and what runs in it one after the other. */
 export function takeLegs(text: string): { label: string; legs: { label: string; written: string }[] } | undefined {
@@ -316,14 +342,18 @@ export function takeLegs(text: string): { label: string; legs: { label: string; 
 }
 /** The cells of a row in two columns, with its name in front if there is one: "Time: 40 min vs 4 min". */
 export function takePair(parts: string[]): string[] {
-  const cells = parts.length > 1 ? parts : parts[0].split(/\s+(?:vs?\.?|versus)\s+/i);
-  const [, name, first] = (cells.length === 2 && !/:\s/.test(cells[1]) && /^([^:]{1,30}):\s+(\S.*)$/.exec(cells[0])) || [];
-  return name ? [name, first, cells[1]] : cells;
+  return masked(parts.join("\n"), (text) => {
+    const cells = text.split(parts.length > 1 ? "\n" : /\s+(?:vs?\.?|versus)\s+/i);
+    const [, name, first] = (cells.length === 2 && !/:\s/.test(cells[1]) && /^([^:]{1,30}):\s+(\S.*)$/.exec(cells[0])) || [];
+    return name ? [name, first, cells[1]] : cells;
+  });
 }
 /** "Cook = CPU", and with an arrow, a bar or a colon instead */
 export function takeSides(text: string): string[] {
-  const sign = [/\s*=+>?\s*/, new RegExp(`\\s*(?:${ARROW}|≈|≙)\\s*`, "u"), /\s*\|\s*/, /:\s+/, /\s+is\s+(?:like\s+)?(?:(?:the|an?)\s+)?/i].find((sign) => sign.test(text));
-  return sign ? text.split(sign) : [text];
+  return masked(text, (text) => {
+    const sign = [/\s*=+>?\s*/, new RegExp(`\\s*(?:${ARROW}|≈|≙)\\s*`, "u"), /\s*\|\s*/, /:\s+/, /\s+is\s+(?:like\s+)?(?:(?:the|an?)\s+)?/i].find((sign) => sign.test(text));
+    return sign ? text.split(sign) : [text];
+  });
 }
 
 const [CLOCK, YEAR, NTH] = [String.raw`(?:\d{1,2}(?:[:.]\d\d){0,2}\s?[ap]\.?m\b\.?|\d{1,2}(?::\d\d){1,2}|\d{1,2}\s?(?:h|o['’]clock)|noon|midday|midnight)`, String.raw`\d{4}s?`, String.raw`\d{1,2}(?:st|nd|rd|th)?\.?`];

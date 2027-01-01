@@ -17,7 +17,8 @@ oven, the desk with the two parcels. A list, a chart or a flow stays a list, a c
   else is quiet.
 - **Leave the edges alone.** Titles stand at the top left (above y = 130 of 1080), captions below y = 950.
 - **Ids are the words that you say:** `boat`, `upper-canal`. Only what is spoken of or moves gets one. What moves together is one `<g>`.
-- **Do not draw people and animals.** An emoji in a `<text>` is one, and stands on a boat as well as a drawn one would.
+- **Reuse characters.** Put an emoji or `:art/spy,head=fox:` in a `<text>` to stand on the boat. It stands there alone or
+  in front of the words. See `references/art.md`.
 - **Two states are two parts:** `gate` and `gate-open`, with `{gate: becomes gate-open}`. The second one waits until then. What only another
   scene shows has `display="none"`.
 - **A screen that you draw can show real pictures:** `<image id="old" href="shots/old.png" .../>` on a television, a phone, a poster. Below the

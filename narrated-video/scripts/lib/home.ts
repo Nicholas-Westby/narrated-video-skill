@@ -97,6 +97,8 @@ export function resume(scene: Scene, all: Scene[]): void {
   if (light && !scene.light) scene.light = { ...light, on: again(light.on), lamps: again(light.lamps) };
   if (weather !== "off" && !scene.opts.weather) scene.weather = weather;
   if (stays !== "off" && !scene.opts.grade) scene.grade = stays;
+  const phase = last.phases?.at(-1);
+  if (phase && scene.opts.bg === last.opts.bg) (scene.phases ??= []).unshift({ ...phase, t: scene.start - AGO, long: 0 });
   if (!KEEPS.test(scene.kind)) return;
   const past = scene.items.flatMap((item) => (item.was ? item.was.acts.map((act) => ({ item, act })) : [])).sort((a, b) => a.act.t - b.act.t);
   const first = scene.start - AGO * (past.length + 2);

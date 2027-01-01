@@ -9,7 +9,7 @@ import { probe } from "./clips.ts";
 import { SOUND_NAMES } from "./effects.ts";
 import { factsOf } from "./facts.ts";
 import { ACTS, COMMON, KINDS, MOVES, SAME_SETTING, SAME_WORD, SETTINGS, SIZES, VALUES, VERBS, sizeOf } from "./kinds.ts";
-import { ARROW, IDLE, annotationOf, findIcon, inOrder, isCalled, isDeed, leftover, lengthOf, readDeed, soundOf, splitMark, takeArrows, takeCommands, takeCount, takeFigure, takeHost, takeIcon, takeLegs, takePair, takePlace, takeSides, takeTime, takeTurn, takeValue, unquote } from "./loose.ts";
+import { ARROW, IDLE, annotationOf, findIcon, inOrder, isCalled, isDeed, leftover, lengthOf, masked, readDeed, soundOf, splitMark, takeArrows, takeCommands, takeCount, takeFigure, takeHost, takeIcon, takeLegs, takePair, takePlace, takeSides, takeTime, takeTurn, takeValue, unquote } from "./loose.ts";
 import { soundFile } from "./made.ts";
 import { playIn } from "./tv.ts";
 import { nameOf } from "./match.ts";
@@ -17,6 +17,7 @@ import { grouped, inOneUnit, numberIn, onOneScale } from "./numbers.ts";
 import { lettered } from "./letter.ts";
 import { absent, located, readJson } from "./paths.ts";
 import { type Problems, nearest } from "./problems.ts";
+import { Recipes, artIn, changeArt, changesArt, patterns, recipeOf, seenAs, shortArt } from "./recipes.ts";
 import { isSaid, noSound, readSay } from "./say.ts";
 import { wantedView } from "./scenes/atlas.ts";
 import { MOST_DOTS, crowdOf } from "./scenes/dots.ts";
@@ -31,7 +32,7 @@ import { layNote, onOneCard, readKept } from "./kept.ts";
 import { WORKS } from "./scenes/edit.ts";
 import { appointments, gapOf, longSaid, longShown, minutesIn, settleHours, takeHours } from "./day.ts";
 import { checkDial, readDial, stopOf } from "./dial.ts";
-import { askPart, readDrawing, takePart } from "./drawing.ts";
+import { askPart, readDrawing, takePart, timed } from "./drawing.ts";
 import { gridOf, partsOf, readViews } from "./views.ts";
 import { texOf } from "./scenes/formula.ts";
 import { raceOf } from "./scenes/race.ts";
@@ -41,6 +42,7 @@ import { readDirection, shoot } from "./cinema.ts";
 import { leadOn } from "./later.ts";
 import { sendCard } from "./postcard.ts";
 import { HOMES, comeBack, homeIn, homeOf, settleBack, visitBefore } from "./home.ts";
+import { still } from "./patterns.ts";
 import { type ShotInfo, findAll, findTarget, readInfo } from "./shotinfo.ts";
 import { APPROACHES, BACKDROPS, FORMATS, LOOK_NAMES, TYPES, formatOf, freeVoices, placeOf, voiceBehind } from "./styles.ts";
 import { termsIn } from "./tex.ts";
@@ -96,6 +98,8 @@ const pipes = (text: string) => text.split(/\s*\|\s*(?=(?:[^"]*"[^"]*")*[^"]*$)/
 export function parse(file: string, source: string, problems: Problems, given: { size?: string; fps?: string | number } = {}): Video {
   const lines = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n");
   const settings: Record<string, string> = { ...SETTINGS };
+  const dir = dirname(resolve(file));
+  const art = new Recipes(dir, problems);
   /** Links of the whole film: they belong to its end. */
   const further: { text: string; line: number }[] = [];
   let at = 0;
@@ -104,6 +108,11 @@ export function parse(file: string, source: string, problems: Problems, given: {
     for (at++; at < lines.length && lines[at].trim() !== "---"; at++) {
       const text = lines[at].replace(/\s+#\s.*$/, "").trim();
       if (!text) continue;
+      const recipe = /^art\s+([\w-]+)\s*:\s*(.*)$/.exec(text);
+      if (recipe) {
+        art.define(recipe[1], recipe[2], at + 1);
+        continue;
+      }
       const pair = /^([\w-]+)\s*:\s*(.*)$/.exec(text);
       const called = pair?.[1].toLowerCase() ?? "";
       const key = Object.hasOwn(SAME_SETTING, called) ? SAME_SETTING[called] : called;
@@ -113,7 +122,6 @@ export function parse(file: string, source: string, problems: Problems, given: {
     }
     at++;
   }
-  const dir = dirname(resolve(file));
   if (given.size) settings.size = given.size;
   if (given.fps) settings.fps = String(given.fps);
   const everybody = readCast(settings.voices, problems);
@@ -172,6 +180,8 @@ export function parse(file: string, source: string, problems: Problems, given: {
       continue;
     }
     if (beside && !/^##\s/.test(text)) {
+      const art = artIn(text);
+      if (art) problems.error("art", n, `a page cannot draw ${shortArt(art)}`, "it shows files: ![What it shows](heads.jpg). In backticks the recipe stays as it is");
       beside.lines.push({ text: lines[at], line: n });
       // what looks like a heading in a listing is none
       const [, mark] = /^(`{3,}|~{3,})/.exec(text) ?? [];
@@ -179,6 +189,8 @@ export function parse(file: string, source: string, problems: Problems, given: {
       continue;
     }
     settle();
+    // a terminal shows what somebody has typed
+    if (scene?.kind !== "terminal" || /^##\s/.test(text)) text = art.expand(text, n);
     const [, called, headed = ""] = /^##\s+([\w-]+)\s*(?::\s*(.*))?$/.exec(text) ?? [];
     if (called && Object.hasOwn(ASIDES, called.toLowerCase())) {
       close();
@@ -227,7 +239,10 @@ export function parse(file: string, source: string, problems: Problems, given: {
     if (fence) {
       close();
       const body: string[] = [];
-      for (at++; at < lines.length && !lines[at].trim().startsWith(fence[1]); at++) body.push(lines[at].replaceAll("\t", "  "));
+      for (at++; at < lines.length && !lines[at].trim().startsWith(fence[1]); at++) {
+        const row = lines[at].replaceAll("\t", "  ");
+        body.push(scene.kind === "drawing" ? art.expand(row, at + 1) : row);
+      }
       if (!kind.fence) problems.error("fence", n, `a ${scene.kind} scene takes no code block`, "use ## code or ## terminal");
       scene.code = { lang: fence[2].toLowerCase(), lines: body, line: n };
       continue;
@@ -378,6 +393,12 @@ export function parse(file: string, source: string, problems: Problems, given: {
   for (const [word] of say) if (!isSaid(word, speech)) {
     const meant = nearest(word, (speech.match(/[\p{L}\p{M}\p{N}'’-]+/gu) ?? []).filter((x) => x.length > 2 && Math.abs(x.length - word.length) <= word.length / 4 + 1));
     problems.warn("say", 1, `nobody says "${word}", so say: does nothing for it`, meant ? `write it as in the narration: ${meant}` : "take it out, or write it as in the narration");
+  }
+  // a picture shows where an icon goes, and in marks
+  const written = [...raw.map(({ text, line }) => ({ text: text.replace(/\{[^{}]*\}/g, ""), line })), ...scenes.flatMap(({ kind, title, sub, line, items }) => (kind === "terminal" ? [] : [{ text: `${title} ${sub}`, line }, ...items.map((item) => ({ text: [item.label, item.written, kind === "board" ? "" : item.detail, item.left?.label, item.right?.label, ...(item.cells ?? []).map(({ label }) => label)].join(" "), line: item.line }))])), { text: kept.title, line: 1 }];
+  for (const { text, line } of written) {
+    const name = artIn(text);
+    if (name) problems.error("art", line, `${shortArt(name)} stands among words, where nothing can draw it`, "give it a line of its own, - :art/sam: Sam, or leave it out");
   }
   const letters = lettered([speech, ...scenes.flatMap(({ title, sub, items }) => [title, sub, ...items.map(({ label }) => label)])]);
   if (letters) for (const s of scenes) s.lettered = letters;
@@ -600,11 +621,13 @@ function readItem(scene: Scene, text: string, line: number, problems: Problems, 
   }
   if (kind.items === "diagram" || kind.items === "geo") {
     // "A -- asks --> B", "A -asks-> B" and "A -->|asks| B" have the words in the middle
-    const [, a, words, b] = /^(.+?)(?:\s+-(?=[^\s>-])|\s*--+\s*|\s*==+\s*)([^-=>|<:]+?)\s*[-=]+>\s*(.+)$/.exec(text) ?? /^(.+?)\s*[-=]+>\s*\|([^|]+)\|\s*(.+)$/.exec(text) ?? [];
-    const arrow = new RegExp(`^(.+?\\s*(?:${ARROW})\\s*.+?)(?:\\s*[:|]\\s*(.*))?$`, "u").exec(words ? `${a} -> ${b}: ${words}` : text);
+    const { pairs, said } = masked(text, (text) => {
+      const [, a, words, b] = /^(.+?)(?:\s+-(?=[^\s>-])|\s*--+\s*|\s*==+\s*)([^-=>|<:]+?)\s*[-=]+>\s*(.+)$/.exec(text) ?? /^(.+?)\s*[-=]+>\s*\|([^|]+)\|\s*(.+)$/.exec(text) ?? [];
+      const arrow = new RegExp(`^(.+?\\s*(?:${ARROW})\\s*.+?)(?:\\s*[:|]\\s*(.*))?$`, "u").exec(words ? `${a} -> ${b}: ${words}` : text);
+      return { pairs: takeArrows(arrow?.[1] ?? ""), said: arrow?.[2] ?? "" };
+    });
     // the ends are looked up once every item of the scene is known; "A -> B -> C" is two arrows, and the words are the last one's
-    const pairs = takeArrows(arrow?.[1] ?? "");
-    for (const [i, { from, to, both }] of pairs.entries()) scene.items.push(Object.assign(blank(line), { verb: "arrow", label: i === pairs.length - 1 ? clean(arrow![2] ?? "") : "", both, target: [from, to].join("\u0000") }));
+    for (const [i, { from, to, both }] of pairs.entries()) scene.items.push(Object.assign(blank(line), { verb: "arrow", label: i === pairs.length - 1 ? clean(said) : "", both, target: [from, to].join("\u0000") }));
     if (pairs.length) return;
   }
   let parts = pipes(text);
@@ -642,7 +665,7 @@ function readItem(scene: Scene, text: string, line: number, problems: Problems, 
   if (kind.items === "case") {
     // "- Ana: Out -> In" and "- Ana | Out -> In"
     const [front, ...more] = parts.map(clean);
-    const [, name, own] = /^(.*?\S):\s+(\S.*)$/.exec(front) ?? [front, front];
+    const [name, own] = masked(front, (text) => /^(.*?\S):\s+(\S.*)$/.exec(text)?.slice(1) ?? [text]);
     const [icon, label] = findIcon(name);
     if (!label && !icon) return bad("nothing to show");
     scene.items.push(Object.assign(item, { icon, label, behind: [...(own ? [own] : []), ...more] }));
@@ -655,7 +678,7 @@ function readItem(scene: Scene, text: string, line: number, problems: Problems, 
     return;
   }
   if (kind.items === "clock") {
-    const [, gate, list = ""] = /^(?:before|until|by)\s+(.+?)\s*:\s+(\S.*)$/i.exec(clean(text)) ?? [];
+    const [gate, list = ""] = masked(clean(text), (text) => /^(?:before|until|by)\s+(.+?)\s*:\s+(\S.*)$/i.exec(text)?.slice(1) ?? []);
     if (gate) {
       // the first of them has to be done first
       const steps = /[>→⇒;]/u.test(list) ? list.split(/\s*(?:[-=]?>|→|⇒|;)\s*/u) : list.split(/\s*,\s+(?:and\s+|then\s+)*/i);
@@ -1104,6 +1127,10 @@ function finish(scene: Scene, problems: Problems, dir: string, all: Scene[]): vo
   const nowhere = both.find((name) => !placeOf(name));
   if (both.length === 2 && !nowhere) scene.opts.bg = both.map((name) => placeOf(name)!).join(" | ");
   else if (both.length) problems.error("option", scene.line, nowhere ? `bg: ${nowhere} is no place` : `bg: ${bg} is more than two places`, `two of: ${Object.keys(BACKDROPS).join(", ")}`);
+  else if (bg?.startsWith(":art/")) {
+    const recipe = recipeOf(bg);
+    if (!recipe || (!patterns.includes(recipe.subject) && !recipe.o.arrange)) problems.error("art", scene.line, "a backdrop needs a pattern or arrangement", "bg: :art/starry-night:   (nv help patterns)");
+  }
   else if (bg && placeOf(bg)) scene.opts.bg = placeOf(bg)!;
   else if (bg && !/^#[\da-f]{6}$/i.test(bg) && !existsSync(resolve(dir, bg))) problems.error("option", scene.line, `bg: ${bg} is no place, #RRGGBB colour or image file`, `use one of: ${Object.keys(BACKDROPS).join(", ")}`);
   if (scene.kind === "clip" && scene.opts.file && existsSync(resolve(dir, scene.opts.file))) readClip(scene, resolve(dir, scene.opts.file), all, problems);
@@ -1166,6 +1193,18 @@ function readClip(scene: Scene, path: string, all: Scene[], problems: Problems):
  *  brackets in it. */
 const LINKS = /\{[^{}]*\}|\[([^\]]+)\]\(\s*<?(https?:\/\/(?:[^\s()<>]|\([^\s()]*\))+)>?(?:\s+["'“](.*?)["'”])?\s*\)|<?(https?:\/\/(?:[^\s()<>{}"]|\([^\s()]*\))*(?:[\w/]|\([^\s()]*\)))>?/g;
 
+/** The turn that somebody means by "90", "-90°" or "by 90 degrees", and the angle by "to 90". */
+function degrees(text: string, word: "by" | "to"): string | undefined {
+  const [, said, angle] = /^(?:(by|to)\s+)?([+-]?\d+(?:\.\d+)?)\s*(?:°|deg(?:rees?)?)?$/i.exec(text) ?? [];
+  return angle && (!said || said.toLowerCase() === word) && Math.abs(+angle) <= 3600 ? String(+angle) : undefined;
+}
+
+/** What a mark like {Key: rotate 90 in 1 s} asks for. A duration is optional, and written as for parts of a drawing. */
+function movement(action: string, seconds: number): { arg: string; long: number } | undefined {
+  const { rest: arg, long = seconds } = timed(action.replace(/^\S+\s*/, ""));
+  return long >= 0.05 && long <= 60 ? { arg, long } : undefined;
+}
+
 /** Turns {marks} into cues for the voice, and remembers what each one is for. */
 function readMarks(scene: Scene, text: string, line: number, marks: Mark[], problems: Problems, dir: string): string {
   // in large type, **these words** are marked; anywhere else the stars mean nothing
@@ -1202,6 +1241,22 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
     let [name, action] = splitMark(mark, scene.items);
     if (diagram || scene.kind === "board") [name, action] = inOrder(name, action, scene.items, diagram ? (word) => Object.hasOwn(ACTS, word) || isDeed(word) : isBoardDeed);
     const add = (item: Item | null, verb: string, arg: string, more?: Pick<Mark, "inside" | "side" | "also" | "how" | "direction" | "long">) => `{cue:m${marks.push({ scene: scene.index, item, verb, arg, line, ...more }) - 1}}`;
+    const [, swing] = (!called && /^phase(?:\s*[:=]\s*|\s+)(.*)$/i.exec(mark)) || [];
+    if (swing !== undefined) {
+      const phase = movement(`phase ${swing}`, 2);
+      const angle = phase && degrees(phase.arg, "to");
+      const bg = recipeOf(scene.opts.bg ?? "");
+      if (bg && angle) {
+        // the finish called water has waves, too
+        if (!bg.o.arrange && !bg.o.style?.split("+").includes("water") && ![bg.subject, bg.o.texture].some((name) => patterns.includes(name) && !still.includes(name))) problems.warn("mark", line, `{${mark}}: nothing in :art/${bg.subject}: moves with the phase`, "take another pattern, such as aurora or water, or repeat a picture: :art/leaf,arrange=ring:");
+        return add(null, "phase", angle, { long: phase.long });
+      }
+      // {Phase 2: glow} is for a step of a plan that is called so
+      if (!scene.drawing && !scene.items.some(({ label }) => /^phase\b/i.test(label))) {
+        problems.error("mark", line, `{${mark}} needs a pattern backdrop, an angle, and 0.05 to 60 seconds`, "bg: :art/julia:   then {phase 90 in 3 s}");
+        return "";
+      }
+    }
     // without its file the scene has an error already
     if (scene.kind === "clip" && !scene.clip && /^play\b/i.test(mark)) return "";
     const play = scene.clip && /^play\b\s*:?\s*(?:(?:from\s+)?([\d:.]+))?\s*(?:(?:-|–|to)\s*([\d:.]+))?$/i.exec(mark);
@@ -1327,7 +1382,7 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
     }
     const [pair] = scene.items.some((x) => x.label && x.label === name) ? [] : takeArrows(name);
     if (scene.kind === "board") {
-      const done = pair && !action ? actOn(scene, pair.from, `to ${pair.to}`, line) : actOn(scene, name, action, line);
+      const done = pair && !action ? actOn(scene, pair.from, `to ${pair.to}`, line) : actOn(scene, name, action, line, (now) => changeArt(now, action, line, problems, dir));
       if ("item" in done) return add(done.item, done.verb, done.arg);
       problems.error("mark", line, `{${mark}}: ${done.wrong}`, done.fix);
       return "";
@@ -1362,14 +1417,34 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
     let [, verb = "", arg = ""] = /^(\S+)\s*(.*)$/s.exec(action) ?? [];
     let inside: boolean | undefined;
     let side: Item["side"];
+    const changed = diagram && !item.from ? changeArt(seenAs(item, marks), action, line, problems, dir) : undefined;
+    if (changed) return add(item, "swap", changed);
+    if (changesArt(action)) {
+      problems.error("mark", line, diagram ? `{${mark}}: ${nameOf(item)} is no drawn picture` : `{${mark}}: only what is on a stage, a flow or a board changes`, diagram ? `- :art/person: ${nameOf(item)}   (nv help art); a smiley changes with {${nameOf(item)}: swap 😱}` : `write {${name}} to show it at this word`);
+      return "";
+    }
     if (diagram && action) {
+      if (/^(?:flip|orbit)$/i.test(verb) || (/^(?:rotate|turn)$/i.test(verb) && /\d/.test(arg))) {
+        verb = verb.toLowerCase().replace("turn", "rotate");
+        const move = movement(action, verb === "orbit" ? 3 : 0.7);
+        const pivot = verb === "orbit" && move?.arg ? findItem(scene, move.arg.replace(/^(?:around|round)\s+/i, "")) : undefined;
+        const how = item.from || !move ? undefined
+          : verb === "orbit" ? scene.kind === "stage" && pivot && pivot !== item && !pivot.from ? nameOf(pivot) : undefined
+          : verb === "rotate" ? degrees(move.arg, "by") : /^(horizontal|vertical)(?:ly)?$/i.exec(move.arg || "horizontal")?.[1].toLowerCase();
+        if (!how) {
+          problems.error("mark", line, `{${mark}} is no valid move`, `${ACTS[verb]}   orbit another actor on stage, durations from 0.05 to 60 seconds`);
+          return "";
+        }
+        return add(item, verb, how, { long: move!.long });
+      }
       const went = marks.findLast((mark) => mark.item === item && mark.verb === "to")?.arg ?? "";
       const host = went ? findItem(scene, went) : item.near;
       ({ item, verb, arg, inside, side } = readDeed(item, action, (name) => findItem(scene, name), /^-?[\d.]/.test(went) ? Number.parseFloat(went) : (host?.at ?? item.at ?? [50])[0]));
     }
+    const acts = `actions: ${[...Object.keys(ACTS), ...(diagram && !item.from && recipeOf(seenAs(item, marks)) ? ["face sad", "art hat=cap"] : [])].join(" ")}`;
     // only a smiley can put on another face; on a raccoon it is a feeling, which belongs into a bubble
     if (verb === "swap" && isFace(arg) && alive(item.icon) && !isFace(item.icon)) verb = "say";
-    if (verb && !Object.hasOwn(ACTS, verb)) problems.error("mark", line, `{${mark}}: no action "${verb}"`, `actions: ${Object.keys(ACTS).join(" ")}`);
+    if (verb && !Object.hasOwn(ACTS, verb)) problems.error("mark", line, `{${mark}}: no action "${verb}"`, acts);
     else if (verb && !diagram) problems.error("mark", line, `{${mark}}: only flow and stage items act`, `write {${name}} to show it at this word`);
     else if (verb === "to" && !/^-?\d+(\.\d+)?(\s*[, ]\s*\d+(\.\d+)?)?$/.test(arg) && !findItem(scene, arg)) problems.error("mark", line, `{${mark}}: "${arg}" is neither an item nor a place like 60 or 60,40`, known());
     else if (verb === "becomes" && !takeIcon(arg)[0]) problems.error("mark", line, `{${mark}}: what does it look like?`, `with an emoji: {${nameOf(item)}: becomes 🗄️ ${arg}}`);
@@ -1379,10 +1454,10 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
       // {Ana: hide Ben} would hide her
       const other = findItem(scene, arg.replace(/^(?:at|to|with|for|by)\s+/i, ""));
       if (other && other !== item) problems.error("mark", line, `{${mark}} is about "${nameOf(item)}": "${verb}" takes nobody else`, `write {${nameOf(other)}: ${verb}}, or a mark for each`);
-      else problems.warn("mark", line, `{${mark}}: "${arg}" changes nothing`, `"${verb}" takes nothing after it; actions: ${Object.keys(ACTS).join(" ")}`);
+      else problems.warn("mark", line, `{${mark}}: "${arg}" changes nothing`, `"${verb}" takes nothing after it; ${acts}`);
     } else if (!verb && diagram) {
       const [said, label] = [name, item.label].map((text) => takeIcon(text)[1].toLowerCase().replace(/^(?:the|an?)\s+/, ""));
-      if (label && said.startsWith(`${label} `)) problems.warn("mark", line, `{${mark}} only means "${item.label}": nobody knows "${said.slice(label.length + 1)}"`, `actions: ${Object.keys(ACTS).join(" ")}`);
+      if (label && said.startsWith(`${label} `)) problems.warn("mark", line, `{${mark}} only means "${item.label}": nobody knows "${said.slice(label.length + 1)}"`, acts);
     }
     // from here on it can be called by both names
     if (verb === "becomes") (item.also ??= []).push(takeIcon(arg)[1]);

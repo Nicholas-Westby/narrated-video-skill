@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
 
 /** Text, settings, pictures, sounds and numbers (f16: voice data of local-tts). Style sheets are data too: they run nothing. */
-const DATA = /\.(md|txt|json|css|yml|png|jpg|mp3|tgz|f16)$|(^|\/)(LICENSE|\.gitignore|\.gitattributes)$/;
+const DATA = /\.(md|txt|json|css|yml|png|jpg|webp|mp3|tgz|f16)$|(^|\/)(LICENSE|\.gitignore|\.gitattributes)$/;
 /** Ways around the compiler. An error that is expected says so with @ts-expect-error, which the compiler checks. */
 const UNCHECKED = /^\s*(\/\/|\/\*)+\s*@ts-(nocheck|ignore)\b/m;
 /** What starts a program. Everything here is started by naming node. */

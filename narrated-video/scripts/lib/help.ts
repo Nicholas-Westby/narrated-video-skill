@@ -9,11 +9,45 @@ import { nearest } from "./problems.ts";
 import { APPROACHES, BACKDROPS, FORMATS, LOOKS, TYPES, formatOf } from "./styles.ts";
 import { AUDIENCE, STINGS } from "./studio.ts";
 import { byMood } from "./tunes.ts";
+import { arrangements } from "./arrange.ts";
+import { characterOptions } from "./characters.ts";
+import { styleGroups } from "./finishes.ts";
+import { objectGroups } from "./objects.ts";
+import { patternGroups } from "./patterns.ts";
+import { roles } from "./roles.ts";
+import { subjectGroups } from "./subjects.ts";
+import { hairColors, palettes, tones } from "./swatches.ts";
 
 const pad = (name: string, about: string) => `  ${name.padEnd(16)} ${about}`;
 
 const told = (tv: boolean) => Object.entries(FORMATS).filter(([, format]) => Boolean(format.tv) === tv).map(([name, { about }]) => pad(name, about)).join("\n");
 const marked = (names: object) => Object.keys(names).map((name) => `{${name}}`).join(" ");
+
+const list = (groups: Record<string, string[]>) => Object.entries(groups).map(([name, choices]) => pad(name, choices.join(" "))).join("\n");
+const byRole = Object.fromEntries(Object.entries(roles).map(([key, group]) => [key, Object.keys(group)]));
+const artTopics: Record<string, () => string> = {
+  art: () => `One icon, no spaces: :art/spy:  :art/database,face=wink:  :art/film-airship:  :art/icon,name=server,rotate=45:
+  At the top: art sam: steampunk head=fox face=happy   then   - :art/sam: Sam at 30
+  On a stage, a flow or a board: {Sam: face curious} {Sam: waves} {Sam: looks sad} {Sam: art hat=cap hold=key}
+  On a stage or a flow: {Sam: flip} {Sam: flip vertical} {Sam: rotate 90 in 1 s} {Sam: rotate -45 slowly}
+  On a stage: {Moon: orbit Earth in 3 s}    Backdrop: bg: :art/starry-night:    Animate it with {phase 90 in 3 s}
+  nv help characters, roles, myths, objects, subjects, styles, patterns, arrange (one at a time)
+  More in references/art.md`,
+  characters: () => `:art/person,body=octopus,hair=curls:   hold=key, a stock icon, or none. Use #RRGGBB for skin and dye too.
+${list({ ...characterOptions, skin: Object.keys(tones), dye: Object.keys(hairColors) })}`,
+  roles: () => `Start with a role, then change any part. :art/spy,hair=braids,hold=watchworks:   nv help characters\n${list(byRole)}`,
+  myths: () => `Storybook interpretations. Verify the details for a particular tradition.\n${list({ ...Object.fromEntries(["olympus", "nile", "north", "legends", "folklore"].map((key) => [key, byRole[key]])), objects: objectGroups.myth })}`,
+  objects: () => `:art/apple:   add face=wink,lines=light,x=50,y=55,width=35 (percent)   nv help characters for expressions\n${list(objectGroups)}`,
+  subjects: () => `Generated stills, for illustration. :art/film-spy,style=aged:   :art/photo,file=real.png: for your own picture\n${list(subjectGroups)}`,
+  styles: () => `Combine up to four, drawing style first: :art/spy,style=anime+aged,palette=copper:
+  Drawing styles redraw people and faces; realistic also things such as the moon. All others change any picture.
+  color, accent, dark, light take #RRGGBB. detail=low, medium or high. flip=horizontal, vertical, both or none. rotate in degrees.
+${list({ ...styleGroups, palette: [...Object.keys(palettes), "film"] })}`,
+  patterns: () => `bg: :art/julia,seed=7,phase=20:   {phase 90 in 3 s}   or :art/leaf,texture=linen,amount=0.4:\n${list(patternGroups)}`,
+  arrange: () => `Repeat a picture: bg: :art/leaf,arrange=scatter,copies=32,scale=0.7,field=water:
+  copies 1-144, scale 0.25-4, seed 0-2147483647, phase in degrees, field from nv help patterns, fieldpalette from nv help styles
+  arrange   ${arrangements.join(" ")}`,
+};
 
 const TOPICS: Record<string, () => string> = {
   settings: () => `front matter: ${Object.keys(SETTINGS).join(", ")}\n  size: ${Object.keys(SIZES).join(", ")} or 1080x1350   captions: on, off, file (.srt and .vtt)   motion: calm, lively, bouncy\n  voice: a local-tts persona or voice name, or none (captions carry the words; with captions: off too, write no narration: scenes last as long as reading takes)\n  voices: Ana = af_bella, Ben = bm_george   more speakers: nv help voices\n  speed: 0.6 to 1.5   accent: #RRGGBB, your own colour; later title fields are shades of it   font: Fredoka, Oswald, Fraunces, Figtree or your own files, Brand.ttf, Brand-Bold.ttf\n  length: 90 s, 40-60 s, 2 min or under 2 min, if somebody asked for it: nv check then says how many words are too many or too few\n  sounds: on, off (soft effects for what happens on screen; on for entertaining)   music: calm, far below the voice; under a scene's title it plays from there on, music: off ends it (nv help music)   laughs: off leaves out the audience that the script asks for\n  say: SQL = sequel, Xi = shee, Bir Tawil = beer ta-weel   how words are spoken, everywhere; [SQL](=sequel) does it once. nv build names the words that the voice had to guess\n  under the title of any scene: bg: kitchen (nv help backdrops)   hold: 2   extra seconds at its end; without a voice, how long it lasts   camera, light, weather, grade, enter: nv help cinema   icon: 🐢   beside its title   world: real, metaphor, none   the sign in its corner   sound: bell   music: song.mp3   dial: try: views: for the page (nv help dial, nv help views)\n  facts: report.txt (a text file, or several with commas): nv check names the numbers of the script that are not in it\n  note: a line under the title on the page, such as the source, a date, or that names are invented   artifact: the address of its page`,
@@ -35,6 +69,7 @@ const TOPICS: Record<string, () => string> = {
   lints: () => Object.entries(LINTS).map(([code, about]) => pad(code, about)).join("\n"),
   shot: () => `nv shot URL|FILE.html [STEPS] OUT.png ...   takes pictures with the browser that is installed; steps run in order:\n  click=TARGET type=TARGET=TEXT press=Enter hover=TARGET scroll=TARGET|400 goto=/page wait=800|.selector mark=.selector hide=TARGET OUT.png\n  type= also picks an option of a list and sets dates. It waits by itself until a page has loaded: wait= is for animations. hide= covers private data with a grey box, in every picture wherever it stands in the line, also in frames.\n  TARGET is a selector (#save) or any words that can be read there ("Sign in"). --size 1280x720, --scale 2. "nv shot screen OUT.png [--window TITLE]" takes the desktop.\n  "nv shot again [OUT.png ...]" repeats the commands of this folder after the page has changed.\n  Pages behind a sign-in: "nv shot URL --login" opens a window for the user (run it in the background), then add --signed-in.\n  Each picture gets a .json with the place of every element, so annotations can name the same targets.\n${kind("shot")}\n  annotations: ${VERBS.join(", ")} (zoom out moves back)   zoom: off keeps the whole screen`,
   record: () => `nv record URL|FILE.html [STEPS] OUT.mp4   films a page while the steps of nv shot are carried out, with the sound it plays (OUT.wav: only the sound)\n  No window opens and nothing is heard. wait=8000 lets eight seconds play.\n  It prints when each step began: use these seconds for from:, to: and {play to 3.3} in a clip scene.\n  --seconds 20 at least that long   --size 1280x720   --scale 1.5   --signed-in\n  "nv record again [OUT.mp4]" films it anew after the page has changed.   "nv look FILE [3-9]" tells what is in any other recording.\n  "nv record screen OUT.mp4 --seconds 20 [--window TITLE]" takes the desktop: ask the user first. More: references/clips.md`,
+  ...artTopics,
 };
 
 const examples = (acts: Record<string, string>) => Object.entries(acts).map(([verb, example]) => example || `{Name: ${verb}}`).join("  ");

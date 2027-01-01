@@ -74,6 +74,18 @@ voice or silent; in your own colour and with your logo.
 | questions | `{later: What it costs}` tells viewers when their question is answered |
 | checks | lines that run through a label, words that spill out of their box, facts without a source: some forty kinds of faults, found in a second and before anybody looks at a picture |
 
+## Cast and art direction
+
+Use a short name for a recurring design. For example, define `art pip: steampunk head=fox hold=watchworks` in the
+script header and put `- :art/pip: Pip at 25` on stage. Put `{Pip: face worried}` or
+`{Pip: art pose=wave hold=none}` at the word where the picture changes.
+
+The [art guide](narrated-video/references/art.md) covers custom sprite sheets, repeat patterns, finishes and
+moving a prop between actors. [The missing moon](examples/moon.md) puts a detective, an octopus and a black hole
+in one scene. [The shape of time](examples/time.md) moves from a film portrait to clockwork, oil paint and abstraction.
+The [built-in stills](dev/subjects.md) are generated illustrations for storytelling.
+The library renders locally with the usual setup.
+
 ## What it costs
 
 One run each with Claude Code, in December 2026, on a desktop computer with six cores. The time includes speaking, drawing and

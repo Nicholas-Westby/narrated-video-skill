@@ -4,7 +4,7 @@
 import type { Problems } from "./problems.ts";
 import { nearest } from "./problems.ts";
 import { blank, findItem } from "./script.ts";
-import { IDLE, deedOf, takeArrows } from "./loose.ts";
+import { IDLE, deedOf, takeArrows, takeIcon } from "./loose.ts";
 import type { Item, Scene } from "./types.ts";
 
 /** What {Name: action} can do on a board. */
@@ -130,12 +130,15 @@ function named(scene: Scene, name: string): Item | { wrong: string; fix: string 
 }
 
 /** What a mark on a board does: an item with its action for the timeline, or what is wrong with it. */
-export function actOn(scene: Scene, name: string, action: string, line: number): { item: Item; verb: string; arg: string } | { wrong: string; fix: string } {
+/** `changed` gives a drawn picture after {Ana: face sad} or {Ana: art hat=cap}. */
+export function actOn(scene: Scene, name: string, action: string, line: number, changed: (icon: string) => string | undefined = () => undefined): { item: Item; verb: string; arg: string } | { wrong: string; fix: string } {
   const state = states.get(scene)!;
   const panels = panelsOf(scene);
   const item = named(scene, name);
   if ("wrong" in item) return item;
   let [, verb = "", arg = ""] = /^([a-z]+)\b\s*(.*)$/is.exec(action.trim()) ?? [];
+  const drawn = changed(state.icon.get(item) ?? item.icon);
+  if (drawn) [verb, arg] = ["swap", drawn];
   // {Ana: 400} reads like the line that put her there
   if (!verb && action) [verb, arg] = ["set", action.trim()];
   verb = verbOf(verb.toLowerCase()) ?? verb.toLowerCase();
@@ -158,6 +161,7 @@ export function actOn(scene: Scene, name: string, action: string, line: number):
     put(state, item, target);
     return { item, verb, arg: target.label };
   }
+  if (verb === "swap" && !takeIcon(arg)[0]) return { wrong: `"${arg}" is no picture`, fix: `like {${item.label}: swap 🔥}` };
   // {Ana: hide Ben}
   if (arg && !BOARD[verb] && !IDLE.test(arg)) return { wrong: `"${verb}" takes nothing after it, so "${arg}" does not count`, fix: `{${item.label}: ${verb}} is for "${item.label}" itself; write a mark for each thing` };
   const back = state.gone.has(item);

@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { illustrate } from "../narrated-video/scripts/lib/artwork.ts";
 import { createSurface } from "../narrated-video/scripts/lib/canvas.ts";
 import { Composer, lookOf } from "../narrated-video/scripts/lib/compose.ts";
-import { EMOJI, PICTURES, hasIcon, iconOn, loadIcons } from "../narrated-video/scripts/lib/icons.ts";
+import { EMOJI, PICTURES, hasIcon, iconOn, loadIcons, prepareIcon } from "../narrated-video/scripts/lib/icons.ts";
+import { recipeOf } from "../narrated-video/scripts/lib/recipes.ts";
 import { takeIcon } from "../narrated-video/scripts/lib/loose.ts";
 import { standOf } from "../narrated-video/scripts/lib/scenes/title.ts";
 import { CODE, LOOKS, MOODS } from "../narrated-video/scripts/lib/styles.ts";
@@ -151,6 +153,27 @@ describe("a dark icon", drawing, () => {
     const plain = iconOn(LOOKS.daylight, "🥷", 160);
     assert.notEqual(iconOn(LOOKS.midnight, "🥷", 160), plain);
     assert.equal(iconOn(LOOKS.pop, "🥷", 160), plain);
+  });
+  it("gets one also if it is drawn from a few words: a fine one around people, and none around a photo", () => {
+    const [thing, person, photo] = ["fedora", "spy", "film-spy"].map((name) => `:art/${name}:`);
+    // how many pixels are neither of the picture nor empty, and how clear the clearest of them is
+    const rim = (name: string, kind: "person" | "thing" | "photo", look: keyof typeof LOOKS) => {
+      const picture = illustrate(recipeOf(kind === "photo" ? thing : name)!, 160, 160);
+      const release = prepareIcon(name, () => picture, kind);
+      const [before, after] = [picture, iconOn(LOOKS[look], name, 160)!].map((one) => {
+        const g = createSurface(160, 160).getContext("2d");
+        g.drawImage(one, 0, 0);
+        return g.getImageData(0, 0, 160, 160).data;
+      });
+      release();
+      const edge = Array.from({ length: 160 * 160 }, (_, i) => i * 4 + 3).filter((i) => before[i] === 0 && after[i] > 0);
+      return { count: edge.length, most: Math.max(0, ...edge.map((i) => after[i])) };
+    };
+    const [hat, spy] = [rim(thing, "thing", "midnight"), rim(person, "person", "midnight")];
+    assert.ok(hat.count > 200 && hat.most === 255, JSON.stringify(hat));
+    assert.ok(spy.count > 200 && spy.most < 200, JSON.stringify(spy));
+    assert.equal(rim(photo, "photo", "midnight").count, 0);
+    assert.equal(rim(thing, "thing", "daylight").count, 0);
   });
 });
 

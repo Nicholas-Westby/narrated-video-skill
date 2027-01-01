@@ -8,7 +8,9 @@ import { Air, type Ground, type Lit, type Spot, isDim, weather } from "./air.ts"
 import { type Aim, QUICK, type Stop, TRAVEL, aimAt, closeUp, driftAt, behind as further, held, jolt, mostOf, nearTo, over, seenBy, thrown, whole } from "./camera.ts";
 import { Reel, moment, pixelate, probe, second } from "./clips.ts";
 import { Clock, inOutCubic, inOutSine, linear, outBack } from "./clock.ts";
-import { EMOJI, PICTURES, loadIcons, putIcon, windows } from "./icons.ts";
+import { EMOJI, PICTURES, icon, loadIcons, prepareIcon, putIcon, windows } from "./icons.ts";
+import { illustrate } from "./artwork.ts";
+import { type Recipe, artName, recipeOf, sourceOf, stockOf } from "./recipes.ts";
 import { comesWhole, huesOf, sameAir } from "./cinema.ts";
 import { comesIn, smear, turn } from "./cuts.ts";
 import { Overlays, TICKER, stays } from "./overlay.ts";
@@ -84,8 +86,17 @@ export function lookOf(video: Video): Look {
 }
 
 /** Which background a scene has, as a name that is equal when the pictures are. */
-export function groundOf(video: Video, look: Look, scene: Scene): string {
-  const { bg } = scene.opts;
+export function groundOf(video: Video, look: Look, scene: Scene, clock?: Clock): string {
+  let { bg } = scene.opts;
+  if (clock && scene.phases) {
+    const recipe = recipeOf(bg);
+    if (recipe) {
+      let angle = Number(recipe.o.phase || 0);
+      for (const { t, arg, long } of scene.phases) angle += (Number(arg) - angle) * clock.p(t, long, inOutSine);
+      recipe.o.phase = String(+angle.toFixed(4));
+      bg = artName(recipe);
+    }
+  }
   if (bg) return `${/^(?:stage|drawing)$/.test(scene.kind) ? "" : "dim "}${scene.kind === "stage" && scene.title && !scene.postcard ? "titled " : ""}${bg}`;
   // people stand on something, also where the script names no place
   const floor = scene.kind === "stage" && scene.items.some((item) => !item.near && !(item.at && Number.isFinite(item.at[1]))) ? "floor " : "";
@@ -199,8 +210,10 @@ const turnsAt = ({ items, opts }: Scene): number => {
 };
 /** Every icon that a scene shows, and the line of the script that asks for it. */
 export const iconsIn = (scene: Scene): { name: string; line: number }[] => {
-  const { opts, line, items } = scene;
-  const texts = [...(scene.drawing ? lettersIn(scene.drawing.root).map((text) => ({ text, line })) : []), ...[opts.icon, opts.left, opts.right, opts.follow, ...columnsOf(scene).map(({ icon }) => icon)].map((text) => ({ text, line })), ...items.flatMap((x) => [x.icon, x.left?.icon, x.right?.icon, ...(x.cells ?? []).map(({ icon }) => icon), ...(scene.kind === "board" ? [x.detail] : []), ...x.acts.filter((act) => /^(swap|becomes|say|set)$/.test(act.verb)).map((act) => act.arg)].map((text) => ({ text, line: x.line })))];
+  const { opts, line, items, choice, change, know } = scene;
+  const others = [...(choice?.cases ?? []), ...(change?.sides ?? []), ...(know ? [...know.facts, ...know.people] : [])];
+  const texts = [...others.map(({ icon }) => ({ text: icon as string | undefined, line })), ...(scene.drawing ? lettersIn(scene.drawing.root).map((text) => ({ text, line })) : []), ...[opts.icon, opts.left, opts.right, opts.follow, ...columnsOf(scene).map(({ icon }) => icon)].map((text) => ({ text, line })), ...items.flatMap((x) => [x.icon, x.left?.icon, x.right?.icon, ...(x.cells ?? []).map(({ icon }) => icon), ...(scene.kind === "board" ? [x.detail] : []), ...x.acts.filter((act) => /^(swap|becomes|say|set)$/.test(act.verb)).map((act) => act.arg)].map((text) => ({ text, line: x.line })))];
+  if (opts.bg?.startsWith(":art/") && opts.bg.includes(",arrange=")) texts.push({ text: opts.bg, line });
   return texts.flatMap(({ text, line }) => (text?.match(EMOJI) ?? []).map((name) => ({ name, line })));
 };
 
@@ -223,6 +236,8 @@ export class Composer {
   private colours: Look;
   private leaving?: { surface: Surface; pen: Pen };
   private painted = new Map<string, Surface>();
+  private motifs = new Map<string, Picture>();
+  private releases: (() => void)[] = [];
   private cues = new Map<Scene, Map<string, number>>();
   private stills = new Map<string, { surface: Surface; pen: Pen; clock: Clock; t: number }>();
   /** For each pen the picture that a slow move goes over. Its clock says how long it stays as it is. */
@@ -272,7 +287,19 @@ export class Composer {
     }
     useFonts(video.settings.font, video.dir);
     await loadFormulas(video.scenes.filter(({ kind, code }) => kind === "formula" && code.lines.length).map(texOf));
-    await loadIcons([...icons, ...[...icons].map(faceOf)], lookOf(video).hi);
+    const art = new Map<string, Recipe>();
+    for (const name of icons) {
+      const recipe = recipeOf(name);
+      if (!recipe) continue;
+      art.set(name, recipe);
+      icons.delete(name);
+      const stock = stockOf(recipe);
+      if (stock) icons.add(stock);
+      const file = sourceOf(recipe);
+      if (file) files.add(file);
+    }
+    const look = lookOf(video);
+    await loadIcons([...icons, ...[...icons].map(faceOf)], look.hi);
     const own = [...icons].flatMap((name) => {
       const found = ownPicture(video, name);
       return found && "part" in found ? [{ name, found }] : [];
@@ -286,7 +313,14 @@ export class Composer {
       shots.set(file, readInfo(path, picture.width, picture.height));
     }
     for (const [file, info] of shots) view.pictures.set(file, redacted(video, file, view.pictures.get(file)!, info));
-    for (const { name, found } of own) putIcon(name, (px) => portrait(found, lookOf(video), px, view.pictures));
+    const composer = new Composer(view, width, height);
+    for (const [name, recipe] of art) {
+      const photo = view.pictures.get(sourceOf(recipe));
+      const stock = stockOf(recipe);
+      const kind = recipe.subject === "person" ? "person" : photo ? "photo" : "thing";
+      composer.releases.push(prepareIcon(name, (px) => illustrate(recipe, px, px, look, photo ?? (stock ? icon(stock, px) : undefined)), kind));
+    }
+    for (const { name, found } of own) putIcon(name, (px) => portrait(found, look, px, view.pictures));
     for (const scene of video.scenes) {
       const { image } = scene.opts;
       const info = shots.get(image);
@@ -299,11 +333,12 @@ export class Composer {
         return [item, { at: item.spot ?? (typeof at === "string" ? at : placeOfKept(info, at, item)), elements: info.elements, until: Infinity }];
       })), path: [] });
     }
-    return new Composer(view, width, height);
+    return composer;
   }
 
-  /** Ends what still reads from a recording. */
+  /** End recordings and release the local files and sprites held by this film's icon recipes. */
   close(): void {
+    for (const release of this.releases.splice(0)) release();
     for (const reel of this.view.clips.values()) reel.close();
   }
 
@@ -348,7 +383,9 @@ export class Composer {
       this.painted.set(name, surface);
       return surface;
     }
-    const picture = this.view.pictures.get(bg);
+    const pattern = recipeOf(bg);
+    const source = pattern && (this.view.pictures.get(sourceOf(pattern)) ?? icon(stockOf(pattern), 480));
+    const picture = pattern ? illustrate(pattern, surface.width, surface.height, this.colours, source, true, this.motifs) : this.view.pictures.get(bg);
     const place = BACKDROPS[bg];
     const { hand } = pen;
     const field = bg.startsWith("#");
@@ -492,7 +529,7 @@ export class Composer {
       clock.set(t);
       pen.begin();
       [pen.headed, pen.wordless] = ["gone", wordless];
-      pen.g.drawImage(this.paint(groundOf(video, this.colours, scene)) as unknown as CanvasImageSource, 0, 0, pen.W, pen.H);
+      pen.g.drawImage(this.paint(groundOf(video, this.colours, scene, clock)) as unknown as CanvasImageSource, 0, 0, pen.W, pen.H);
       this.things(pen, scene);
       kept.t = this.loaded(of, t) ? t : NaN;
     }
@@ -926,7 +963,7 @@ export class Composer {
     const switching = (before || scene.entry) && !goesOn && scene.entry?.way !== "cut" && t < scene.start + comesIn(scene);
     const stays = Boolean(before && scene.title) && before.kind !== "title" && scene.kind !== "title" && before.title === scene.title && before.sub === scene.sub && (before.kind === "stage") === (scene.kind === "stage") && (before.kind !== "stage" || before.index > 0);
     pen.headed = stays ? "stays" : "comes";
-    const [old, now] = [before ? groundOf(video, this.colours, before) : "", groundOf(video, this.colours, scene)];
+    const [old, now] = [before && switching ? groundOf(video, this.colours, before, clock) : "", groundOf(video, this.colours, scene, clock)];
     // two whole pictures, if the script says how one follows the other, or if each has a light of its own
     const by = switching ? this.turnTo(before, scene) : undefined;
     if (by) {
@@ -980,7 +1017,7 @@ export class Composer {
   }
 
   /** All of a scene as it is filmed: the ground and what is on it, in its light and its weather. */
-  private film(pen: Pen, scene: Scene, ground = () => this.lay(pen, groundOf(this.view.video, this.colours, scene), 1, this.ground(scene)), things = () => this.content(pen, scene)): void {
+  private film(pen: Pen, scene: Scene, ground = () => this.lay(pen, groundOf(this.view.video, this.colours, scene, pen.clock), 1, this.ground(scene)), things = () => this.content(pen, scene)): void {
     if (this.plain) {
       ground();
       things();
@@ -1158,7 +1195,7 @@ export class Composer {
       g.rect(r.x, r.y, r.w, r.h);
       g.clip();
       this.panel = box ? panelAim(pen, face ? { ...box, h: box.h * 0.55 } : box, r) : whole(pen);
-      this.shoot(pen, surface, scene, () => this.lay(pen, groundOf(this.view.video, this.colours, scene), 1, this.ground(scene)), () => this.content(pen, scene));
+      this.shoot(pen, surface, scene, () => this.lay(pen, groundOf(this.view.video, this.colours, scene, pen.clock), 1, this.ground(scene)), () => this.content(pen, scene));
       this.panel = undefined;
       pen.layer = `split ${i}`;
       const free = freeIn(pen, r);

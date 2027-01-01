@@ -74,6 +74,7 @@ export const VERBS = ["box", "circle", "arrow", "underline", "spotlight", "click
 export const ACTS: Record<string, string> = {
   to: "{Order: to Cook} or {Order: to 60} or {Order: to 60,40}", into: "{Thief: into Door}", say: '{Cook: say "Next!"}', swap: "{Sam: swap 😱}", becomes: "{Cook: becomes 🗄️ Database}", count: "{Orders: count 9}", stamp: '{Door: stamp "SOLD"}',
   hop: "", shake: "", pulse: "", spin: "", glow: "", dim: "", grow: "", shrink: "", show: "", hide: "",
+  rotate: "{Key: rotate -90 in 1 s}", flip: "{Boat: flip horizontal}", orbit: "{Moon: orbit Earth in 3 s}",
 };
 
 export const SETTINGS: Record<string, string> = {

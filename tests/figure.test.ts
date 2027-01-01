@@ -5,8 +5,10 @@ import { brightness, createSurface } from "../narrated-video/scripts/lib/canvas.
 import { Clock } from "../narrated-video/scripts/lib/clock.ts";
 import { loadIcons } from "../narrated-video/scripts/lib/icons.ts";
 import { Pen } from "../narrated-video/scripts/lib/pen.ts";
-import { bodyOf, faceOf, figure, fits, tallness, turned } from "../narrated-video/scripts/lib/scenes/figure.ts";
+import { objects } from "../narrated-video/scripts/lib/recipes.ts";
+import { LEFT, LIKE, RIGHT, bodyOf, faceOf, figure, fits, isBadge, isHat, restOn, rolls, tallness, turned, walks } from "../narrated-video/scripts/lib/scenes/figure.ts";
 import { LOOKS } from "../narrated-video/scripts/lib/styles.ts";
+import { subjectGroups } from "../narrated-video/scripts/lib/subjects.ts";
 import { drawing, staged } from "./tools.ts";
 
 /** Every one with clothes of their own that end at the chest. */
@@ -87,6 +89,14 @@ describe("figures", drawing, async () => {
   it("who is complete already gets no second body", () => {
     for (const name of ["👩‍🦽", "👨‍🦯", "👨‍🦼", "🧚", "🚶"]) assert.equal(bodyOf(name), undefined, name);
   });
+  it("what is on a portrait leaves the face free, and lies in the middle of a thing", () => {
+    for (const name of [":art/person,framing=portrait:", ":art/person,framing=portrait,hold=key:", ":art/film-star:"]) {
+      const { down, room } = restOn(name);
+      // the chin is a little below the middle, and nothing hangs over the lower edge
+      assert.ok(down - room / 2 > 0.1 && down + room / 2 < 0.5, name);
+    }
+    for (const name of [":art/database:", ":art/photo-apple:", ":art/film-star,arrange=ring:", "📦"]) assert.ok(restOn(name).down < 0.1, name);
+  });
   it("whoever is seen from the side looks to where they go", () => {
     for (const name of ["🚗", "🐕", "🚶", "👩‍🦽", "🏎️", "🐴"]) assert.deepEqual([turned(name, 1), turned(name, -1), turned(name, 0)], [-1, 1, 1], name);
     for (const name of ["✈️", "🚀"]) assert.deepEqual([turned(name, 1), turned(name, -1)], [1, -1], name);
@@ -130,6 +140,35 @@ describe("figures", drawing, async () => {
     const last = gap("👮", scene.end - 0.2);
     assert.ok(Math.abs(last[0]) < h * 0.9, "with the officer");
     assert.ok(where("🔑", scene.end - 0.2)!.x > where("🙂", scene.end - 0.2)!.x + 800, "and no longer with Sam");
+  });
+  it("what is drawn is treated like the emoji that it is like", async () => {
+    const library = [...objects, ...Object.values(subjectGroups).flat()];
+    for (const name of [...LIKE.keys(), ...LEFT, ...RIGHT]) assert.ok(library.includes(name), name);
+    for (const [name, like] of LIKE) for (const is of [rolls, walks, isHat, isBadge]) assert.equal(is(`:art/${name}:`), is(like), `${name}, like ${like}: ${is.name}`);
+    for (const name of ["key", "sword", "badge", "crown", "photo-apple", "photo-butterfly", "icon,name=🍐"]) assert.equal(fits(`:art/${name}:`), name !== "photo-butterfly", `${name} in a hand`);
+    for (const name of ["tree", "castle", "fox", "moon", "film-elephant", "icon,name=🌳", "key,arrange=ring"]) assert.equal(fits(`:art/${name}:`), name === "key,arrange=ring", `${name} in a hand`);
+    // they look where they go, also when they have been turned round
+    for (const [name, side] of Object.entries({ whale: -1, "whale,flip=horizontal": 1, locomotive: 1, "locomotive,flip=both": -1, tree: 1, "icon,name=🚗": -1, "icon,name=🚀": 1, spy: 1 })) assert.equal(turned(`:art/${name}:`, 1), side, name);
+    const { where, scenes: [scene] } = await staged(`## stage: Here\nbg: room\nworld: real
+- :art/person: Ben at 20
+- :art/crown: Crown on Ben
+- :art/badge: Badge on Ben
+- :art/fox: Fox at 45
+- :art/tree: Tree at 70
+- :art/photo-apple: Apple at 90,20
+
+{Apple: to Ben} Ben gets an apple, and he stands beside a fox and a tree. {pause 1}`);
+    const [ben, crown, badge, fox, tree, apple] = ["person", "crown", "badge", "fox", "tree", "photo-apple"].map((name) => where(`:art/${name}:`, scene.end - 0.2)!);
+    assert.ok(Math.abs(crown.x - ben.x) < 4 && crown.y < ben.y - ben.h * 0.3 && crown.w > ben.w * 0.3 && crown.w < ben.w * 0.5, "the crown fits the head");
+    assert.ok(crown.bottom > ben.y - ben.h * 0.34 && crown.bottom < ben.y - ben.h * 0.16, `it sits on the head, from ${crown.y} to ${crown.bottom}`);
+    assert.ok(Math.abs(badge.x - ben.x) < 4 && badge.y > ben.y, "the badge is on the chest");
+    assert.ok(tree.h > ben.h * 0.9, `a tree of ${tree.h} beside somebody of ${ben.h}`);
+    assert.ok(Math.abs(apple.x - ben.x) < ben.w * 0.5 && apple.y > ben.y, "the apple is in a hand");
+    // the head of a fox gets a body with the fur that it has
+    const { kind, fur = "" } = bodyOf(":art/fox:")!;
+    const [red, green, blue] = fur.match(/\d+/g)!.map(Number);
+    assert.ok(kind === "head" && red > green + 60 && green > blue, fur);
+    assert.ok(fox.bottom < tree.bottom - 60, "and stands on it");
   });
   it("a verdict about somebody leaves their face free", async () => {
     const { scenes: [scene], where, composer } = await staged('## stage: Verdicts\nbg: room\nworld: real\n- 🐶 Dog at 25\n- 👮 Officer at 75\n\n{Dog: stamp "Nice try"} This is for the dog, {Officer: stamp "Good job"} and this is for the officer.\n');

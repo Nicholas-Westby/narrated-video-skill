@@ -110,6 +110,26 @@ Sam has gone through the door.
     assert.ok(where("🙂", start + 0.05) && where("🙂", end - 0.1));
     assert.equal(where("🙂", sam.acts[1].t - 0.1), undefined);
   });
+  it("what is put on a portrait leaves the face free, and a hat sits on the head", async () => {
+    const people = { Pia: ":art/person,framing=portrait,hold=none:", Ada: ":art/film-star:" };
+    const { scenes, where } = await staged(`## stage: Two portraits
+- ${people.Pia} Pia at 30 size 2
+- 🎩 Hat on Pia
+- 🔑 Key on Pia
+- ${people.Ada} Ada at 70 size 2
+- 👑 Crown on Ada
+- 🌹 Rose on Ada
+
+Pia has a hat and a key, and Ada has a crown and a rose. {pause 2}
+`);
+    const seen = (icon: string) => where(icon, scenes[0].end - 0.1)!;
+    for (const [name, icon] of Object.entries(people)) {
+      const who = seen(icon), [hat, thing] = (name === "Pia" ? ["🎩", "🔑"] : ["👑", "🌹"]).map(seen);
+      // the chin is a little below the middle of the picture
+      assert.ok(thing.y - thing.size / 2 > who.y + who.size * 0.1 && thing.y + thing.size / 2 < who.y + who.size / 2, `${name}: something is over the face, or hangs out of the picture`);
+      assert.ok(Math.abs(hat.y - who.y + who.size * 0.45) < who.size * 0.15 && Math.abs(hat.x - who.x) < who.size * 0.1, `${name}: the hat is not on the head`);
+    }
+  });
   it("what is hidden at first can come, go and come again", async () => {
     const { scenes, where } = await staged("## stage: Now you see it\nbg: room\n- 🙂 Sam at 20\n- 🐇 Rabbit at 70 hidden\n\nThis is Sam. {Rabbit: show} Here is a rabbit. {Rabbit: hide} Now it is gone. {Rabbit: show} And here it is again.\n");
     const { cue: come, acts: [{ t: go }, { t: again }] } = scenes[0].items[1];
@@ -152,22 +172,45 @@ Sam has gone through the door.
     assert.ok(worker.y > box.y + 40 && Math.abs(worker.x - box.x) < (worker.w + box.w) * 0.6, "below the box, and near it");
     assert.ok(Math.abs(letter.x - worker.x) > (letter.w * 0.9 + worker.w * 0.6) / 2, `letter at ${letter.x}, worker at ${worker.x}`);
   });
-  it("a name that something else covers is told", async () => {
-    const covered = (at: string) => {
-      const { video, plan } = planned(`---\nvoice: none\n---\n## stage: A\nbg: room\n- 🚪 Door at 50\n- 📦 Box at ${at}\n\nThere is a door, and a box.\n`);
-      return Composer.open(video, plan, 640, 360).then((composer) => {
-        const problems = new Problems();
-        lintPicture(composer, problems);
-        return problems.list.filter(({ code }) => code === "overlap").length;
-      });
+  it("a name that something else covers is told, and what covers it is called by its own name", async () => {
+    const covered = async (actors: string, text: string) => {
+      const { video, plan } = planned(`---\nvoice: none\n---\n## stage: A\nbg: room\n${actors}\n\n${text}\n`);
+      const problems = new Problems();
+      lintPicture(await Composer.open(video, plan, 640, 360), problems);
+      return problems.list.filter(({ code }) => code === "overlap").map(({ message }) => message.replace(/ at \d.*/, ""));
     };
-    assert.deepEqual([await covered("51,88"), await covered("80")], [1, 0]);
+    const box = (at: string) => covered(`- 🚪 Door at 50\n- 📦 Box at ${at}`, "There is a door, and a box.");
+    assert.deepEqual([(await box("51,88")).length, (await box("80")).length], [1, 0]);
+    assert.deepEqual(await covered("- :art/spy,head=fox: Pip at 50\n- 📦 Box at 51,88", "There is Pip, and a box."), ['"Box" lies on "Pip"']);
+    const given = "- :art/spy,hold=none: Pip at 30\n- :art/pirate,hold=none: Vic at 70\n- :art/key: Key on Vic size 1.3";
+    assert.deepEqual(await covered(given, "Vic has a key. {Key: to Pip} {pause 1.5} Now Pip has it."), [], "it is in a hand");
   });
   it("the name of what hovers is not on a face, wherever it goes", async () => {
     const { scenes, where } = await staged("## stage: Above a head\nbg: street\n- 🙂 Sam at 50\n- 💨 Air at 72,30\n- 🔵 Blue wiggle at 10,30\n\nThis is Sam. {Blue wiggle: to Air} The wiggle flies to the air. {pause 2} And there it is.\n");
     const t = scenes[0].end - 0.1;
     const [name, head] = [where("Blue wiggle", t)!, where("🙂", t)!];
     assert.ok(Math.abs(name.x - head.x) > (name.w + head.w) / 2 || Math.abs(name.y - head.y) > (name.h + head.h) / 2, `the name is at ${JSON.stringify(name)}, the head at ${JSON.stringify(head)}`);
+  });
+  it("the names of two neighbours neither hop nor pop up once one has gone round the other", async () => {
+    const { scenes: [scene], composer } = await staged(`## stage: The moon
+- :art/earth: Planet Earth at 52,50 size 0.7
+- :art/moon: Our moon at 60,54 size 0.5
+
+The moon goes around. {Our moon: orbit Planet Earth in 2 s} It takes two seconds for one whole turn, and then it stops, and the film goes on.
+`);
+    const [{ t, long }] = scene.items[1].acts;
+    const names = (t: number) => {
+      composer.draw(t);
+      return ["Planet Earth", "Our moon"].map((name) => composer.pen.drawn.find(({ kind, text, layer }) => kind === "text" && text === name && layer !== "caption"));
+    };
+    let [earth, moon] = names(t + long! - 0.1);
+    for (let i = -2; i < 15; i++) {
+      const [e, m] = names(t + long! + i / 30);
+      assert.ok(Math.abs(e!.x - earth!.x) < 15, `the name of the Earth hops by ${(e!.x - earth!.x).toFixed(0)} at frame ${i}`);
+      assert.ok(Math.abs((m?.alpha ?? 0) - (moon?.alpha ?? 0)) < 0.4, `the name of the moon changes from ${moon?.alpha ?? 0} to ${m?.alpha ?? 0} at frame ${i}`);
+      [earth, moon] = [e, m];
+    }
+    assert.ok(moon!.alpha > 0.95 && moon!.x > earth!.x + earth!.w, "both can be read in the end");
   });
   it("what flies to something stops next to it, but above the head of whoever stands there", async () => {
     const { scenes, where } = await staged("## stage: Above a head\nbg: garden\n- 🧒 Kid at 50\n- 💨 Air at 80,55\n- 🔵 Wiggle at 30,30\n\nThis is a kid. {Wiggle: to Air} The wiggle flies to the air. {pause 2} And there it stays.\n", "vertical");

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { Composer } from "../narrated-video/scripts/lib/compose.ts";
+import { Composer, groundOf, lookOf } from "../narrated-video/scripts/lib/compose.ts";
 import { effectsOf } from "../narrated-video/scripts/lib/effects.ts";
 import { homeOf } from "../narrated-video/scripts/lib/home.ts";
 import { help } from "../narrated-video/scripts/lib/help.ts";
@@ -128,6 +128,59 @@ describe("a home that the film comes back to", drawing, () => {
     const last = "Again\n\nWe are back with Ana.";
     assert.equal(own(FIRST, last), own(FIRST.replace("Here is Ana", "Look, here is somebody by the name of Ana"), last), "the first visit only lasts longer");
     assert.notEqual(own(FIRST, last), own(FIRST.replace("{Cat: to 40}", "{Cat: to 50}"), last), "the cat has gone elsewhere");
+  });
+  it("has come to rest, however slow its moves were", async () => {
+    const { scenes, where } = await staged(`## home: Turning
+- :art/person,pose=present: Sam at 50
+- :art/key: Key on Sam
+
+Sam has a key. {Sam: rotate 180 in 40 s} Sam turns around, very slowly.
+
+${ELSEWHERE}## home: Again
+
+We are back with Sam. {pause 5}`);
+    const last = scenes.at(-1)!;
+    const at = (t: number) => Math.round(where(":art/key:", last.start + t)!.x);
+    assert.equal(at(5), at(1));
+  });
+  it("shows everybody turned, flipped and with the face that they were left with", async () => {
+    const first = `## home: Turning
+- :art/person,pose=present: Sam at 20
+- :art/key: Key on Sam
+- :art/person,pose=present,outfit=suit: Ana at 45
+- :art/apple: Apple on Ana
+- :art/planet: Earth at 70,50
+- :art/moon: Moon at 82,50 size 0.5
+
+Here are two people. {Sam: rotate 90 in 1 s} Sam lies down, {Ana: flip} and Ana looks the other way. {Sam: face sad} This is no fun for Sam. {Moon: orbit Earth in 30 s} And the moon goes around.
+
+`;
+    const { scenes, composer, codes } = await staged(film("Again\n\nWe are back with Sam and Ana, and with the moon, which has come back to its place by now.", ELSEWHERE, first));
+    const [one, , last] = scenes;
+    const places = (t: number) => {
+      composer.draw(t);
+      return composer.pen.drawn.filter(({ kind, text, layer }) => kind === "icon" && text.startsWith(":art/") && /^box \d/.test(layer)).map(({ text, x, y }) => `${text} ${Math.round(x)},${Math.round(y)}`);
+    };
+    const [before, after, back, later] = [one.start + 1, one.end - 0.01, last.start + 0.01, last.end - 0.01].map(places);
+    assert.equal(before.length, 6);
+    // only the moon was on its way, and that is over
+    for (const [i, name] of ["Sam", "Key", "Ana", "Apple", "Earth"].entries()) assert.equal(back[i], after[i], name);
+    for (const i of [0, 1, 3]) assert.notEqual(after[i], before[i], "something has happened to it");
+    assert.deepEqual([back[5], later[5]], [before[5], before[5]], "the moon");
+    assert.notEqual(after[5], before[5]);
+    assert.deepEqual(codes, ["rush"]);
+  });
+  it("has the pattern behind it as it was left, on a board and in a flow, too", async () => {
+    for (const kind of ["stage", "flow", "board"]) {
+      const first = "## home: Two places\nbg: :art/julia,phase=20:\n- 🧠 Memory\n- 💾 Disk\n\nHere is the memory, {phase 140 in 1 s} and there is the disk, and both of them are large.\n\n";
+      const { video, scenes, composer } = await staged(film("Again\n\nWe are back. {phase 60 in 1 s} The disk is still there, and so is the memory.", ELSEWHERE, first), "720p", `home: ${kind}\n`);
+      const [one, , last] = scenes;
+      const behind = (t: number) => {
+        composer.clock.set(t);
+        return /phase=([\d.]+)/.exec(groundOf(video, lookOf(video), scenes.findLast((scene) => scene.start <= t)!, composer.clock))?.[1];
+      };
+      assert.deepEqual([one.start + 0.5, one.end - 0.1, last.start + 0.1, last.phases!.at(-1)!.t, last.end - 0.1].map(behind), ["20", "140", "140", "140", "60"], kind);
+    }
   });
   it("makes no sound for what has happened before", () => {
     const { video } = planned(`---\nvoice: none\nsounds: on\n---\n${film("Again\n\nWe are back with Ana and the cat, and nothing has changed since then.")}`);

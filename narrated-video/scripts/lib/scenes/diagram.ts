@@ -229,11 +229,17 @@ function pose(pen: Pen, scene: Scene, nodes: Node[], node: Node, start?: { x: nu
     [now.x, now.y] = at;
     now.worn = !gone;
     if (!gone) [now.air, now.a, now.rot] = [wearer.pose.air, wearer.pose.a, wearer.pose.rot];
-    const body = !gone && node.hand && bodyOf(wearer.pose.icon);
+    const shown = gone ? wearer.node.item.acts.findLast((act) => act.verb === "swap" && act.t < leaves)?.arg ?? wearer.node.item.icon : wearer.pose.icon;
+    const body = node.hand && bodyOf(shown);
     if (body) {
       // up and down with the hand
-      const [[ax, ay], [bx, by]] = [handAt(body, wearer.node.h, node.hand!), handAt(body, wearer.node.h, node.hand!, node.hand! > 0 ? wearer.pose.right : wearer.pose.left, wearer.pose.step)];
+      const [[ax, ay], [bx, by]] = [handAt(bodyOf(wearer.node.item.icon) ?? body, wearer.node.h, node.hand!), handAt(body, wearer.node.h, node.hand!, gone ? 0 : node.hand! > 0 ? wearer.pose.right : wearer.pose.left, gone ? 0 : wearer.pose.step)];
       [now.x, now.y] = [now.x + bx - ax, now.y + by - ay];
+    }
+    if (!gone || body?.kind === "drawn") {
+      const [dx, dy] = turnedOffset(pen, wearer.node.item, [now.x - wx, now.y - wy], leaves);
+      at = [wx + dx, wy + dy];
+      [now.x, now.y] = at;
     }
   }
   const lift = (hand: "left" | "right", up: number) => (now[hand] = Math.max(now[hand], up));
@@ -252,7 +258,8 @@ function pose(pen: Pen, scene: Scene, nodes: Node[], node: Node, start?: { x: nu
         const then = standing(pen, scene, nodes, by!, t);
         const there = left ? standing(pen, scene, nodes, by!, until) : [owner.x, owner.y - owner.air];
         const held = inHand(by!, node.h, side, HELD);
-        const hand = left ? held : inHand(by!, node.h, side, side < 0 ? owner.left : owner.right, owner.step);
+        const shown = left ? by!.item.acts.findLast((act) => act.verb === "swap" && act.t < until)?.arg : owner.icon;
+        const hand = turnedOffset(pen, by!.item, inHand(by!, node.h, side, left ? HELD : side < 0 ? owner.left : owner.right, left ? 0 : owner.step, shown), until);
         end = [end[0] + there[0] - then[0] + hand[0] - held[0], end[1] + there[1] - then[1] + hand[1] - held[1]];
       }
       const way = Math.hypot(end[0] - at[0], end[1] - at[1]);
@@ -278,6 +285,19 @@ function pose(pen: Pen, scene: Scene, nodes: Node[], node: Node, start?: { x: nu
         now.rot += Math.sign(end[0] - at[0]) * 0.05 * Math.sin(Math.PI * q);
       } else if (!feet && !grounded(node)) now.air += Math.sin(Math.PI * q) * 26;
       at = end;
+    } else if (verb === "orbit") {
+      const q = pen.p(t, act.long, linear);
+      const pivot = nodes.find((n) => n.item === findItem(scene, arg));
+      if (pivot && q > 0 && q < 1) {
+        // One revolution about the other actor's place at the cue. No accumulated frame error.
+        const [cx, cy] = standing(pen, scene, nodes, pivot, t);
+        const a = 2 * Math.PI * q;
+        const dx = now.x - cx, dy = now.y - cy;
+        now.x = cx + dx * Math.cos(a) - dy * Math.sin(a);
+        now.y = cy + dx * Math.sin(a) + dy * Math.cos(a);
+        now.moving = true;
+        now.since = t;
+      } else if (pivot && q === 1 && !now.moving) now.since = Math.max(now.since, t + act.long!);
     } else if (verb === "hop") {
       const q = pen.p(t, 0.75, linear);
       now.air += Math.abs(Math.sin(q * Math.PI * 2)) * 54 * (1 - q * 0.45);
@@ -305,7 +325,7 @@ function pose(pen: Pen, scene: Scene, nodes: Node[], node: Node, start?: { x: nu
     else if (verb === "swap") {
       if (p >= 0.5) now.icon = arg;
       // another face on the same body only blinks; another thing takes its place
-      now.k *= 1 - (whole ? 0.06 : 0.55) * Math.sin(Math.PI * p);
+      now.k *= 1 - (whole || arg.startsWith(":art/") ? 0.06 : 0.55) * Math.sin(Math.PI * p);
     }
   }
   now.k *= grown;
@@ -346,6 +366,7 @@ interface Guise { node: Node; now: Pose }
 function guisesOf(pen: Pen, node: Node, now: Pose): { seen: Guise; under?: Guise; p: number } {
   let seen: Guise = { node, now };
   for (const { verb, arg, t } of node.item.acts) {
+    if (verb === "swap" && seen.node !== node && pen.p(t, 0.45, inOutCubic) >= 0.5) seen.now.icon = arg;
     if (verb !== "becomes") continue;
     const p = pen.p(t, PEEL, inOutCubic);
     if (!p) break;
@@ -610,14 +631,17 @@ export function diagram(pen: Pen, scene: Scene, area: Rect, view: View, leaving 
     two.x += Math.min(right, near - back);
   }));
   const legible = (node: Node, plate: Plate) => {
-    if (!goes(node)) return 1;
+    // whoever has gone round somebody is next to them again: their name comes back while both move apart
+    const round = node.item.acts.findLast(({ verb, t }) => (verb === "to" || verb === "orbit") && t < pen.clock.t)?.verb === "orbit";
+    const there = goes(node) ? 0 : round ? pen.p(poses.get(node.item)!.since, 0.3) : 1;
+    if (there === 1) return 1;
     const i = plates.findIndex((x) => x.node === node);
     const left = (p: Plate) => (p.align === "left" ? p.x : p.x - p.w / 2);
-    return 1 - Math.max(0, ...plates.map((other, j) => {
+    return Math.max(there, 1 - Math.max(0, ...plates.map((other, j) => {
       if (j === i || owner(other.node) === owner(node) || (other.goes && j > i)) return 0;
       const [across, down] = [Math.min(left(plate) + plate.w, left(other.plate) + other.plate.w) - Math.max(left(plate), left(other.plate)), (plate.h + other.plate.h) / 2 - Math.abs(plate.y - other.plate.y)];
       return down > 0 ? Math.max(0, Math.min(1, (across + 24) / 30)) : 0;
-    }));
+    })));
   };
 
   if (!pen.only) arrows(scene).forEach((arrow, i) => {
@@ -652,7 +676,7 @@ export function diagram(pen: Pen, scene: Scene, area: Rect, view: View, leaving 
     if (voice?.turn) now[now.x > pen.W / 2 ? "left" : "right"] = Math.max(now[now.x > pen.W / 2 ? "left" : "right"], voice.turn * (0.3 + 0.12 * voice.nod));
     const picture = ({ node, now }: Guise) => pen.put(now.x, now.y, { dy: arrival.dy - now.air + (hangs ? bob - lift : 0), k: arrival.k * now.k, a: arrival.a * now.a, rot: now.rot }, () => {
       if (node.card) nodeCard(pen, node.item, now, { x: now.x - node.w / 2, y: now.y - node.h / 2, w: node.w, h: node.h }, active, node.text);
-      else actor(pen, node, now);
+      else turnPicture(pen, node.item, now.x, now.y, () => actor(pen, node, now));
     });
     if (!under) picture(seen);
     // a name does not wait at the edge for somebody who is outside
@@ -724,13 +748,52 @@ export function diagram(pen: Pen, scene: Scene, area: Rect, view: View, leaving 
   }
 }
 
+/** Share the picture's transform with props. When a prop leaves, keep the hand's position at release. */
+function turns(pen: Pen, item: Item, until = Infinity) {
+  let a = 1, b = 0, c = 0, d = 1;
+  for (const { verb, t, arg, long } of item.acts) {
+    if (verb !== "flip" && verb !== "rotate") continue;
+    const p = pen.clock.t < until ? pen.p(t, long, inOutCubic) : until <= t ? 0 : inOutCubic(Math.min(1, (until - t) / (long || 0.7)));
+    if (!p) continue;
+    if (verb === "rotate") {
+      const angle = p * Number(arg) * Math.PI / 180;
+      const x = Math.cos(angle), y = Math.sin(angle);
+      // The next turn is in screen coordinates, even after a mirror.
+      [a, b, c, d] = [x * a - y * b, y * a + x * b, x * c - y * d, y * c + x * d];
+    } else {
+      const k = Math.cos(Math.PI * p);
+      const across = Math.abs(k) < 0.012 ? 0.012 : k;
+      if (arg === "horizontal") [a, c] = [a * across, c * across];
+      else [b, d] = [b * across, d * across];
+    }
+  }
+  return { a, b, c, d };
+}
+
+function turnedOffset(pen: Pen, item: Item, [x, y]: Point, until: number): Point {
+  const { a, b, c, d } = turns(pen, item, until);
+  return [x * a + y * c, x * b + y * d];
+}
+
+/** Transform only the picture. The name, arrows and speech still read left to right. */
+function turnPicture(pen: Pen, item: Item, x: number, y: number, draw: () => void): void {
+  const { a, b, c, d } = turns(pen, item);
+  if (a === 1 && !b && !c && d === 1) return draw();
+  const { g } = pen;
+  g.save();
+  g.transform(a, b, c, d, x - a * x - c * y, y - b * x - d * y);
+  draw();
+  g.restore();
+}
+
 function nodeCard(pen: Pen, item: Item, now: Pose, r: Rect, active: number, text?: number): void {
   pen.card(r, { active });
   const { icon } = now;
   const style = { ...labelStyle({ w: r.w, text }), align: "center" as const };
   const { flat, size, w, h } = labelRoom(item, Boolean(icon), r);
   if (flat) {
-    pen.icon(icon, r.x + 30 + size / 2, r.y + r.h / 2, size);
+    const x = r.x + 30 + size / 2, y = r.y + r.h / 2;
+    turnPicture(pen, item, x, y, () => pen.icon(icon, x, y, size));
     const text = { x: r.x + size + 56, w };
     const a = pen.fit(item.label, { w, h }, { ...style, align: "left" }).height;
     const b = item.detail ? pen.fit(item.detail, { w: text.w, h: r.h * 0.4 }, { size: 32, min: 26, weight: 500, lines: 2 }).height : 0;
@@ -742,7 +805,10 @@ function nodeCard(pen: Pen, item: Item, now: Pose, r: Rect, active: number, text
   const detail = { size: 32, min: 26, weight: 500, lines: 2, align: "center" as const, color: pen.look.sub };
   const b = item.detail ? pen.fit(item.detail, { w, h: r.h - size - a - 36 }, detail).height + 4 : 0;
   const top = r.y + (r.h - size - (size ? 14 : 0) - a - b) / 2;
-  if (icon) pen.icon(icon, r.x + r.w / 2, top + size / 2, size);
+  if (icon) {
+    const x = r.x + r.w / 2, y = top + size / 2;
+    turnPicture(pen, item, x, y, () => pen.icon(icon, x, y, size));
+  }
   pen.block(item.label, { x: r.x + 16, y: top + size + (size ? 14 : 0), w, h }, style);
   if (b) pen.block(item.detail, { x: r.x + 16, y: top + size + (size ? 18 : 4) + a, w, h: r.h - size - a - 36 }, detail);
 }

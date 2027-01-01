@@ -241,6 +241,8 @@ export interface Choice {
 export interface Verse { words: { w: string; t: number; strong: boolean }[]; t: number }
 
 export interface Scene {
+  /** Changes in the phase of a procedural background, in degrees. */
+  phases?: Act[];
   index: number;
   line: number;
   kind: string;

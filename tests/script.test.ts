@@ -236,9 +236,11 @@ describe("the story", () => {
     assert.deepEqual([list(""), list("Let me tell you what I bought at the market this morning before it rained.")], [false, true]);
   });
   it("puts what people carry into a hand", () => {
-    const key = (at: string) => planned(`## stage: The door\nbg: room\nworld: real\n- 🙂 Sam at 20\n- 🔑 Key ${at}\n\nSam has a key.\n`).problems.find(({ code }) => code === "float");
+    const key = (at: string, icon = "🔑", bg = "room") => planned(`## stage: The door\nbg: ${bg}\nworld: real\n- 🙂 Sam at 20\n- ${icon} Key ${at}\n\nSam has a key.\n`).problems.find(({ code }) => code === "float");
     assert.match(key("at 30,30")!.fix, /- 🔑 Key on Sam/);
-    assert.deepEqual([key("on Sam"), key("at 60")], [undefined, undefined]);
+    assert.match(key("at 30,30", ":art/key:")!.fix, /- :art\/key: Key on Sam/);
+    // among the stars, things float
+    assert.deepEqual([key("on Sam"), key("at 60"), key("at 30,30", ":art/key:", ":art/nebula:")], [undefined, undefined, undefined]);
   });
   it("says aloud where the comparison ends", () => {
     const silent = story("- 💂 Guard at 30\n- 📛 Badge at 60", "- 💂 Guard = 🖥️ Server\n- 📛 Badge = 🔢 Code").replace(/ But a door has one lock.*$/, "");

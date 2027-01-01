@@ -79,6 +79,7 @@ describe("the SVG of a drawing", () => {
     "one in a gradient": ['<linearGradient id="a">\n<stop offset="0" stop-color="hy"/></linearGradient>', /^3: stop-color: nobody knows the colour "hy"$/],
     "one in a style": ['<style>.wire { stroke: gren }</style>\n<path class="wire" d="M0 0 L9 9"/>', /^3: stroke: nobody knows the colour "gren"$/],
     "values without quotes": ["<rect width=10 height=20/>", /^2: this is no tag/],
+    "a picture among words": ['<text>:art/key: Key</text>\n<text>The :art/key,color=red: is here</text>', /^3: :art\/key…: stands among words/],
   };
   for (const [name, [body, says]] of Object.entries(slips)) it(`says where there is ${name}`, () => assert.match(read(body).says[0] ?? "", says));
   it("knows the colours of the look, their shades, and those of a browser", () => {

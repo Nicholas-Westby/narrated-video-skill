@@ -25,6 +25,7 @@
 20Well-Tempered
 26dB
 28Piano
+2::
 3InDMajor
 42dB
 46-04-InTheHallOfTheMountainKing
@@ -34,6 +35,7 @@
 4v5h5M9
 50dB
 60dB
+60h-6Z
 645H363Lark-04-FinaleVivace
 6dB
 6h16M4
@@ -47,6 +49,7 @@ a-zA-Z
 Ab3dEf6hJk8mNp1rStUvWx
 aB3xQ9zK
 AbortSignal
+absSize
 aBxQzK
 activeElement
 ActivityKind
@@ -95,11 +98,16 @@ ArrowLeft
 ArrowRight
 ArrowUp
 artifactOf
+artIn
+artName
+artTopics
 asBefore
 askDeed
 askPart
 asOne
 atEnd
+atHead
+atlasOf
 atOnce
 attachedToTarget
 attachShadow
@@ -113,6 +121,7 @@ availableParallelism
 AVFoundation
 awaitParts
 awaitPromise
+backHair
 baseMs
 bB
 beginPath
@@ -122,6 +131,7 @@ BigInt
 bindingCalled
 BitLocker
 BlackHole
+blackHole
 blockOf
 BlockStyle
 bodyOf
@@ -140,6 +150,7 @@ byClass
 byHand
 byItem
 byMood
+byRole
 bySentence
 bySignedText
 byStep
@@ -166,8 +177,13 @@ captureScreenshot
 CarPlay
 CDs
 chainIn
+changeArt
 changeInSilence
+changesArt
+characterBrow
 characterData
+characterHand
+characterOptions
 charCodeAt
 checkDial
 checkOpacity
@@ -291,19 +307,26 @@ DoorDash
 dotsOf
 drawBalance
 drawBlock
+drawCharacter
 drawCode
 drawCopies
 drawCurve
 DrawCustom
+drawFace
+drawHead
 drawImage
 drawingIn
 drawIt
 drawLine
+drawnAs
 drawNote
 drawNumbers
+drawObject
+drawPattern
 drawPhone
 drawPieces
 drawSize
+drawSubject
 driftAt
 DynamoDB
 easeInOut
@@ -339,6 +362,7 @@ exitCode
 exponentialRampToValueAtTime
 faceBelow
 faceOf
+faceOptions
 FaceTime
 factsIn
 factsOf
@@ -455,16 +479,22 @@ groupBy
 groupOf
 guisesOf
 gunzipSync
+hairColors
 halfSize
 handAt
+handColor
 handedOver
 hasAttribute
 hashFiles
 hasIcon
 hasOwn
+hatOn
 HatScripts
 head-84-eventAge
+headIn
+headNames
 headOf
+headSkin
 headWeight
 heardIn
 heardOf
@@ -490,6 +520,7 @@ HTMLVideoElement
 HubSpot
 hueOf
 huesOf
+humanHead
 iconAt
 iconLike
 iconOf
@@ -507,6 +538,7 @@ inFirst
 inflateRawSync
 infoPath
 inHand
+inkEdge
 inkOf
 inkOn
 innerHeight
@@ -529,6 +561,7 @@ iPhone
 IPv6
 isArray
 isBack
+isBadge
 isBoardDeed
 isBright
 isBritish
@@ -544,6 +577,7 @@ isFace
 isFile
 isFinite
 isFlat
+isHat
 isIn
 isInteger
 isIPv4
@@ -747,6 +781,7 @@ numbersIn
 nvCommand
 nvHidden
 nvSend
+objectGroups
 offsetHeight
 OKLab
 OneDrive
@@ -758,6 +793,8 @@ onPath
 onSphere
 onTheWay
 onTime
+opArt
+OpenAI
 OpenGoldbergVariations
 openSync
 OpenTable
@@ -796,6 +833,7 @@ partsSaid
 Path2D
 pathOf
 pathToFileURL
+patternGroups
 pausesOf
 PeerGynt
 phoneOn
@@ -820,6 +858,7 @@ planOf
 plateOf
 playbackRate
 playIn
+PNGs
 pointedAt
 pointerEvents
 pointsOf
@@ -827,6 +866,7 @@ poseOf
 posterOf
 PostgreSQL
 PowerShell
+prepareIcon
 preventDefault
 preventScroll
 previousElementSibling
@@ -896,6 +936,7 @@ readWav
 readWeather
 readyState
 realpathSync
+recipeOf
 RecordOptions
 recordScreen
 reelOf
@@ -912,6 +953,7 @@ requestWillBeSent
 requireFromHome
 resetTransform
 ResizeObserver
+restOn
 retryDelay
 returnByValue
 ReturnType
@@ -947,6 +989,7 @@ seatsIn
 secondsIn
 sectionParts
 seenAgain
+seenAs
 seenAt
 seenBy
 seenFrom
@@ -969,6 +1012,7 @@ setIn
 setInterval
 setItem
 setLineDash
+SetOfPictures
 setPriority
 setProperty
 setSpeed
@@ -984,9 +1028,11 @@ setTransform
 setValueAtTime
 setWindowBounds
 SFMono-Regular
+shadedBall
 shadeOf
 shadowBlur
 shadowColor
+shadowOffsetX
 shadowOffsetY
 ShadowRoot
 shadowRoot
@@ -995,6 +1041,7 @@ shapesOf
 SharedArrayBuffer
 SharePoint
 sharesOf
+shortArt
 ShotInfo
 shownAt
 shownBy
@@ -1026,6 +1073,7 @@ soundOf
 soundsIn
 soundsOf
 sourceLine
+sourceOf
 sourcesPart
 spareX
 spareY
@@ -1045,9 +1093,11 @@ startContainer
 startsOf
 startsWith
 statfsSync
+staticLight
 statSync
 stepsOf
 stillOf
+stockOf
 stopOf
 stopsOf
 StringQuartetInDMajorOp
@@ -1055,7 +1105,11 @@ stripTypeScriptTypes
 strokeRect
 strokeStyle
 strokeText
+styleGroups
+subjectGroups
 suppressLocalAudioPlayback
+surfaceGroups
+surfaceStyle
 surfaceSwitching
 SVGElement
 symlinkSync
@@ -1137,7 +1191,9 @@ trimEnd
 truthLine
 tuneFor
 TurkeyInTheStraw
+turnedOffset
 turnOf
+turnPicture
 turnsAt
 turnTo
 TVs
@@ -1145,6 +1201,8 @@ TypeScript
 u00A0
 u200D
 u20E3
+uFDD0
+uFDEF
 uFE0F
 Uint8Array
 Uint8ClampedArray
@@ -1180,6 +1238,7 @@ wayOut
 WeakMap
 WebKit
 WebM
+WebP
 WebSocket
 WebView
 WebViews

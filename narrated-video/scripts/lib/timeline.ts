@@ -232,6 +232,7 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
     else if (mark.verb === "turn" && !item) (scene.yours ??= []).push({ t: cue.t, end: NaN, label: mark.arg });
     else if (mark.verb === "poster") scene.poster = cue.t;
     else if (mark.verb === "clock") scene.pins.push({ value: Number(mark.arg), t: cue.t });
+    else if (mark.verb === "phase") (scene.phases ??= []).push({ verb: mark.verb, arg: mark.arg, t: cue.t, line: mark.line, long: mark.long });
     else if (mark.verb === "limit") scene.limit = cue.t;
     else if (mark.verb === "dial") scene.dial!.stops[Number(mark.arg)].t = cue.t;
     else if (!item) problems.warn("mark", mark.line, "{next} has no item left to show");

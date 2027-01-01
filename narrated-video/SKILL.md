@@ -19,11 +19,9 @@ Needs Node 22.18, else see `references/node.md`. Run `nv setup` (0.6 GB) only wh
 
 ## Steps
 
-1. Collect facts and screenshots; never invent any. First settle, at the top of the script: `idea:` the one
-   sentence that stays, `format:` how it is told (`nv help formats`), `home:` the drawn scene that the film keeps coming
-   back to (`nv help home`). Take type, approach and `length: 90 s` from the request.
-   Name the source of each fact, `[^report]`: the page lists them. What you worked out yourself gets `[^?]`, and the voice
-   says "probably".
+1. Collect facts and screenshots. Never invent them. Start with `idea:` (one memorable sentence), `format:` (`nv help formats`)
+   and `home:` (recurring scene, `nv help home`). Take type, approach and `length: 90 s` from the request.
+   Source every fact with `[^report]`. Mark inferences `[^?]` and say "probably".
 2. Write `NAME.md`. `nv check NAME.md`: a second, no voice. Fix all `E` and `W` in one edit.
 3. `nv build NAME.md` with a 10 minute timeout (if cut off, run it again). `E` stops it. After one
    round a `W` you disagree with may stay.
@@ -34,9 +32,8 @@ Needs Node 22.18, else see `references/node.md`. Run `nv setup` (0.6 GB) only wh
 **Changing it later:** edit the script, build again: only what changed is made (keep `.nv`).
 `nv at NAME.md "words somebody quoted"` finds the script line. More: `references/iterate.md`.
 
-**Web page or Claude artifact:** `nv page NAME.md` adds a player, the transcript to comment on, sources and a version. In
-the script, `## page: Heading` is a section to read and hear, `## terms` explains words, and after comments
-`## versions` tells what is new. More: `references/artifact.md`.
+**Web page or Claude artifact:** `nv page NAME.md` adds a player, transcript, sources and version.
+Use `## page: Heading` for sections, `## terms` for definitions and `## versions` for changes. See `references/artifact.md`.
 
 ## The script
 
@@ -94,6 +91,9 @@ has millions.
 
 The kinds are shortcuts, not the menu: what makes this film unlike any other, draw yourself (`drawing`). Its parts are
 icons everywhere: `- :home#pump: Pump`. `references/picture.md`
+
+**Characters, things and backdrops from a few words:** `- :art/spy,head=fox: Pip`, `{Pip: face curious}`,
+`bg: :art/starry-night:`. `nv help art` lists them. `references/art.md`
 
 kind | shows | items and options
 ---|---|---

@@ -10,7 +10,9 @@ import { findFfmpeg } from "./ffmpeg.ts";
 import type { Log } from "./log.ts";
 import { content } from "./made.ts";
 import { readJson } from "./paths.ts";
+import { EMOJI } from "./icons.ts";
 import { ownPicture } from "./own.ts";
+import { recipeOf, sourceOf, stockOf } from "./recipes.ts";
 import { drop, running } from "./temp.ts";
 import { hueOf } from "./scenes/common.ts";
 import { standOf } from "./scenes/title.ts";
@@ -33,7 +35,7 @@ const hash = (...parts: unknown[]) => createHash("sha256").update(JSON.stringify
 
 /** The code that a picture goes through once every time and place is known. What finds those is not here: its results
  *  are in the key of each scene. */
-const DRAWS = /^(scenes[\\/]\w+|air|art|atlas|camera|change|choose|clips|compose|canvas|clock|cuts|day|dial|drawing|icons|know|numbers|overlay|pen|postcard|rate|render|shotinfo|own|split|styles|svg|tex|timeline|tv)\.ts$/;
+const DRAWS = /^(scenes[\\/]\w+|air|arrange|art|artwork|atlas|camera|change|characters|choose|clips|compose|canvas|clock|cuts|day|dial|drawing|faces|finishes|forms|heads|icons|know|machines|myth|numbers|objects|ornaments|overlay|patterns|pen|postcard|props|rate|recipes|render|roles|shotinfo|spheres|own|split|styles|subjects|surfaces|svg|swatches|tex|timeline|tv)\.ts$/;
 let engine = "";
 /** Changes with a version of the skill that draws differently. */
 export function engineKey(): string {
@@ -69,8 +71,13 @@ function ownKey(video: Video, plan: Plan, scene: Scene): string {
   const voices = [...new Set(plan.words.filter((word) => word.who && word.s >= scene.start - 1e-3 && word.s < scene.end).map((word) => word.who!))];
   // and what lies on the note beside a screenshot comes from other pictures
   const photos = scene.kind === "photos" ? scene.items.map((item) => item.target!) : [...new Set((scene.note?.rows ?? []).map((row) => row.image))];
-  const own = iconsIn(scene).flatMap(({ name }) => {
-    const found = ownPicture(video, name);
+  // what comes from another scene, and what a drawing in code asks for
+  const more = [scene.runs?.icon, scene.note?.icon, ...(scene.calls ?? []).map(({ icon }) => icon), ...(module ? (readFileSync(resolve(video.dir, module.split("#")[0]), "utf8").match(EMOJI) ?? []) : [])];
+  const own = [...iconsIn(scene).map(({ name }) => name), ...more].flatMap((name = "") => {
+    const recipe = recipeOf(name);
+    if (recipe?.o.file) photos.push(recipe.o.file);
+    if (recipe && !recipe.o.file && sourceOf(recipe)) return [sourceOf(recipe)];
+    const found = ownPicture(video, recipe ? stockOf(recipe) : name);
     return found && "part" in found ? [found.file ?? "", ...picturesOf(found.part)] : [];
   });
   const files = [image, image && infoPath(image), clip ? file! : "", clip ? infoPath(file!) : "", scene.drawing && file ? file : "", ...(scene.drawing ? picturesOf(scene.drawing.root) : []), ...own, bg && /\.\w+$/.test(bg) ? bg : "", module?.split("#")[0], ...photos, ...photos.map(infoPath)].filter(Boolean);

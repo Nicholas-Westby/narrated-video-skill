@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BOARD, isBoardDeed } from "../narrated-video/scripts/lib/board.ts";
+import { takePart } from "../narrated-video/scripts/lib/drawing.ts";
 import { SOUND_NAMES } from "../narrated-video/scripts/lib/effects.ts";
 import { ACTS, VERBS } from "../narrated-video/scripts/lib/kinds.ts";
 import { LEADS_TO, lengthOf, takeFigure, takeTime } from "../narrated-video/scripts/lib/loose.ts";
@@ -69,6 +70,18 @@ describe("The place of an actor", () => {
   it("leaves words alone that are a name", () => {
     for (const [line, wanted] of Object.entries({ "🕘 Standup at 9 at 20": "🕘Standup at 9 20,ground", "👟 Shoe size 40 at 50": "👟Shoe size 40 50,ground", "😈 Man in the middle at 50": "😈Man in the middle 50,ground", "🏪 Open at 9:00 at 60": "🏪Open at 9:00 60,ground", "🔒 Hidden at 30": "🔒Hidden 30,ground", "✖️ Row x 0 at 30": "✖️Row x 0 30,ground" })) assert.equal(place(items("stage: Here", `- ${line}`)[0]), wanted);
     assert.deepEqual(items("flow: Here", "- 🕘 Standup at 9\n- 🍽️ Lunch at 12").map(place), ["🕘Standup at 9", "🍽️Lunch at 12"]);
+  });
+  it("leaves a picture in letters whole that has no name, as it does with an emoji", () => {
+    for (const icon of ["🌳", ":server:", ":art/tree:", ":art/pine,color=#3377FF,seed=4:"]) {
+      const forms = { "": "", " at 10": " 10,ground", ", at 10": " 10,ground", " (at 10)": " 10,ground", " at 30,60 size 2": " 30,60 size 2", " size 2": " size 2", " x5": " x5", " hidden": " hidden", " | at 10 | tall": " 10,ground", " on Cook": " on Cook" };
+      for (const [more, wanted] of Object.entries(forms)) {
+        const read = items("stage: Here", `- ${icon}${more}\n- 🧑‍🍳 Cook at 50`).map(place);
+        assert.ok(read.includes(icon + wanted), `${icon}${more} is read as ${read.join(" and ")}`);
+      }
+      assert.deepEqual(items("stage: Here", `- ${icon} at 30\n- 🔑 on ${icon}`).map((x) => [x.icon, x.near?.icon]), [[icon, undefined], ["🔑", icon]], "others find it");
+      assert.deepEqual(items("flow: Here", `- ${icon}\n- ${icon} x3`).map(place), [icon, `${icon} x3`]);
+      assert.deepEqual(items("postcard: The coast", `icon: ${icon}`).map(place), [`${icon} 50,ground size 1.9`]);
+    }
   });
   it("in a flow has no use, and the writer hears so", () => {
     for (const lines of ["- 💻 Browser at 20\n- 🗂️ Server at 80", "- 💻 Browser at 20,30\n- 🗂️ Server at 80,30"]) {
@@ -201,6 +214,38 @@ describe("An arrow", () => {
   });
   it("does not split a name with a hyphen", () => {
     assert.deepEqual(items("flow: Here", "- 🔑 Sign-in\n- 🏠 Home\n- Sign-in -> Home").map((x) => (x.from ? `${x.from.label} > ${x.to!.label}${x.label}` : x.label)), ["Sign-in", "Home", "Sign-in > Home"]);
+  });
+});
+
+describe("A picture in letters", () => {
+  // what has a place for two of them: with :server: or :art/apple,seed=3: there, it means the same as with an emoji
+  const lines: Record<string, string[]> = {
+    "flow: Here": ["- 🔒 Browser -> 📦 Resolver: where is it?", "- 🔒 Browser -- asks --> 📦 Resolver", "- 🔒 Browser -->|asks| 📦 Resolver", "- 🔒 -> 📦: asks", "- 🔒 Ana -> 📦 Ben -> Cleo | at last"],
+    "chart: Here": ["- 🔒 Ana 7\n- 📦 Ben 5", "- 🔒 Ana: 7\n- 📦 Ben = 5", "- Ana 🔒 7\n- 📦 Ben (5)", "- 🔒 9:00: 40 orders\n- 📦 10:00: 50 orders"],
+    "dots: Here": ["- 1000 🔒 people\n- 90 📦: healthy", "- 🔒 1000 people\n- 90 of 🔒 people: 📦 ill", "- 🔒 people: 1000\n- 90 📦 ill of the people"],
+    "map: Here": ["- 🔒 Cook = 📦 CPU", "- 🔒 Cook: 📦 CPU", "- 🔒 Cook is like a 📦 CPU"],
+    "compare: Here": ["- 🔒 Time: 40 min | 4 min", "- 🔒 Time: 40 min vs 📦 4 min", "- Time: 🔒 40 min | 📦 4 min"],
+    "day: Here": ["- 9:00 🔒 Flight\n- before 🔒 Flight: 📦 pack, call a taxi"],
+    "change: Here\nrule: Staff only -> Staff and guests\noutcomes: 🔒 Out | 📦 In": ["- 🔒 Bo: Out -> In\n- 📦 Ana: In", "- 🔒 16:58 | Out -> In\n- 📦 17:05 | Out"],
+    "choose: Here\ncases: 🔒 2 rides | 📦 10 rides": ["- 🔒 Singles | 6 each\n- 📦 Card | 20", "- 🔒 Singles: 6 each\n- 📦 Card: 20"],
+    "know: Here\nwhat: 🔒 Pier 1 or 📦 Pier 2": ["- 🔒 June sees Pier 2\n- June -> 📦 Kit | Pier 2", "- 🔒 June tells 📦 Kit: 📦 Pier 2", "- 🔒 June and 📦 Kit see Pier 2", "- 🔒 June: not Pier 1 | it is closed", "- 🔒 no light -> not Pier 1", "- ~~🔒 Pier 1~~"],
+    "know: Here\nwhat: 🔒 | 📦\nwho: 🔒 June, 📦 Kit": ["- June sees 🔒", "- not 📦 | it is open"],
+  };
+  /** All that is known about a scene. An item in another one is only named there. That nothing can draw a recipe among words is for another test. */
+  const known = (head: string, text: string) => {
+    const { video, codes } = scene(head, text);
+    const { items, know, choice, change, opts } = video.scenes[0];
+    const named = (_: string, x: unknown) => (x && typeof x === "object" && "acts" in x ? `${(x as Item).icon} ${(x as Item).label}` : x);
+    return [...items.map(({ acts: _, ...x }) => JSON.stringify(x, named)), JSON.stringify({ know, choice, change, opts }, named), ...codes.filter((code) => /^(?:item|place|arrow|units|know|choose|change)$/.test(code))];
+  };
+  for (const pictures of [[":server:", ":database:"], [":art/apple,color=#3377FF,seed=3:", ":art/key,flip=horizontal,rotate=-20:"]]) it(`is read as an emoji is: ${pictures[0]}`, () => {
+    const write = (text: string) => text.replaceAll("🔒", pictures[0]).replaceAll("📦", pictures[1]);
+    for (const [head, forms] of Object.entries(lines)) for (const form of forms) assert.deepEqual(known(write(head), write(form)), known(head, form).map(write), write(form));
+    for (const [emoji, letters] of [["🔒 pip", pictures[0] + " pip"], ["🔒 pip at left: draw", pictures[0] + " pip at left: draw"]]) assert.deepEqual(takePart([letters, "The fox"]), takePart([emoji, "The fox"]), letters);
+  });
+  it("is none in the middle of a word", () => {
+    const bar = ({ icon, label, written }: Item) => [icon, label, written];
+    assert.deepEqual(items("chart: Here", "- GET /users/:id: 5\n- user:admin: 7").map(bar), [["", "GET /users/:id", "5"], ["", "user:admin", "7"]]);
   });
 });
 

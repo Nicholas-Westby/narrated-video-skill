@@ -8,6 +8,7 @@ import { namesIn } from "./cinema.ts";
 import { type Composer, captioned, iconsIn } from "./compose.ts";
 import { rests } from "./dial.ts";
 import { hasIcon, iconLike } from "./icons.ts";
+import { recipeOf, shortArt, stockOf } from "./recipes.ts";
 import { drawingIn, ownPicture } from "./own.ts";
 import type { Drawn, Pen } from "./pen.ts";
 import { nameOf as name, says, written } from "./match.ts";
@@ -22,8 +23,9 @@ import { lengthOf } from "./loose.ts";
 import { leaves } from "./scenes/note.ts";
 import { misread } from "./facts.ts";
 import { lintSettled } from "./home.ts";
+import { findItem } from "./script.ts";
 import { floorOf } from "./scenes/common.ts";
-import { CARRIED, alive } from "./scenes/figure.ts";
+import { CARRIED, alike, alive, fits } from "./scenes/figure.ts";
 import { texOf } from "./scenes/formula.ts";
 import { thinkOf } from "./scenes/question.ts";
 import { finishes, runOf } from "./scenes/race.ts";
@@ -105,10 +107,13 @@ const talks = ({ spoken: [from, to], clip, prose }: Scene) => to - from - [...pr
 export function lintStory(video: Video, plan: Plan, problems: Problems, leeway = 1): void {
   lintSources(video, problems);
   lintSettled(video, plan.duration, leeway, problems);
-  for (const { kind, items, end } of video.scenes) if (kind === "drawing") for (const { target, acts } of items) for (const { t, long = 0, line, verb } of acts) {
+  for (const { kind, items, end, phases = [] } of video.scenes) for (const { t, long = 0, line, what } of [
+    ...items.flatMap((item) => item.acts.map((act) => ({ ...act, what: `${(kind === "drawing" && item.target) || shortArt(name(item))}: ${act.verb}` }))),
+    ...phases.map((act) => ({ ...act, what: `phase ${act.arg}` })),
+  ]) {
     // the end of a film is held, and that of a scene fades into the next one
     const left = end - t;
-    if (long * leeway > left + 0.3) problems.warn("rush", line, `"${target}: ${verb}" takes ${long} s, and the scene is over ${left.toFixed(1)} s after it`, "put the mark at an earlier word, give it less time, or hold the scene with hold: 2");
+    if (long * leeway > left + 0.3) problems.warn("rush", line, `"${what}" takes ${long} s, and the scene is over ${left.toFixed(1)} s after it`, "put the mark at an earlier word, give it less time, or hold the scene with hold: 2");
   }
   lintLater(video, problems, leeway);
   const { scenes, settings } = video;
@@ -232,9 +237,11 @@ function lintScene(scene: Scene, plan: Plan, longest: number, problems: Problems
   }
   // on a stage, another one begins to move with each turn of the talk
   const turns = talk && scene.kind === "stage" ? scene.turns : [];
+  // what is given its own time moves for as long as that, in this visit
+  const slow = [...scene.items.flatMap(({ acts }) => acts), ...(scene.phases ?? [])].flatMap(({ t, long }) => (long && t >= scene.start ? [{ from: t, long: Math.min(long, scene.end - t) }] : []));
   // while a recording plays, a clock runs, somebody travels at the speed of the number in the corner or has time to think, something changes
   // all the time, and whose turn it is looks at their own hands
-  const busy = [...plays, ...(scene.yours ?? []).map(({ t, end }) => ({ from: t, long: end - t })), ...(scene.kind === "atlas" ? items.filter(({ to }) => to).flatMap((route) => timesFor(scene, route.label).slice(0, 1).map((t) => ({ from: route.cue, long: Math.min(t, scene.end) - route.cue })).filter(({ long }) => long > 0)) : []), ...(scene.kind === "race" ? runOf(scene) : []), ...(scene.answer ? [{ from: scene.answer - thinkOf(scene), long: thinkOf(scene) }] : []), ...running(scene)];
+  const busy = [...plays, ...slow, ...(scene.yours ?? []).map(({ t, end }) => ({ from: t, long: end - t })), ...(scene.kind === "atlas" ? items.filter(({ to }) => to).flatMap((route) => timesFor(scene, route.label).slice(0, 1).map((t) => ({ from: route.cue, long: Math.min(t, scene.end) - route.cue })).filter(({ long }) => long > 0)) : []), ...(scene.kind === "race" ? runOf(scene) : []), ...(scene.answer ? [{ from: scene.answer - thinkOf(scene), long: thinkOf(scene) }] : []), ...running(scene)];
   const times = [scene.start, ...stirs(scene), ...turns, ...(scene.drawing ? scene.items.map(({ heard }) => heard) : []), ...busy.flatMap(({ from, long }) => Array.from({ length: Math.ceil(long) + 1 }, (_, i) => from + Math.min(i, long))), ...items.map((x) => x.cue), ...scene.items.flatMap((x) => x.acts.map((act) => act.t)), ...[...scene.camera, ...scene.directions].map((x) => x.t), ...(scene.kind === "dots" ? sharesOf(scene, plan.words).map((x) => x.t) : []), ...(scene.dial?.stops.map(({ t }) => t) ?? []), ...(scene.edit ? [scene.edit.t, scene.edit.read] : []), ...(scene.verses ?? []).flatMap((verse) => verse.words.map(({ t }) => t)), scene.end].filter((t) => Number.isFinite(t) && t >= scene.start).sort((a, b) => a - b);
   const quick = scene.dial?.stops.find(({ t }) => scene.dial!.stops.some((other) => other.t > t && other.t - t < 0.45));
   if (quick) problems.warn("rush", scene.line, `the dial hardly rests at ${quick.says}, so viewers cannot turn it to that`, "fewer stops, or more words or a {pause 1} between them");
@@ -259,9 +266,10 @@ function lintScene(scene: Scene, plan: Plan, longest: number, problems: Problems
       problems.warn("empty", item.line, `nothing but ${item.left ? quote(item.label) : "the title"} and empty places for ${(to - from).toFixed(1)} s`, `say ${quote(soon.label || soon.icon)} in the first sentence${item.left ? " about it" : ""}, or say this before`);
     }
   } else if (/^(list|steps|recap|flow|stat)$/.test(scene.kind) && first < scene.end && first - scene.start > 3 * leeway) problems.warn("empty", scene.line, `nothing but the title and empty places for ${(first - scene.start).toFixed(1)} s`, `name ${quote(name(items.reduce((a, b) => (b.cue < a.cue ? b : a))))} in the first sentence, or say this before`);
-  if (scene.kind === "stage") {
+  // in front of a pattern, such as a sky full of stars, everything floats
+  if (scene.kind === "stage" && !scene.opts.bg?.startsWith(":art/")) {
     const people = scene.items.filter((item) => alive(item.icon) && !item.on && !(item.at && Number.isFinite(item.at[1])));
-    for (const item of scene.items.filter((item) => CARRIED.test(item.icon) && !item.on && Number.isFinite(item.at?.[1]) && item.count === 1)) {
+    for (const item of scene.items.filter((item) => CARRIED.test(alike(item.icon)) && !item.on && Number.isFinite(item.at?.[1]) && item.count === 1)) {
       const [x] = item.at!;
       // on a table it is in its place
       if (!people.length || scene.items.some((other) => other !== item && !alive(other.icon) && !other.on && other.at && Number.isNaN(other.at[1]) && Math.abs(other.at[0] - x) < 9)) continue;
@@ -442,6 +450,12 @@ function lintScenes(composer: Composer, watch: Watch, problems: Problems): void 
   /** What was wrong at home is wrong on every visit. */
   const there = new Set<string>();
   for (const { name, line } of view.video.scenes.flatMap(iconsIn).filter(({ name }, i, all) => all.findIndex((x) => x.name === name) === i)) {
+    const recipe = recipeOf(name);
+    if (recipe) {
+      const stock = stockOf(recipe);
+      if (stock && !hasIcon(stock) && !ownPicture(view.video, stock)) problems.error("art", line, `no picture ${stock}`, "use an emoji, a named icon or an object from nv help objects");
+      continue;
+    }
     const own = ownPicture(view.video, name);
     if (own) {
       const { file = "" } = own;
@@ -492,6 +506,9 @@ function lintScenes(composer: Composer, watch: Watch, problems: Problems): void 
       }
     }
     doubts.delete(scene);
+    const boxes = scene.items.filter((x) => !x.from);
+    /** A picture by the name that the script gives it. */
+    const called = (d: Drawn) => (d.text.startsWith(":art/") && /^(?:stage|flow)$/.test(scene.kind) && boxes[Number(/^box (\d+)$/.exec(d.layer)?.[1]) - 1]?.label) || shortArt(d.text);
     const seenAt = new Map<number, Uint8ClampedArray>();
     prints.set(scene, seenAt);
     for (const t of moments(scene)) {
@@ -499,9 +516,15 @@ function lintScenes(composer: Composer, watch: Watch, problems: Problems): void 
       // a drawing of one's own may call something scenery: a sign by the road need not be read
       const seen = pen.drawn.filter((d) => d.alpha > 0.45 && d.layer !== "scenery" && !d.plain);
       // whoever walks past somebody hides them for a moment, and may
-      const walking = new Set(scene.kind === "stage" ? scene.items.filter((x) => !x.from).flatMap((x, i) => (x.acts.some((act) => act.verb === "to" && t > act.t && t < act.t + WALK) ? [`box ${i + 1}`] : [])) : []);
+      const walking = new Set(scene.kind === "stage" ? boxes.flatMap((x, i) => (x.acts.some((act) => act.verb === "to" && t > act.t && t < act.t + WALK) ? [`box ${i + 1}`] : [])) : []);
       // and so may what flies across a board
       walking.add("moving");
+      // what somebody has been given is in their hand from then on, and its name with it
+      const given = new Map(scene.kind !== "stage" ? [] : boxes.flatMap((x) => {
+        const last = x.acts.findLast((act) => act.verb === "to" && act.t <= t);
+        const by = last && !last.inside && fits(x.icon) ? findItem(scene, last.arg, boxes) : undefined;
+        return by && alive(by.icon) ? [[x.label, `box ${boxes.indexOf(by) + 1}`] as const] : [];
+      }));
       const texts = seen.filter((d) => d.kind === "text" && d.layer !== "caption");
       for (const d of texts) {
         const least = /^(code|terminal)$/.test(d.layer) ? 23 : 25.5;
@@ -510,13 +533,13 @@ function lintScenes(composer: Composer, watch: Watch, problems: Problems): void 
         if (walking.has(d.layer)) continue;
         if (d.x < 4 || d.y < 4 || d.x + d.w > pen.W - 4 || d.y + d.h > (captions ? floor : pen.H - 4)) tell("outside", d.text, t, `${quote(d.text)} ${captions && d.y + d.h > floor ? "runs under the caption" : "leaves the picture"}`, "move it, or make it smaller", d.text);
         for (const other of seen) {
-          if (other === d || other.layer === d.layer || `${other.layer} badge` === d.layer || walking.has(other.layer) || other.layer === "caption" || (other.kind === "text" && other.text < d.text)) continue;
+          if (other === d || other.layer === d.layer || `${other.layer} badge` === d.layer || walking.has(other.layer) || given.get(d.text) === other.layer || other.layer === "caption" || (other.kind === "text" && other.text < d.text)) continue;
           // a word on a card that belongs to something else, or two words on each other
           const share = meet(d, other) / Math.min(d.w * d.h, other.w * other.h || 1);
           // a picture behind a word leaves it readable, and for one in front of it there is a closer look
           if (other.kind === "icon" && other.after > d.after) continue;
           const limit = other.kind === "text" ? 0.1 : other.kind === "icon" ? 0.3 : d.layer.startsWith("arrow") ? 0.04 : 0.25;
-          if (share > limit && !nested(d, other)) tell("overlap", [d.layer, other.layer].sort().join(), t, `${quote(d.text)} lies on ${other.text ? quote(other.text) : `the box of ${other.layer}`}`, "move one of them, or shorten the text", d.text);
+          if (share > limit && !nested(d, other)) tell("overlap", [d.layer, other.layer].sort().join(), t, `${quote(d.text)} lies on ${other.text ? quote(called(other)) : `the box of ${other.layer}`}`, "move one of them, or shorten the text", d.text);
         }
       }
       // what only passes by is seen at one of two moments

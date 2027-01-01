@@ -70,6 +70,12 @@ export const iconLike = (name: string): string => nearest(name.replaceAll(":", "
 
 const SIZES = [160, 480, 960];
 const pictures = new Map<string, Picture>();
+/** The light around what would hardly show on a dark look: how wide it is, in parts of the picture, and how strong. */
+export type Rim = [wide: number, strong: number];
+interface Prepared { draw: (px: number) => Picture; rim?: Rim }
+/** Whoever has asked for a picture by its recipe. While one film is open, another look can be taken at it; the last one counts. */
+const recipes = new Map<string, Prepared[]>();
+const STICKER: Rim = [0.023, 1];
 /** How a picture was drawn last: those with a :name: have a colour of the look, and so are others in the next film. */
 const drawn = new Map<string, { way: string; edition: number }>();
 /** Its name for whoever remembers something about a picture. */
@@ -96,9 +102,34 @@ export function putIcon(name: string, draw: (px: number) => Picture): void {
   draws(name, "own");
 }
 
+/** A texture or a fractal can cost much more than an SVG. Only draw the sizes actually seen. People get a finer rim than
+ *  things, and photos none. */
+export function prepareIcon(name: string, draw: (px: number) => Picture, kind: "person" | "thing" | "photo" = "thing"): () => void {
+  const recipe: Prepared = { draw, rim: kind === "person" ? [0.008, 0.6] : kind === "thing" ? STICKER : undefined };
+  const begin = () => {
+    for (const px of SIZES) pictures.delete(`${name}@${px}`);
+    for (const key of rims.keys()) if (key.startsWith(`${editionOf(name)}@`)) rims.delete(key);
+    draws(name, "art");
+  };
+  recipes.set(name, [...(recipes.get(name) ?? []), recipe]);
+  begin();
+  return () => {
+    const all = recipes.get(name) ?? [];
+    const rest = all.filter((x) => x !== recipe);
+    if (rest.length) recipes.set(name, rest);
+    else recipes.delete(name);
+    // whoever is still open draws it again, with its own palette or source
+    if (all.at(-1) === recipe) begin();
+  };
+}
+
 /** The smallest loaded picture that is not blown up at `px` pixels. */
 export function icon(name: string, px: number): Picture | undefined {
-  return pictures.get(`${name}@${SIZES.find((size) => size >= px) ?? SIZES.at(-1)}`);
+  const size = SIZES.find((size) => size >= px) ?? SIZES.at(-1)!;
+  const key = `${name}@${size}`;
+  const recipe = recipes.get(name)?.at(-1);
+  if (recipe && !pictures.has(key)) pictures.set(key, recipe.draw(size));
+  return pictures.get(key);
 }
 
 const HOUSES = /^(?:[\u{1F3E0}-\u{1F3F0}]|🏘|⛪|🚢|🚌|🚂)/u;
@@ -131,9 +162,10 @@ const rims = new Map<string, Picture>();
  *  gets a light rim where they are dark, like a sticker. */
 export function iconOn({ card, bg, ink }: Pick<Look, "card" | "bg" | "ink">, name: string, px: number): Picture | undefined {
   const picture = icon(name, px);
-  if (!picture || brightness(card) > 0.2) return picture;
+  const rim = recipes.has(name) ? recipes.get(name)!.at(-1)!.rim : STICKER;
+  if (!picture || !rim || brightness(card) > 0.2) return picture;
   const key = `${editionOf(name)}@${picture.width}@${card}`;
-  if (!rims.has(key)) rims.set(key, [card, ...bg].some((ground) => sinks(name, brightness(ground))) ? rimmed(picture, ink) : picture);
+  if (!rims.has(key)) rims.set(key, [card, ...bg].some((ground) => sinks(name, brightness(ground))) ? rimmed(picture, ink, rim) : picture);
   return rims.get(key);
 }
 
@@ -156,14 +188,16 @@ function sinks(name: string, ground: number): boolean {
   return weak > edge / 2;
 }
 
-function rimmed(picture: Picture, ink: string): Picture {
+function rimmed(picture: Picture, ink: string, [wide, strong]: Rim): Picture {
   const { width, height } = picture;
   const surface = createSurface(width, height);
   const g = surface.getContext("2d");
-  for (let i = 0; i < 24; i++) g.drawImage(picture, Math.cos((i * Math.PI) / 12) * width * 0.023, Math.sin((i * Math.PI) / 12) * width * 0.023);
+  for (let i = 0; i < 24; i++) g.drawImage(picture, Math.cos((i * Math.PI) / 12) * width * wide, Math.sin((i * Math.PI) / 12) * width * wide);
   g.globalCompositeOperation = "source-in";
+  g.globalAlpha = strong;
   g.fillStyle = ink;
   g.fillRect(0, 0, width, height);
+  g.globalAlpha = 1;
   g.globalCompositeOperation = "source-over";
   g.drawImage(picture, 0, 0);
   return surface as unknown as Picture;

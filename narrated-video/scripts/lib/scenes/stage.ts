@@ -5,7 +5,7 @@ import { findItem } from "../script.ts";
 import { placesOf } from "../styles.ts";
 import type { Item, Rect, Scene } from "../types.ts";
 import { safeArea, signAt, wide, upright } from "./common.ts";
-import { type Motion, bodyOf, bottomOf, figure, fits, handAt, rolls, tallness, turned, walks } from "./figure.ts";
+import { type Motion, alike, bodyOf, bottomOf, figure, fits, handAt, hatOn, isBadge, isHat, restOn, rolls, tallness, turned, walks } from "./figure.ts";
 
 /** A box of a diagram or an actor of a stage, around (x, y). `whole`: a figure with a body, or a crowd of them. */
 export interface Node { item: Item; x: number; y: number; w: number; h: number; card: boolean; /** The size of its label. */ text?: number; whole?: boolean; /** Stands on the ground. */ firm?: boolean; /** In whose left (-1) or right (1) hand it is, as seen by the viewer. */ hand?: -1 | 1;
@@ -22,26 +22,24 @@ const LARGE: [RegExp, number][] = [
   [/^[🚗🚕🚙🚌🚎🏎🚓🚑🚒🚐🛻🚚🚛🚜🛺🚂🚃🚋🚆🚄🚅🚢⛴🛥⛵✈🚁🐘🦣🦏🦛🦕🦖🐋🐎🐄🐂🐃🐪🐫🦓🦌🦬🫏🛏🛋⛺🪜🚤🛳🗄👥👤👪]/u, 1.45],
   [/^[🚲🏍🛵🛴🛒🦍🐅🐆]/u, 1.25],
 ];
-/** Worn on the head, or on the chest. Everything else is carried in a hand. */
-const HAT = /^[🎩👒🧢👑⛑🪖🎓]/u;
-const BADGE = /^[📛🎫🎟🏅🎖🎗🥇🥈🥉🪪🔒🔓🔐❤💔🧡💛💚💙💜🖤🤍⭐🌟🛡🎀👔🧣]/u;
+const large = (icon: string): number | undefined => LARGE.find(([test]) => test.test(alike(icon)))?.[1];
 
 /** What stays on the ground wherever it goes: whoever has feet or wheels, and what is too large to be carried. */
-export const grounded = ({ firm, whole, item: { icon } }: Node): boolean => !!firm && (!!whole || rolls(icon) || walks(icon) || LARGE.some(([test]) => test.test(icon)));
+export const grounded = ({ firm, whole, item: { icon } }: Node): boolean => !!firm && (!!whole || rolls(icon) || walks(icon) || !!large(icon));
 
 /** How far up an arm is that holds something out. */
 export const HELD = 0.42;
 /** Whether somebody takes what comes to them into their hand. */
 export const takes = (by: Node, node: Node): boolean => !!by.whole && most(by.item) === 1 && !node.card && !node.whole && most(node.item) === 1 && fits(node.item.icon);
 /** Where something is in a hand, from the middle of whoever holds it. */
-export function inHand(by: Node, h: number, hand: number, up = 0, step = 0): [number, number] {
-  const [dx, dy] = handAt(bodyOf(by.item.icon)!, by.h, hand, up, step);
+export function inHand(by: Node, h: number, hand: number, up = 0, step = 0, icon = by.item.icon): [number, number] {
+  const [dx, dy] = handAt(bodyOf(icon) ?? bodyOf(by.item.icon)!, by.h, hand, up, step);
   return [dx + hand * h * 0.22, dy - h * 0.12];
 }
 
 /** A size in the script makes something larger or smaller than that, never a house smaller than its owner by accident. */
 function scale({ icon, size }: Item, firm: boolean): number {
-  const usual = (firm && LARGE.find(([test]) => test.test(icon))?.[1]) || 1;
+  const usual = (firm && large(icon)) || 1;
   return size === 1 ? usual : size > 1 ? Math.max(size, usual) : size;
 }
 
@@ -118,8 +116,8 @@ export function placeStage(pen: Pen, scene: Scene, nodes: Item[], old: (Node & {
       const body = bodyOf(item.icon);
       const crew = lineUp(most(item));
       const tall = 440 * unit * scale(item, false) * crew.h;
-      // in the air a person is a portrait: legs would dangle
-      const whole = !!body && !item.on && (Number.isNaN(py) || box.y + (box.h * py) / 100 + tall / 2 > ground - 20);
+      // In the air an emoji is a portrait. An illustrated actor still has hands, wings or a tail.
+      const whole = !!body && !item.on && (body.kind === "drawn" || Number.isNaN(py) || box.y + (box.h * py) / 100 + tall / 2 > ground - 20);
       const firm = whole || (Number.isNaN(py) && !item.on);
       let h = whole ? tall : (body ? 300 : 235) * unit * scale(item, firm && !by);
       let w = h;
@@ -130,15 +128,18 @@ export function placeStage(pen: Pen, scene: Scene, nodes: Item[], old: (Node & {
       let hand: Node["hand"];
       let [x, y] = [across(pen, px, w), Number.isNaN(py) ? ground + (whole ? 34 - h / 2 : 16 - (bottomOf(item.icon) - 0.5) * h) : box.y + (box.h * py) / 100];
       if (by && item.on) {
-        // on its middle; several share the height
-        const all = nodes.filter((other) => other.on && other.near === item.near);
-        const room = by.h * (by.whole ? 0.34 : 0.62);
-        w = h = Math.min(room / all.length, by.h * 0.36) * item.size;
-        [x, y] = [by.x, by.y + by.h * (by.whole ? 0.16 : 0.03) + (all.indexOf(item) - (all.length - 1) / 2) * h * 1.08];
-        const carried = by.whole && most(by.item) === 1 ? all.filter((other) => !HAT.test(other.icon) && !BADGE.test(other.icon)) : [];
+        // on its middle, or below the face in a portrait, where a hat is not in the way; several share the height
+        const all = nodes.filter((other) => other.on && other.near === item.near && (by.whole || !isHat(other.icon) || !hatOn(by.item.icon, by.h)));
+        const { down, room } = by.whole ? { down: 0.16, room: 0.34 } : restOn(by.item.icon);
+        w = h = Math.min(room / all.length, 0.36) * by.h * item.size;
+        [x, y] = [by.x, by.y + by.h * down + (all.indexOf(item) - (all.length - 1) / 2) * h * 1.08];
+        const carried = by.whole && most(by.item) === 1 ? all.filter((other) => !isHat(other.icon) && !isBadge(other.icon)) : [];
         const place = carried.indexOf(item);
-        if (by.whole && HAT.test(item.icon)) [w, h, y] = [by.w * 0.6, by.w * 0.6, by.y - by.h * 0.5];
-        else if (place === 0 || place === 1) {
+        const brim = isHat(item.icon) ? hatOn(by.item.icon, by.h) : undefined;
+        if (brim || (by.whole && isHat(item.icon))) {
+          w = h = brim ? brim.w * item.size : by.w * 0.6;
+          [x, y] = brim ? [by.x + brim.x, by.y + brim.y - (bottomOf(item.icon) - 0.5) * h] : [by.x, by.y - by.h * 0.5];
+        } else if (place === 0 || place === 1) {
           // two hands
           const first = firstHand(pen, scene, by, carried);
           hand = place ? (-first as -1 | 1) : first;

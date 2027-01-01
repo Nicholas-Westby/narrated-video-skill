@@ -2,7 +2,7 @@
 // themselves what rules it out. What they can tell from that is worked out: all the ways in which it could have happened are gone through, and
 // two of them are the same for somebody who has seen and heard the same in both. After a film by Codex.
 import { sidesIn } from "./change.ts";
-import { findIcon, takeArrows, unquote } from "./loose.ts";
+import { findIcon, masked, takeArrows, unquote } from "./loose.ts";
 import { type Candidate, inOrder, listen, places, says, sentencesOf, wordOf } from "./match.ts";
 import type { Problems } from "./problems.ts";
 import type { Clue, Item, Knowing, Scene, Word } from "./types.ts";
@@ -16,7 +16,7 @@ const RULES = /^(?:(.+?)\s*:\s+)?(?:(not|no|never|isn['’]t|is not|can['’]t b
 const ALL = /^(?:all|both|everybody|everyone|all of them)$/i;
 const RANGE = /^(\d+)\s*(?:to|-|–|\.\.\.?|…)\s*(\d+)$/i;
 const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
-const parted = (text: string): string[] => text.split(/\s*(?:,|\/|&|\bor\b|\band\b|\bnor\b)\s*/i).map((part) => part.trim()).filter(Boolean);
+const parted = (text: string): string[] => masked(text, (text) => text.split(/\s*(?:,|\/|&|\bor\b|\band\b|\bnor\b)\s*/i).map((part) => part.trim()).filter(Boolean));
 
 /** Which of the possibilities a text names: "Network, Disk", "9 to 16". What is none of them comes back as text. */
 function factsIn(text: string, facts: Knowing["facts"]): (number | string)[] {
@@ -61,35 +61,37 @@ function lineOf(item: Item, facts: Knowing["facts"]): Line {
   const at = rest.findIndex((part) => LOST.test(part));
   if (at >= 0) rest.splice(at, 1);
   const lost = at >= 0;
-  const text = item.label;
   const why = rest.join(", ");
-  const [icon, bare] = findIcon(text);
-  const struck = /^~~(.+)~~$/.exec(bare);
-  const rule = struck ? [text, undefined, "not", undefined, struck[1]] : RULES.exec(bare);
-  // "Only June knows it" is about her
-  const person = rule?.[3] && SEES.test(bare) && !only(factsIn(rule[4]!, facts)).length;
-  if (rule && !person && !takeArrows(text).length) {
-    item.icon = rule[1] ? "" : icon;
-    return { item, kind: "rules", who: rule[1] && icon ? `${icon} ${rule[1]}` : rule[1], not: Boolean(rule[2]), text: rule[4]!, why };
-  }
-  const [, before, said] = /^(.*?(?:->|→|=>|⇒).*?)\s*:\s+(.+)$/u.exec(text) ?? ["", text, ""];
-  const [pair] = takeArrows(before);
-  if (pair) {
-    // "no fever -> not Flu"
-    const [, who, no, what] = /^(?:(.+?)\s*:\s+)?(not|no|only)\s+(.+)$/i.exec(said ? "" : pair.to) ?? [];
-    if (what && only(factsIn(what, facts)).length) {
-      const [, person, reason] = /^(.+?)\s*:\s+(.+)$/.exec(pair.from) ?? ["", who, pair.from];
-      return { item, kind: "rules", who: person, not: !/^only$/i.test(no), text: what, why: reason };
+  return masked(item.label, (text, back): Line => {
+    const named = (text: string) => factsIn(back(text), facts);
+    const [icon, bare] = findIcon(text);
+    const struck = /^~~(.+)~~$/.exec(bare);
+    const rule = struck ? [text, undefined, "not", undefined, struck[1]] : RULES.exec(bare);
+    // "Only June knows it" is about her
+    const person = rule?.[3] && SEES.test(bare) && !only(named(rule[4]!)).length;
+    if (rule && !person && !takeArrows(text).length) {
+      item.icon = rule[1] ? "" : back(icon);
+      return { item, kind: "rules", who: rule[1] && icon ? `${icon} ${rule[1]}` : rule[1], not: Boolean(rule[2]), text: rule[4]!, why };
     }
-    return { item, kind: "tells", from: pair.from, to: pair.to, text: unquote(said || rest[0] || ""), lost, more: rest.slice(said ? 0 : 1).join(", ") };
-  }
-  const [, sender, receiver, words] = SENDS.exec(text) ?? [];
-  if (sender) return { item, kind: "tells", from: sender, to: receiver, text: unquote(words ?? rest[0] ?? ""), lost, more: rest.slice(words ? 0 : 1).join(", ") };
-  // "June: Pier 2"
-  const [, owner, fact = ""] = /^(.+?)\s*:\s+(.+)$/.exec(text) ?? [];
-  if (owner && only(factsIn(fact, facts)).length === factsIn(fact, facts).length) return { item, kind: "rules", who: owner, not: false, text: fact, why };
-  const [, who, what = ""] = SEES.exec(text) ?? [];
-  return who ? { item, kind: "sees", who, text: what || why } : { item, kind: "is", who: text, text: why };
+    const [, before, said] = /^(.*?(?:->|→|=>|⇒).*?)\s*:\s+(.+)$/u.exec(text) ?? ["", text, ""];
+    const [pair] = takeArrows(before);
+    if (pair) {
+      // "no fever -> not Flu"
+      const [, who, no, what] = /^(?:(.+?)\s*:\s+)?(not|no|only)\s+(.+)$/i.exec(said ? "" : pair.to) ?? [];
+      if (what && only(named(what)).length) {
+        const [, person, reason] = /^(.+?)\s*:\s+(.+)$/.exec(pair.from) ?? ["", who, pair.from];
+        return { item, kind: "rules", who: person, not: !/^only$/i.test(no), text: what, why: reason };
+      }
+      return { item, kind: "tells", from: pair.from, to: pair.to, text: unquote(said || rest[0] || ""), lost, more: rest.slice(said ? 0 : 1).join(", ") };
+    }
+    const [, sender, receiver, words] = SENDS.exec(text) ?? [];
+    if (sender) return { item, kind: "tells", from: sender, to: receiver, text: unquote(words ?? rest[0] ?? ""), lost, more: rest.slice(words ? 0 : 1).join(", ") };
+    // "June: Pier 2"
+    const [, owner, fact = ""] = /^(.+?)\s*:\s+(.+)$/.exec(text) ?? [];
+    if (owner && only(named(fact)).length === named(fact).length) return { item, kind: "rules", who: owner, not: false, text: fact, why };
+    const [, who, what = ""] = SEES.exec(text) ?? [];
+    return who ? { item, kind: "sees", who, text: what || why } : { item, kind: "is", who: text, text: why };
+  });
 }
 
 /** Reads what can be true, who there is, and what each step tells whom. Fills `scene.know` and gives each item its `clue`. */
@@ -98,7 +100,7 @@ export function readKnow(scene: Scene, problems: Problems): void {
   const wrong = (message: string, fix: string, at = line) => void problems.error("know", at, message, fix);
   const what = (opts.what ?? "").trim();
   const [, low, high] = RANGE.exec(what) ?? [];
-  const listed = low ? Array.from({ length: Math.max(0, Math.min(65, +high - +low + 1)) }, (_, i) => ({ icon: "", label: String(+low + i) })) : sidesIn(/[|,]/.test(what) ? what : what.replace(/\s+or\s+|\s*\/\s*/g, " | "));
+  const listed = low ? Array.from({ length: Math.max(0, Math.min(65, +high - +low + 1)) }, (_, i) => ({ icon: "", label: String(+low + i) })) : masked(what, (what) => sidesIn(/[|,]/.test(what) ? what : what.replace(/\s+or\s+|\s*\/\s*/g, " | ")));
   const facts = listed.map(({ icon, label }) => (label ? { icon, label } : { icon: "", label: icon }));
   if (facts.length < 2) return wrong(facts.length ? "only one thing can be true, so there is nothing to find out" : "nothing says what can be true", "list all of it: what: Pier 1 | Pier 2, or what: 1 to 16");
   if (facts.length > 64) return wrong("more than 64 possibilities are too many to follow", "what: 1 to 64, or fewer");

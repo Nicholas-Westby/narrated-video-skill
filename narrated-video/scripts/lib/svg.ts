@@ -1,9 +1,11 @@
 // Reads the part of SVG that people draw with, as a tree whose named parts can move by themselves. What it leaves out is said with its line, so
 // that nothing is missing from a picture without anybody knowing. Two things are easier than in a browser: colours may have the names of the look
 // ("hi", "ink"), and what a line lacks to be seen (a colour, a width) it gets.
+import { takeIcon } from "./loose.ts";
 import { MATERIALS, materialOf } from "./materials.ts";
 import type { Point } from "./pen.ts";
 import { nearest } from "./problems.ts";
+import { artIn, shortArt } from "./recipes.ts";
 import type { Rect } from "./types.ts";
 
 /** a, b, c, d, e, f, as the canvas takes them. */
@@ -351,6 +353,9 @@ export function readSvg(source: string, first: number, slips: Slip[]): Drawing |
       if (tag.tags.every(({ name }) => name === "#text")) write(tag, own);
       else for (const inner of tag.tags) if (/^(?:#text|tspan)$/.test(inner.name)) write(inner, inner.name === "tspan" ? known(inner) : {});
       if (!part.lines.length) slips.push({ line: tag.line, what: "a text without words", fix: '<text x="100" y="80">Outside air</text>' });
+      // in front of the words a picture is drawn, as an icon is
+      const lost = part.lines.map(({ text }) => artIn(takeIcon(text)[1])).find(Boolean);
+      if (lost) slips.push({ line: tag.line, what: `${shortArt(lost)} stands among words, where nothing can draw it`, fix: "put it in front of them, or into a <text> of its own" });
     } else if (tag.name === "image") {
       Object.assign(part, { kind: "image", file: own.href ?? own["xlink:href"] ?? "", box: { x: length(own, "x"), y: length(own, "y"), w: length(own, "width"), h: length(own, "height") } });
       if (!part.file || !part.box!.w) slips.push({ line: tag.line, what: "a picture needs a file and a width", fix: '<image href="photo.jpg" x="0" y="0" width="400" height="300"/>' });
