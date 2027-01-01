@@ -78,7 +78,7 @@ export function cutsOf(scene: Scene, speaks: { item: Item; t: number }[]): Scene
     ...scene.camera.map((look) => ({ item: look.item, t: look.t, look })),
     ...speaks, ...scene.items.filter(({ label, icon, heard }) => (label || icon) && Number.isFinite(heard)).map((item) => ({ item, t: item.heard })),
     ...happens(scene).filter(({ item }) => !item.from).map(({ item, t, comes }) => ({ item: comes ? null : item, t, must: true })),
-    ...scene.items.flatMap(({ acts }) => acts.filter(({ verb }) => /^(?:to|show|hide)$/.test(verb)).flatMap(({ t, verb }) => (verb === "to" ? [t, t + SHOT] : [t]).map((t) => ({ item: null, t, must: true })))),
+    ...scene.items.flatMap(({ acts }) => acts.filter(({ verb }) => /^(?:to|show|hide)$/.test(verb)).flatMap(({ t, verb, long = SHOT }) => (verb === "to" ? [t, t + long] : [t]).map((t) => ({ item: null, t, must: true })))),
   ];
   const looks: Scene["camera"] = [];
   let close = 0;

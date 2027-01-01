@@ -25,6 +25,7 @@ import { misread } from "./facts.ts";
 import { lintSettled } from "./home.ts";
 import { findItem } from "./script.ts";
 import { floorOf } from "./scenes/common.ts";
+import { wayOf } from "./scenes/diagram.ts";
 import { CARRIED, alike, alive, fits } from "./scenes/figure.ts";
 import { texOf } from "./scenes/formula.ts";
 import { thinkOf } from "./scenes/question.ts";
@@ -303,9 +304,6 @@ function lintScene(scene: Scene, plan: Plan, longest: number, problems: Problems
 
 const meet = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
-/** The longest that a way across the stage takes. */
-const WALK = 1.75;
-
 /** When something happens on the boards of those who know something. */
 const turns = (scene: Scene): number[] => (scene.know ? [...scene.items.flatMap(({ cue, clue }) => [cue, clue!.come]), ...replayed(scene).map(({ come }) => come), scene.know.told, scene.know.replay, scene.know.cover, scene.know.open, ...scene.know.named.map(({ t }) => t)] : []);
 /** When something happens in a rule that changes, or in a choice, or to what somebody knows. */
@@ -346,7 +344,7 @@ export function moments(scene: Scene): number[] {
   const turned = scene.dial?.stops.length ? rests(scene).map(({ t }) => t - 0.95) : [];
   // a blow is over in no time, and light takes its time
   const filmed = scene.directions.map(({ verb, t }) => (verb === "shake" ? t - 0.85 : t + 0.5));
-  const all = [...told, ...filmed, ...ends, ...turned, ...middles, ...quiet, ...played, ...photos, ...scene.items.flatMap((x) => x.acts.flatMap((act) => (act.verb === "to" ? [act.t, act.t + WALK] : act.verb === "becomes" ? [act.t - 0.35, act.t + 0.5] : scene.drawing && /^(?:along|draw)$/.test(act.verb) ? [act.t, act.t + WALK] : [act.t]))), ...scene.camera.map((x, i, all) => (scene.drawing ? x.t + 0.4 : scene.kind === "atlas" ? Math.min(x.t + 1.9, (all[i + 1]?.t ?? Infinity) - 1.4) : x.t)), ...(scene.kind === "stage" ? scene.turns : [])].filter(Number.isFinite).map((t) => t + 0.95);
+  const all = [...told, ...filmed, ...ends, ...turned, ...middles, ...quiet, ...played, ...photos, ...scene.items.flatMap((x) => x.acts.flatMap((act) => (act.verb === "to" ? [act.t, act.t + wayOf(act) + 0.05] : act.verb === "becomes" ? [act.t - 0.35, act.t + 0.5] : scene.drawing && /^(?:along|draw)$/.test(act.verb) ? [act.t, act.t + wayOf(act) + 0.05] : [act.t]))), ...scene.camera.map((x, i, all) => (scene.drawing ? x.t + 0.4 : scene.kind === "atlas" ? Math.min(x.t + 1.9, (all[i + 1]?.t ?? Infinity) - 1.4) : x.t)), ...(scene.kind === "stage" ? scene.turns : [])].filter(Number.isFinite).map((t) => t + 0.95);
   return [...new Set([...all, ...(scene.kind === "photos" ? [] : [scene.end - 0.06])].filter((t) => t > scene.start + 0.55 && t < scene.end).map((t) => +t.toFixed(2)))].sort((a, b) => a - b);
 }
 
@@ -521,7 +519,7 @@ function lintScenes(composer: Composer, watch: Watch, problems: Problems): void 
       // a drawing of one's own may call something scenery: a sign by the road need not be read
       const seen = watch.drawn.filter((d) => d.alpha > 0.45 && d.layer !== "scenery" && !d.plain);
       // whoever walks past somebody hides them for a moment, and may
-      const walking = new Set(scene.kind === "stage" ? boxes.flatMap((x, i) => (x.acts.some((act) => act.verb === "to" && t > act.t && t < act.t + WALK) ? [`box ${i + 1}`] : [])) : []);
+      const walking = new Set(scene.kind === "stage" ? boxes.flatMap((x, i) => (x.acts.some((act) => act.verb === "to" && t > act.t && t < act.t + wayOf(act) + 0.05) ? [`box ${i + 1}`] : [])) : []);
       // and so may what flies across a board
       walking.add("moving");
       // what somebody has been given is in their hand from then on, and its name with it

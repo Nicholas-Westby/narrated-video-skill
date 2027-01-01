@@ -1396,7 +1396,11 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
     const [pair] = scene.items.some((x) => x.label && x.label === name) ? [] : takeArrows(name);
     if (scene.kind === "board") {
       const done = pair && !action ? actOn(scene, pair.from, `to ${pair.to}`, line) : actOn(scene, name, action, line, (now) => changeArt(now, action, line, problems, dir));
-      if ("item" in done) return add(done.item, done.verb, done.arg);
+      if ("item" in done) {
+        const { rest, long } = timed(action);
+        if (long !== undefined && done.verb === "to") problems.warn("mark", line, `{${mark}}: "${action.slice(rest.length).trim()}" changes nothing`, "on a board, everything takes the time that one needs to see it");
+        return add(done.item, done.verb, done.arg);
+      }
       problems.error("mark", line, `{${mark}}: ${done.wrong}`, done.fix);
       return "";
     }
@@ -1430,6 +1434,7 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
     let [, verb = "", arg = ""] = /^(\S+)\s*(.*)$/s.exec(action) ?? [];
     let inside: boolean | undefined;
     let side: Item["side"];
+    let lasts: number | undefined;
     const changed = diagram && !item.from ? changeArt(seenAs(item, marks), action, line, problems, dir) : undefined;
     if (changed) return add(item, "swap", changed);
     if (changesArt(action)) {
@@ -1452,7 +1457,16 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
       }
       const went = marks.findLast((mark) => mark.item === item && mark.verb === "to")?.arg ?? "";
       const host = went ? findItem(scene, went) : item.near;
-      ({ item, verb, arg, inside, side } = readDeed(item, action, (name) => findItem(scene, name), /^-?[\d.]/.test(went) ? Number.parseFloat(went) : (host?.at ?? item.at ?? [50])[0]));
+      const read = (text: string) => readDeed(item!, text, (name) => findItem(scene, name), /^-?[\d.]/.test(went) ? Number.parseFloat(went) : (host?.at ?? item!.at ?? [50])[0]);
+      // "to Door in 3 s", "walks slowly to 60": a way takes as long as that
+      const time = timed(action.replace(/^(.*?)\bslowly\s+(?=\S)(.*)$/is, "$1$2 slowly"));
+      const way = time.long === undefined ? undefined : read(time.rest);
+      if (way?.verb === "to" && !(time.long! >= 0.05 && time.long! <= 60)) {
+        problems.error("mark", line, `{${mark}} is no valid move`, "durations from 0.05 to 60 seconds");
+        return "";
+      }
+      if (way?.verb === "to") lasts = time.long;
+      ({ item, verb, arg, inside, side } = lasts ? way! : read(action));
     }
     const acts = `actions: ${[...Object.keys(ACTS), ...(diagram && !item.from && recipeOf(seenAs(item, marks)) ? ["face sad", "art hat=cap"] : [])].join(" ")}`;
     // only a smiley can put on another face; on a raccoon it is a feeling, which belongs into a bubble
@@ -1475,7 +1489,7 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
     // from here on it can be called by both names
     if (verb === "becomes") (item.also ??= []).push(takeIcon(arg)[1]);
     // whoever has a body is met, not entered
-    return add(item, verb || "cue", unquote(arg), { inside: inside && !alive(findItem(scene, arg)?.icon ?? ""), side });
+    return add(item, verb || "cue", unquote(arg), { inside: inside && !alive(findItem(scene, arg)?.icon ?? ""), side, long: lasts });
   });
   return spoken.replace(/\*\*(\S.*?)\*\*/g, "$1").replace(/(^|\s)\*(\S.*?)\*(?=[\s.,;:!?]|$)/g, "$1$2").replace(/`([^`]+)`/g, "$1").replace(/\s+/g, " ").trim();
 }

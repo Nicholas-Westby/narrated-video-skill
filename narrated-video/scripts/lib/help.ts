@@ -29,7 +29,7 @@ const artTopics: Record<string, () => string> = {
   art: () => `One icon, no spaces: :art/spy:  :art/database,face=wink:  :art/film-airship:  :art/icon,name=server,rotate=45:
   At the top: art sam: steampunk head=fox face=happy   then   - :art/sam: Sam at 30
   On a stage, a flow or a board: {Sam: face curious} {Sam: waves} {Sam: looks sad} {Sam: art hat=cap hold=key}
-  Without a name tag, - :art/thief: at 60, somebody goes by the name of the picture: {thief: hop}, lamp thief, {zoom thief}
+  Without a name tag, - :art/thief: at 60, somebody goes by the name of the picture: {thief: to 80 in 3 s}, lamp thief, {zoom thief}
   On a stage or a flow: {Sam: flip} {Sam: flip vertical} {Sam: rotate 90 in 1 s} {Sam: rotate -45 slowly}
   On a stage: {Moon: orbit Earth in 3 s}    Backdrop: bg: :art/starry-night:    Animate it with {phase 90 in 3 s}
   nv help characters, roles, myths, objects, subjects, styles, patterns, arrange (one at a time)

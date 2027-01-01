@@ -148,7 +148,7 @@ describe("short names for pictures", () => {
     const told = (scene: string, mark: string, words: string) => planned(`${scene}\nHere it goes. ${mark} ${words}\n\n## title: The end\n\nIt is over.\n`).problems.filter(({ code }) => /^(?:rush|still)$/.test(code));
     const long = "These words go on and on for quite a while, and whoever looks at the picture would never say that nothing happens in it, because something moves all the time, from the first of them to the very last one.";
     for (const [scene, mark, what] of [
-      [stage, "{Earth: rotate 90 in 20 s}", "Earth: rotate"], [stage, "{:art/moon,seed=2:: orbit Earth in 20 s}", "moon: orbit"], [stage, "{phase 90 in 20 s}", "phase 90"], [`## drawing: A test\n${boat}`, "{boat: by 1400,0 in 20 s}", "boat: by"],
+      [stage, "{Earth: rotate 90 in 20 s}", "Earth: rotate"], [stage, "{:art/moon,seed=2:: orbit Earth in 20 s}", "moon: orbit"], [stage, "{moon: to 20 in 20 s}", "moon: to"], [stage, "{phase 90 in 20 s}", "phase 90"], [`## drawing: A test\n${boat}`, "{boat: by 1400,0 in 20 s}", "boat: by"],
     ]) {
       const short = told(scene, mark, "That was it.");
       assert.deepEqual(short.map(({ code, line }) => [code, line]), [["rush", scene.split("\n").length + 1]], mark);

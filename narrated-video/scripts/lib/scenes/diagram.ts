@@ -201,9 +201,12 @@ function headed(pen: Pen, scene: Scene, nodes: Node[], node: Node, before = 0): 
   return journey(pen, scene, nodes, node).reduce((way, { from: [a], end: [b] }) => (Math.abs(b - a) > 20 ? Math.sign(b - a) : way), before);
 }
 
+/** The longest that a way takes, unless the mark says how long: {Fox: to Door in 3 s}. */
+export const wayOf = ({ long = 1.7 }: Act): number => long;
+
 /** Whether an actor is on stage at a time. */
 export function present(item: Item, t: number): boolean {
-  const last = item.acts.findLast((act) => (act.verb === "show" || act.verb === "hide" || act.inside) && act.t + (act.inside ? 1.7 : 0) <= t);
+  const last = item.acts.findLast((act) => (act.verb === "show" || act.verb === "hide" || act.inside) && act.t + (act.inside ? wayOf(act) : 0) <= t);
   return item.cue <= t && last?.verb !== "hide" && !last?.inside;
 }
 
@@ -264,8 +267,8 @@ function pose(pen: Pen, scene: Scene, nodes: Node[], node: Node, start?: { x: nu
       }
       const way = Math.hypot(end[0] - at[0], end[1] - at[1]);
       const wheels = !whole && !node.card && rolls(item.icon);
-      const long = feet ? Math.min(1.7, Math.max(0.7, way / 620)) : wheels ? Math.min(1.5, Math.max(0.9, way / 800)) : 0.9;
-      const q = pen.p(t, long, feet || wheels ? walking : inOutCubic);
+      const long = act.long ?? (feet ? Math.min(wayOf(act), Math.max(0.7, way / 620)) : wheels ? Math.min(1.5, Math.max(0.9, way / 800)) : 0.9);
+      const q = pen.p(t, long, feet || wheels || act.long ? walking : inOutCubic);
       if (q > 0) [now.moving, now.since] = [q < 1, q < 1 ? t : t + long];
       // looks where it goes, from the start if it goes nowhere before
       const side = Math.abs(end[0] - at[0]) > 20 ? Math.sign(end[0] - at[0]) : 0;
@@ -277,8 +280,8 @@ function pose(pen: Pen, scene: Scene, nodes: Node[], node: Node, start?: { x: nu
       }
       now.x += (end[0] - at[0]) * q;
       now.y += (end[1] - at[1]) * q;
-      // whole steps, so that both feet are together again on arrival
-      const steps = Math.max(2, Math.round(way / 120));
+      // whole steps, so that both feet are together again on arrival; whoever takes their time makes small ones
+      const steps = Math.max(2, Math.round(way / 120), Math.round((act.long ?? 0) * 2.5));
       if (feet && q > 0 && q < 1) {
         now.step = Math.sin(Math.PI * steps * q);
         now.air += Math.abs(now.step) * 9;
@@ -495,7 +498,7 @@ export function handedOver(pen: Pen, scene: Scene, view: View): Set<Item> {
 }
 
 /** When everybody on a stage has come to rest: at first, and after every walk and every arrival. */
-const rests = (scene: Scene, nodes: Node[]): number[] => [scene.start + 0.6, ...nodes.flatMap(({ item }) => [item.cue + 0.6, ...item.acts.filter(({ verb }) => verb === "to" || verb === "show").map(({ t }) => t + 1.8)])].filter((t) => t < scene.end);
+const rests = (scene: Scene, nodes: Node[]): number[] => [scene.start + 0.6, ...nodes.flatMap(({ item }) => [item.cue + 0.6, ...item.acts.filter(({ verb }) => verb === "to" || verb === "show").map((act) => act.t + wayOf(act) + 0.1)])].filter((t) => t < scene.end);
 
 /** What hovers steps aside for whoever walks behind it later on: a face is worth more than an exact place. */
 function clearFaces(pen: Pen, scene: Scene, nodes: Node[]): void {

@@ -172,6 +172,32 @@ Pia has a hat and a key, and Ada has a crown and a rose. {pause 2}
     assert.ok(worker.y > box.y + 40 && Math.abs(worker.x - box.x) < (worker.w + box.w) * 0.6, "below the box, and near it");
     assert.ok(Math.abs(letter.x - worker.x) > (letter.w * 0.9 + worker.w * 0.6) / 2, `letter at ${letter.x}, worker at ${worker.x}`);
   });
+  it("a way takes as long as the mark says", async () => {
+    const film = (deed: string) => staged(`## stage: Here\nbg: street\n- 🦊 Fox at 15\n- 🚪 Door at 85\n- 🎈 Balloon at 45,20\n\n{${deed}} Here it goes, all of the way from here to there, and that takes quite a while, as everybody can see.\n`);
+    /** Where it is some seconds after it has set out, and how long the mark says that it takes. */
+    const way = async (deed: string, after: number[], what = "🦊") => {
+      const { scenes: [{ items }], where, codes } = await film(deed);
+      const act = items.flatMap(({ acts }) => acts)[0];
+      assert.deepEqual(codes.filter((code) => /^(?:mark|rush)$/.test(code)), [], deed);
+      return { long: act.long, x: after.map((t) => where(what, act.t + t)?.x) };
+    };
+    const [usual, slow] = [await way("Fox: to Door", [1, 2, 4.2]), await way("Fox: to Door in 4 s", [1, 2, 4.2])];
+    assert.deepEqual([usual.long, slow.long], [undefined, 4]);
+    assert.ok(Math.abs(usual.x[1]! - usual.x[2]!) < 1 && Math.abs(slow.x[2]! - usual.x[2]!) < 1, "both get there");
+    assert.ok(slow.x[0]! < slow.x[1]! - 200 && slow.x[1]! < slow.x[2]! - 400, `${slow.x}`);
+    const [from] = (await way("Fox: to 15", [1])).x;
+    assert.ok(Math.abs((slow.x[1]! - from!) / (slow.x[2]! - from!) - 0.5) < 0.05, "half of the way in half of the time");
+    // the same with what flies, with other words for it, and until somebody is through the door
+    assert.ok((await way("Balloon: to 80,20 in 4 s", [2], "🎈")).x[0]! < (await way("Balloon: to 80,20", [2], "🎈")).x[0]! - 200);
+    for (const [deed, long] of Object.entries({ "Fox: walks slowly to 60": 4, "Fox: to 60 slowly": 4, "Fox: goes to the left of Door over 3 s": 3, "Fox: leaves in 2.5 seconds": 2.5, "Fox: takes Balloon in 2 s": 2 })) assert.equal((await way(deed, [1])).long, long, deed);
+    assert.deepEqual([await way("Fox: into Door", [3]), await way("Fox: into Door in 4 s", [3])].map(({ x: [x] }) => x === undefined), [true, false]);
+    // nothing of it is lost without a word
+    const said = (kind: string, deed: string) => planned(`## ${kind}\n- 🦊 Fox at 15\n- 🚪 Door at 85\n\nHere it is. {${deed}} And there it goes, all of the way.\n`).problems.filter(({ code }) => code === "mark").map(({ message }) => message);
+    assert.deepEqual(said("stage: Here\nbg: street", "Fox: to 60 in 90 s"), ["{Fox: to 60 in 90 s} is no valid move"]);
+    assert.deepEqual(said("stage: Here\nbg: street", "Fox: hops in 2 s"), ['{Fox: hops in 2 s}: "in 2 s" changes nothing']);
+    const board = planned("## board: Here\n- 📥 To do\n- ✅ Done\n- 🔑 Key in To do\n\nHere is the key. {Key: to Done in 2 s} And now it is done.\n");
+    assert.deepEqual(board.problems.filter(({ code }) => code === "mark").map(({ message }) => message), ['{Key: to Done in 2 s}: "in 2 s" changes nothing']);
+  });
   it("a name that something else covers is told, and what covers it is called by its own name", async () => {
     const covered = async (actors: string, text: string) => {
       const { video, plan } = planned(`---\nvoice: none\n---\n## stage: A\nbg: room\n${actors}\n\n${text}\n`);
