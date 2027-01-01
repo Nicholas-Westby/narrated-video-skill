@@ -112,6 +112,26 @@ export function writeWhole(path: string, data: string | Uint8Array): void {
   }
 }
 
+/** For a file that several nv may change at the same moment: each waits for its turn, so that none undoes what another one has just written. */
+export function inTurn(path: string, change: () => void): void {
+  const turn = `${path}.turn`;
+  mkdirSync(dirname(path), { recursive: true });
+  // a change takes milliseconds: what is still there after two seconds was left behind by one that was stopped
+  for (const end = Date.now() + 2000; Date.now() < end; ) {
+    try {
+      mkdirSync(turn);
+      break;
+    } catch {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+  try {
+    change();
+  } finally {
+    rmSync(turn, { recursive: true, force: true });
+  }
+}
+
 const requireFromHome = createRequire(join(HOME, "package.json"));
 
 /** Load an npm package that `nv setup` installed under HOME. */

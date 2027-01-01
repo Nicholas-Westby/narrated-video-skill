@@ -145,6 +145,10 @@ describe("a drawing as the home", drawing, () => {
     const drop = where("Drop", last.start + 2)!;
     assert.deepEqual([drop.x, drop.y].map((x) => Math.round(x / 20) * 20), [600, 300]);
     assert.ok(where("Hot water", last.start + 2) && !where("Drop", last.end - 0.1));
+    // also when it was still on its way
+    const slow = await staged(FILM.replace("to 600,300}", "to 600,300 in 30 s}"));
+    const [soon, later] = [2, 3].map((t) => slow.where("Drop", slow.scenes.at(-1)!.start + t)!);
+    assert.deepEqual([soon.x, soon.y, later.x, later.y].map(Math.round), [drop.x, drop.y, drop.x, drop.y].map(Math.round));
     assert.equal(last.drawing, scenes[0].drawing);
   });
   it("begins at what was looked at last, and shows all of it again", async () => {

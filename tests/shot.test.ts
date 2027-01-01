@@ -5,11 +5,12 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync,
 import { type Server, createServer } from "node:http";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { pathToFileURL } from "node:url";
 import { findBrowser } from "../narrated-video/scripts/lib/browser.ts";
 import { createSurface, loadPictureFile } from "../narrated-video/scripts/lib/canvas.ts";
 import { ffmpegPath } from "../narrated-video/scripts/lib/ffmpeg.ts";
 import type { ShotInfo } from "../narrated-video/scripts/lib/shotinfo.ts";
-import { ROOT, commands, ready, temporary } from "./tools.ts";
+import { ROOT, SKILL, commands, ready, temporary } from "./tools.ts";
 
 /** A port that nobody uses, below those that a system hands out by itself: the browsers in these tests listen on some, too. */
 async function free(): Promise<number> {
@@ -123,6 +124,19 @@ describe("what is private on a page", ready && findBrowser() ? {} : { skip: "nee
     assert.deepEqual([...new Set(found.map(({ y }) => Math.floor(y / 40) * 40))], [0, 40, 80, 120], "all but the frame and what a component keeps to itself");
     assert.equal((findAll(info, ".who") as unknown[]).length, 1);
   });
+});
+
+it("what several commands note in the same file at the same moment is all there", async () => {
+  const file = join(temporary(), "known.json");
+  const code = `const { inTurn, readJson, writeWhole } = await import(process.argv[1]);
+    for (let i = 0; i < 30; i++) inTurn(process.argv[2], () => writeWhole(process.argv[2], JSON.stringify({ ...readJson(process.argv[2]), [process.argv[3] + i]: i })));`;
+  const noted = (who: string) => new Promise((done) => spawn(process.execPath, ["--input-type=module", "-e", code, pathToFileURL(join(SKILL, "scripts/lib/paths.ts")).href, file, who], { stdio: "inherit", windowsHide: true }).on("close", done));
+  assert.deepEqual(await Promise.all(["a", "b", "c"].map(noted)), [0, 0, 0]);
+  assert.equal(Object.keys(JSON.parse(readFileSync(file, "utf8"))).length, 90);
+  // one that was stopped in the middle does not keep the others out for ever
+  mkdirSync(`${file}.turn`);
+  assert.equal(await noted("d"), 0);
+  assert.deepEqual([Object.keys(JSON.parse(readFileSync(file, "utf8"))).length, existsSync(`${file}.turn`)], [120, false]);
 });
 
 describe("pictures of a web page", ready && findBrowser() ? {} : { skip: "needs a browser, and nv setup" }, () => {

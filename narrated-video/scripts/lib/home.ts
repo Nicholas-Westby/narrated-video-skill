@@ -104,7 +104,7 @@ export function resume(scene: Scene, all: Scene[]): void {
   for (const item of scene.items) {
     if (!item.was) continue;
     if (isBack(scene, item) && Number.isFinite(item.was.cue)) item.cue = first;
-    const before = past.flatMap(({ item: whose, act }, n) => (whose === item ? [{ ...act, t: then(n) }] : []));
+    const before = past.flatMap(({ item: whose, act }, n) => (whose === item ? [{ ...act, t: then(n), ...(act.long && { long: Math.min(act.long, AGO) }) }] : []));
     // a part that was there from the start is there, whatever brings it in once more
     if (scene.kind === "drawing" && !before.some(({ verb }) => /^(?:show|draw|comes|hide|becomes)$/.test(verb)) && item.acts.some(({ verb }) => /^(?:show|draw|comes)$/.test(verb)) && !waits(item.was)) before.unshift({ verb: "show", arg: "", t: first, line: item.line });
     item.acts = [...before, ...item.acts];

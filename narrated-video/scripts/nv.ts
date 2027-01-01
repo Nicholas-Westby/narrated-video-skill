@@ -23,7 +23,7 @@ import { Log } from "./lib/log.ts";
 import { tracksIn } from "./lib/music.ts";
 import { clock } from "./lib/numbers.ts";
 import { freeMemory } from "./lib/memory.ts";
-import { UserError, readJson, writeWhole } from "./lib/paths.ts";
+import { UserError, inTurn, readJson, writeWhole } from "./lib/paths.ts";
 import type { Drawn } from "./lib/pen.ts";
 import { type Problem, Problems } from "./lib/problems.ts";
 import { type Piece, engineKey, piecesOf, prune } from "./lib/pieces.ts";
@@ -552,8 +552,8 @@ async function shot(args: string[], options: TakeOptions, film = false): Promise
   }
   mkdirSync(dirname(store), { recursive: true });
   if (!existsSync(join(dirname(store), ".gitignore"))) writeFileSync(join(dirname(store), ".gitignore"), "*\n");
-  // another nv may have written there meanwhile
-  writeWhole(store, JSON.stringify({ ...readJson<typeof known>(store), ...taken }, null, 1));
+  // another nv may have written there meanwhile, or is about to
+  inTurn(store, () => writeWhole(store, JSON.stringify({ ...readJson<typeof known>(store), ...taken }, null, 1)));
 }
 
 const OPTIONS = {

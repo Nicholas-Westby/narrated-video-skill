@@ -522,6 +522,7 @@ inRow
 insertText
 inStep
 Int32Array
+inTurn
 inView
 iOS
 iPhone
