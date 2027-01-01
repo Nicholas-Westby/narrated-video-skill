@@ -1,6 +1,7 @@
 // Where viewers would ask or object now, and the film gets to it later: {later: SQL Server | moving from CSV to SQL Server} writes at that word, on a
 // slip at the upper edge, when that will be. {aside: Excel can read it, too} is a slip without a time, for what a few words settle at once. This file
 // reads such marks and finds what they lead to; overlay.ts draws the slip, and on the page it can be clicked.
+import { finds } from "./loose.ts";
 import { ends, touched } from "./match.ts";
 import { minutes } from "./numbers.ts";
 import type { Problems } from "./problems.ts";
@@ -21,7 +22,7 @@ const saidIn = ({ prose }: Scene) => plain(prose.join(" ").replace(/\{[^{}]*\}/g
 
 /** Reads such a mark. */
 export function slipIn(mark: string): Omit<Direction, "t"> | { wrong: string; fix: string } | undefined {
-  const [, ahead, , what] = /^(?:(later|(?:answer(?:ed)?|comes?|coming|see|more)\s+(?:later|up)|ahead|anticipat(?:e|ion)|spoiler)|(aside|by the way|btw|fyi))\b\s*:?\s*(.*)$/i.exec(mark) ?? [];
+  const [, ahead, , what] = finds(/^(?:(later|(?:answer(?:ed)?|comes?|coming|see|more)\s+(?:later|up)|ahead|anticipat(?:e|ion)|spoiler)|(aside|by the way|btw|fyi))\b\s*:?\s*(.*)$/i, mark);
   if (what === undefined) return undefined;
   const [first = "", ...more] = what.split(/\s*\|\s*/).map((part) => part.trim());
   if (!ahead) return first ? { verb: "later", items: [], says: [[first, ...more].filter(Boolean).join(": "), ""], leads: {} } : { wrong: "what does it say?", fix: "{aside: Excel can read it, too}: up to 8 words that settle it" };

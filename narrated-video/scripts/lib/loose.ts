@@ -38,6 +38,10 @@ export function masked<T>(text: string, read: (text: string, back: (text: string
   };
   return whole(read(text.replace(SHOWN, () => String.fromCharCode(0xfdd0 + next++)), back)) as T;
 }
+/** What a pattern finds in a text that may name somebody by such a picture. */
+export const finds = (pattern: RegExp, text: string): (string | undefined)[] => masked(text, (text) => [...(pattern.exec(text) ?? [])]);
+/** The names in "Ana, :art/fox,hat=cap: and Ben". */
+export const listed = (text: string, between = /\s*(?:,|&|\+|\band\b)\s*/i): string[] => masked(text, (text) => text.split(between).filter(Boolean));
 export const unquote = (text: string): string => text.replace(/^["'“](.*)["'”]$/s, "$1");
 
 /** Other words for the same, from the words that each one stands for. */
@@ -144,16 +148,18 @@ export const isDeed = (word: string): boolean => DOES.has(word) || FEELS.has(wor
 
 /** "Sam: hop" -> ["Sam", "hop"]. A name may have a colon of its own: "user:42". */
 export function splitMark(mark: string, items: Item[]): [name: string, action: string] {
-  let at = mark.indexOf(":", mark.length - takeIcon(mark)[1].length);
-  for (const { label } of items) {
-    const start = label.includes(":") ? mark.toLowerCase().indexOf(label.toLowerCase()) : -1;
-    if (start >= 0 && at >= start && at < start + label.length) at = mark.indexOf(":", start + label.length);
-  }
-  return at < 0 ? [mark, ""] : [mark.slice(0, at).trim(), mark.slice(at + 1).trim()];
+  return masked(mark, (mark) => {
+    let at = mark.indexOf(":");
+    for (const { label } of items) {
+      const start = label.includes(":") ? mark.toLowerCase().indexOf(label.toLowerCase()) : -1;
+      if (start >= 0 && at >= start && at < start + label.length) at = mark.indexOf(":", start + label.length);
+    }
+    return at < 0 ? [mark, ""] : [mark.slice(0, at).trim(), mark.slice(at + 1).trim()];
+  });
 }
 /** "move Sam to Door" and "Sam moves to Door" in the order of "Sam: moves to Door". */
 export function inOrder(name: string, action: string, items: Item[], deed: (word: string) => boolean): [name: string, action: string] {
-  const labels = items.map((item) => (item.label || item.icon).toLowerCase()).filter(Boolean).sort((a, b) => b.length - a.length);
+  const labels = items.flatMap(({ label, art = "", icon }) => (label ? [label] : [art, art.replaceAll("-", " "), icon])).filter(Boolean).map((name) => name.toLowerCase()).sort((a, b) => b.length - a.length);
   /** The longest name that the text begins with, and what follows it. */
   const begins = (text: string): [string, string] | undefined => {
     const bare = text.replace(/^(?:the|an?)\s+/i, "");

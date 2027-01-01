@@ -236,7 +236,7 @@ export function reading(parts: string[], words: Word[], from: number, to: number
 }
 
 /** What messages call an item. */
-export const nameOf = (item: Item): string => item.label || item.icon || item.target || (item.from && item.to ? `${nameOf(item.from)} -> ${nameOf(item.to)}` : "item");
+export const nameOf = (item: Item): string => item.label || item.art || item.icon || item.target || (item.from && item.to ? `${nameOf(item.from)} -> ${nameOf(item.to)}` : "item");
 
 /** All that somebody can read on an item. */
 export const written = (item: Item): string => [item.label, item.detail, item.left?.label, item.right?.label, ...(item.cells ?? []).map(({ label }) => label)].filter(Boolean).join(" ");

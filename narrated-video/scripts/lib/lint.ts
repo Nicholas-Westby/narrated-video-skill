@@ -274,7 +274,7 @@ function lintScene(scene: Scene, plan: Plan, longest: number, problems: Problems
       // on a table it is in its place
       if (!people.length || scene.items.some((other) => other !== item && !alive(other.icon) && !other.on && other.at && Number.isNaN(other.at[1]) && Math.abs(other.at[0] - x) < 9)) continue;
       const owner = people.find((one) => one.label && item.label.toLowerCase().startsWith(one.label.toLowerCase())) ?? people.reduce((a, b) => (Math.abs((b.at?.[0] ?? 50) - x) < Math.abs((a.at?.[0] ?? 50) - x) ? b : a));
-      problems.warn("float", item.line, `${quote(name(item))} hangs in the air`, `put it into a hand: - ${item.icon} ${item.label} on ${owner.label || owner.icon}${item.hidden ? " hidden" : ""}`);
+      problems.warn("float", item.line, `${quote(name(item))} hangs in the air`, `put it into a hand: - ${[shortArt(item.icon), item.label, "on", name(owner), item.hidden && "hidden"].filter(Boolean).join(" ")}`);
       break;
     }
   }
@@ -508,7 +508,10 @@ function lintScenes(composer: Composer, watch: Watch, problems: Problems): void 
     doubts.delete(scene);
     const boxes = scene.items.filter((x) => !x.from);
     /** A picture by the name that the script gives it. */
-    const called = (d: Drawn) => (d.text.startsWith(":art/") && /^(?:stage|flow)$/.test(scene.kind) && boxes[Number(/^box (\d+)$/.exec(d.layer)?.[1]) - 1]?.label) || shortArt(d.text);
+    const called = (d: Drawn) => {
+      const box = d.text.startsWith(":art/") && /^(?:stage|flow)$/.test(scene.kind) ? boxes[Number(/^box (\d+)$/.exec(d.layer)?.[1]) - 1] : undefined;
+      return shortArt(box ? name(box) : d.text);
+    };
     const seenAt = new Map<number, Uint8ClampedArray>();
     prints.set(scene, seenAt);
     /** Words of which it has been told that they lie on something, or something on them. */

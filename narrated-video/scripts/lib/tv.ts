@@ -1,6 +1,6 @@
 // What television does besides filming: it lets an audience laugh, plays a few notes when the story turns, and writes on the picture. Marks such as
 // {laugh}, {sting: doom} or {name: Ana Lee | Night cook} are read here; studio.ts and overlay.ts are what they ask for.
-import { soundOf } from "./loose.ts";
+import { finds, listed, soundOf } from "./loose.ts";
 import { AUDIENCE, MACHINES, STINGS, type Shape } from "./studio.ts";
 import type { Direction, Item, Scene } from "./types.ts";
 
@@ -54,9 +54,9 @@ function secondsIn(text: string): number {
  *  0 `seconds`. */
 export function writtenBy(scene: Scene, mark: string, find: (scene: Scene, name: string) => Item | undefined, names: string): Omit<Direction, "t"> | Wrong | undefined {
   // {freeze frame Cook} and {slow motion 3} begin with two words, {time and place: ...} with three
-  const read = [3, 2, 1].map((n) => new RegExp(`^((?:[a-z-]+\\s+){${n - 1}}[a-z-]+)(?:\\s*:\\s*|\\s+|(?=\\|)|$)(.*)$`, "i").exec(mark)).find((found) => found && WRITTEN.some(([test]) => test.test(found[1].toLowerCase())));
+  const read = [3, 2, 1].map((n) => finds(new RegExp(`^((?:[a-z-]+\\s+){${n - 1}}[a-z-]+)(?:\\s*:\\s*|\\s+|(?=\\|)|$)(.*)$`, "i"), mark)).find(([, key]) => key && WRITTEN.some(([test]) => test.test(key.toLowerCase())));
   if (!read) return undefined;
-  const [key, what] = [read[1].toLowerCase(), read[2].trim()];
+  const [key, what] = [read[1]!.toLowerCase(), read[2]!.trim()];
   const verb = WRITTEN.find(([test]) => test.test(key))![1];
   const says = what.split(/\s*\|\s*/).map((part) => part.trim());
   const ends = OFF.test(what) || key === "unfreeze";
@@ -82,11 +82,11 @@ export function writtenBy(scene: Scene, mark: string, find: (scene: Scene, name:
     return seconds > 0 && seconds <= 5999 ? { verb, items: [], seconds } : { wrong: "from what does it count down?", fix: "{timer 30}, {timer 2 min} or {timer 1:30}" };
   }
   if (verb === "score") {
-    const rows = what.split(/\s*[,|]\s*/).map((row) => /^(.*?)\s*:?\s*([-+]?[\d.,]+\s*%?)$/.exec(row));
+    const rows = listed(what, /\s*[,|]\s*/).map((row) => /^(.*?)\s*:?\s*([-+]?[\d.,]+\s*%?)$/.exec(row));
     return rows.length <= 4 && rows.every((row) => row?.[1]) ? { verb, items: [], says: rows.flatMap((row) => [row![1], row![2]]) } : { wrong: "who has how many points?", fix: "{score: Ana 2, Ben 1}, for up to four" };
   }
   if (verb === "message") {
-    const [who, text] = says.length > 1 ? [says[0], says.slice(1).join(" ")] : (/^([^:]{1,24}):\s+(.+)$/.exec(what)?.slice(1) ?? ["", what]);
+    const [who = "", text = what] = says.length > 1 ? [says[0], says.slice(1).join(" ")] : finds(/^([^:]{1,24}):\s+(.+)$/, what).slice(1);
     return text ? { verb, items: [], says: [who, text] } : { wrong: "what does it say?", fix: "{message: Ben | Where are you?}, and {message: me | On my way}" };
   }
   const parts = says.filter(Boolean);

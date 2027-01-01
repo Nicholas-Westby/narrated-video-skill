@@ -125,6 +125,7 @@ backHair
 baseMs
 bB
 beginPath
+beginsWithName
 betweenParagraphs
 bezierCurveTo
 BigInt
@@ -575,6 +576,7 @@ isDeed
 isDiagram
 isDim
 isDirectory
+isDrawnAs
 isFace
 isFile
 isFinite

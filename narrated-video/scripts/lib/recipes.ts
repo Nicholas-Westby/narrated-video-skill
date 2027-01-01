@@ -14,7 +14,7 @@ import { objectGroups } from "./objects.ts";
 import { patternGroups } from "./patterns.ts";
 import { type Problems, nearest } from "./problems.ts";
 import { hairColors, palettes, tones } from "./swatches.ts";
-import type { Item, Mark } from "./types.ts";
+import type { Item, Mark, Scene } from "./types.ts";
 
 type Options = Record<string, string>;
 export interface Recipe { subject: string; o: Options }
@@ -135,6 +135,8 @@ function revise(base: Recipe, pairs: string[], line: number, problems: Problems,
 /** art sam: person hair=bob  /  art guest: sam face=wink  /  :art/guest,hat=cap: */
 export class Recipes {
   private aliases = new Map<string, Recipe>();
+  /** What a picture is called in the line that shows it: once it is written out, nobody can tell. */
+  private called = new Map<string, string>();
   private problems: Problems;
   private dir: string;
   constructor(dir: string, problems: Problems) {
@@ -169,8 +171,14 @@ export class Recipes {
         this.problems.error("art", line, `unfinished picture ${all}`, "no spaces, close with a colon   :art/apple,face=smile:");
         return all;
       }
-      return artName(this.read(body.split(","), line));
+      const picture = artName(this.read(body.split(","), line));
+      this.called.set(`${line} ${picture}`, body.split(",")[0]);
+      return picture;
     });
+  }
+  /** Gives everybody in a scene the name of their picture, too. */
+  name({ items }: Pick<Scene, "items">): void {
+    for (const item of items) if (item.icon) item.art ??= this.called.get(`${item.line} ${item.icon}`);
   }
 }
 

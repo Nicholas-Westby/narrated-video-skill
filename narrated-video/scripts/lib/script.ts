@@ -9,7 +9,7 @@ import { probe } from "./clips.ts";
 import { SOUND_NAMES } from "./effects.ts";
 import { factsOf } from "./facts.ts";
 import { ACTS, COMMON, KINDS, MOVES, SAME_SETTING, SAME_WORD, SETTINGS, SIZES, VALUES, VERBS, sizeOf } from "./kinds.ts";
-import { ARROW, IDLE, annotationOf, codeLine, findIcon, inOrder, isCalled, isDeed, leftover, lengthOf, masked, readDeed, soundOf, splitMark, takeArrows, takeCommands, takeCount, takeFigure, takeHost, takeIcon, takeLegs, takePair, takePlace, takeSides, takeTime, takeTurn, takeValue, unquote } from "./loose.ts";
+import { ARROW, IDLE, annotationOf, codeLine, findIcon, finds, inOrder, isCalled, isDeed, leftover, lengthOf, listed, masked, readDeed, soundOf, splitMark, takeArrows, takeCommands, takeCount, takeFigure, takeHost, takeIcon, takeLegs, takePair, takePlace, takeSides, takeTime, takeTurn, takeValue, unquote } from "./loose.ts";
 import { soundFile } from "./made.ts";
 import { playIn } from "./tv.ts";
 import { nameOf } from "./match.ts";
@@ -354,7 +354,10 @@ export function parse(file: string, source: string, problems: Problems, given: {
     before.set(one.scene, from + lettersIn(one.text));
   }
   for (const s of scenes) {
+    art.name(s);
     finish(s, problems, dir, scenes);
+    // the ends of an arrow, and what is on a board
+    art.name(s);
     for (const { text, line, who } of raw.filter((r) => r.scene === s)) {
       // from here on it is somebody else's voice
       const turn = who === (s.who.at(-1) ?? "") ? "" : `{cue:m${marks.push({ scene: s.index, item: null, verb: "speaks", arg: who, line }) - 1}}`;
@@ -785,6 +788,9 @@ function fileNames(path: string): string[] {
   return [path, file, file.replace(/\.\w+$/, "").replace(/[_-]+/g, " ")];
 }
 
+/** Whether this is somebody without a name tag, whose picture is called so: "the red fox" is "- :art/red-fox: at 30". */
+const isDrawnAs = ({ label, art }: Item, name: string) => !label && Boolean(art) && art === name.toLowerCase().trim().replace(/^(?:the|an?)\s+/, "").replace(/\s+/g, "-");
+
 /** All that a name can mean: those with this very label, or else with one that shares its words. More than one only if it
  *  fits them equally well, "Disk" for example "Disk space" and "Disk speed". */
 export function itemsCalled(scene: Scene, name: string, among = scene.items): Item[] {
@@ -822,9 +828,15 @@ export function itemsCalled(scene: Scene, name: string, among = scene.items): It
       if (found.length) return found.filter((item, i) => found.findIndex((other) => plain(other.label) === plain(item.label)) === i);
     }
   }
-  const [icon] = takeIcon(name);
-  return icon ? among.filter((item) => item.icon === icon).slice(0, 1) : [];
+  // "to the 🌙". Somebody else with the same picture is not the one who is meant: "🧑 Ben" is not "🧑 Ana", and "🌙, 🦊" are two
+  const [icon, rest] = takeIcon(name.replace(/^(?:(?:in|on)?to|on|in|at)\s+/i, "").replace(/^(?:the|an?)\s+/i, ""));
+  if (icon) return /^(?:[,&+|]|->|and\b)/i.test(rest) ? [] : among.filter((item) => item.icon === icon && !(rest && item.label)).slice(0, 1);
+  const drawn = among.filter((item) => isDrawnAs(item, rest));
+  return drawn.filter((item, i) => drawn.findIndex((other) => other.icon === item.icon) === i);
 }
+/** Whether a mark begins with the name of something in the scene. That of a mere picture does not count if it may be a word for films: {rain} is rain,
+ *  whatever else is there, but {split-face: hop} splits nothing. */
+const beginsWithName = (scene: Scene, mark: string) => itemsCalled(scene, mark.split(/[\s:]/)[0]).some(({ label, target, art }) => label || target || art?.includes("-"));
 /** The item that `name` means, if there is just one. */
 export function findItem(scene: Scene, name: string, among = scene.items): Item | undefined {
   const found = itemsCalled(scene, name, among);
@@ -839,7 +851,7 @@ function settle(scene: Scene, nodes: Item[], problems: Problems): void {
       if (item.near || item.was) continue;
       const found = takeHost(item.label, (name) => {
         const [icon, label] = takeIcon(name);
-        return nodes.find((x) => x !== item && (label ? isCalled(x.label, label) : Boolean(icon) && x.icon === icon));
+        return nodes.find((x) => x !== item && (label ? isCalled(x.label, label) || isDrawnAs(x, label) : Boolean(icon) && x.icon === icon));
       }, Boolean(item.at));
       if (!found) continue;
       const hosts = [found.near];
@@ -1221,7 +1233,7 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
   const spoken = linked.replace(/\{(?!cue:m\d+\})([^{}]*)\}/g, (_, inner: string, place: number) => {
     const mark = inner.trim().replaceAll("\uE000", "{").replaceAll("\uE001", "}");
     const called = scene.items.some((item) => item.label.toLowerCase().startsWith(mark.toLowerCase()));
-    const yours = called ? undefined : TURN.exec(mark)?.[1];
+    const yours = called ? undefined : finds(TURN, mark)[1];
     if (yours !== undefined) {
       const [, digits, label = ""] = /^(\d*\.?\d+)\s*(?:s|secs?|seconds?)?\s*(?:$|[:|,]\s*(.*)$)/i.exec(yours) ?? ["", "6", yours];
       const long = Number(digits);
@@ -1274,7 +1286,7 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
       return "";
     }
     if (!called && /^(?:poster|thumbnail)$/i.test(mark)) return add(null, "poster", "");
-    const played = called || itemsCalled(scene, mark.split(/[\s:]/)[0]).length ? undefined : playIn(mark);
+    const played = called || beginsWithName(scene, mark) ? undefined : playIn(mark);
     if (played && "wrong" in played) {
       problems.error("mark", line, `{${mark}}: ${played.wrong}`, played.fix);
       return "";
@@ -1283,8 +1295,8 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
     if (played) return `${add(null, "sound", JSON.stringify([played.name, null, 0]))} {pause:${played.wait}}`;
     // a stop of the dial
     if (stopOf(scene, mark) >= 0) return add(null, "dial", String(stopOf(scene, mark)));
-    const shot = called ? undefined : cutIn(mark);
-    const zoom = shot ? [mark, shot.whom] : /^zoom\b\s*:?\s*(.*)$/i.exec(mark) ?? (/^zoom(?:\s+(?:in|on|to))?$/i.test(action) ? [mark, name] : null);
+    const shot = called ? undefined : masked(mark, cutIn);
+    const zoom = shot?.whom ?? finds(/^zoom\b\s*:?\s*(.*)$/i, mark)[1] ?? (/^zoom(?:\s+(?:in|on|to))?$/i.test(action) ? name : undefined);
     if ((scene.kind === "question" || scene.choice) && /^(?:the\s+)?(?:answer|solution|reveal)\b/i.test(mark)) return add(null, "answer", "");
     if (scene.edit) {
       if (/^(?:edit|correct|correction|fix|strike|pen|pencil)$/i.test(mark)) return add(null, "edit", "");
@@ -1326,26 +1338,27 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
       if (item === undefined) problems.error("mark", line, `{${mark}}: nobody is called "${only}"`, `groups here: ${[...new Set(scene.items.map(({ label }) => label))].join(", ")}`);
       return add(item ?? null, "zoom", "");
     }
-    const known = () => `items here: ${scene.items.map((x) => (x.verb === "term" ? x.target : x.label || x.target) || "arrow").join(", ") || "none"}`;
+    const known = () => `items here: ${scene.items.map((x) => (x.verb === "term" ? x.target : x.label || x.target) || nameOf(x)).join(", ") || "none"}`;
     /** What is wrong with a name that means no item. */
     const doubt = (name: string) => {
       const several = itemsCalled(scene, name);
-      return several.length > 1 ? `{${mark}} can mean ${several.map(nameOf).join(" or ")}` : `{${mark}} names no item`;
+      // two pictures may have the same name, but never the same number
+      return several.length > 1 ? `{${mark}} can mean ${several.map((item) => (item.art && !item.label ? `#${scene.items.indexOf(item) + 1}` : nameOf(item))).join(" or ")}` : `{${mark}} names no item`;
     };
-    if (zoom) {
+    if (zoom !== undefined) {
       // {zoom Browser, Cache}: both of them, unless that is the name of one
-      const named = scene.items.some(({ label }) => label.toLowerCase() === zoom[1].trim().toLowerCase());
-      const all = named ? [] : zoom[1].split(/\s*(?:,|&|\+|->|\band\b)\s*/i).filter(Boolean).map((one) => findItem(scene, one));
-      const item = /^(out)?$/i.test(zoom[1]) ? null : findItem(scene, zoom[1]);
+      const named = scene.items.some(({ label }) => label.toLowerCase() === zoom.trim().toLowerCase());
+      const all = named ? [] : listed(zoom, /\s*(?:,|&|\+|->|\band\b)\s*/i).map((one) => findItem(scene, one));
+      const item = /^(out)?$/i.test(zoom) ? null : findItem(scene, zoom);
       const how = shot && { how: shot.how };
       if (all.length > 1 && !all.includes(undefined)) return add(all[0]!, "zoom", "", { also: all.slice(1) as Item[], ...how });
-      if (item === undefined && scene.kind === "atlas" && typeof wantedView(scene, zoom[1]) !== "string") return add(null, "zoom", zoom[1]);
-      if (item === undefined) problems.error("mark", line, doubt(zoom[1]), known());
+      if (item === undefined && scene.kind === "atlas" && typeof wantedView(scene, zoom) !== "string") return add(null, "zoom", zoom);
+      if (item === undefined) problems.error("mark", line, doubt(zoom), known());
       return add(item ?? null, "zoom", "", how);
     }
     if (/^next$/i.test(mark)) return add(null, "next", "");
     // whatever has the name of an item means that
-    const direction = called || itemsCalled(scene, mark.split(/[\s:]/)[0]).length ? undefined : readDirection(scene, mark, findItem);
+    const direction = called || beginsWithName(scene, mark) ? undefined : readDirection(scene, mark, findItem);
     if (direction && "wrong" in direction) {
       problems.error("mark", line, `{${mark}}: ${direction.wrong}`, direction.fix);
       return "";

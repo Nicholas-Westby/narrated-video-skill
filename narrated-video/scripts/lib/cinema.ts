@@ -3,6 +3,7 @@
 import { readCamera, suits, wayOf } from "./camera.ts";
 import type { Problems } from "./problems.ts";
 import { slipIn } from "./later.ts";
+import { finds, listed } from "./loose.ts";
 import { writtenBy } from "./tv.ts";
 import type { Direction, Item, Light, Overlay, Scene, Turn } from "./types.ts";
 
@@ -29,7 +30,7 @@ const LIGHT = `${list(TONES)}; also: on Cook (a beam of light), night, lamp Wind
 /** `light: night, on Cook, lamp Candle`, with the names as they are written. */
 export function readLight(text: string): { tone: Light["tone"]; on: string[]; lamps: string[] } | Wrong {
   const light = { tone: "" as Light["tone"], on: [] as string[], lamps: [] as string[] };
-  for (const part of text.split(/\s*(?:,|\+|\bwith\b)\s*/i).filter(Boolean)) {
+  for (const part of listed(text, /\s*(?:,|\+|\bwith\b)\s*/i)) {
     const [, lamp] = /^(?:an?\s+|the\s+)?(?:lamp|glow|lit by|light from)\s+(?:(?:at|on|in|of|from)\s+)?(?:the\s+)?(.+)$/i.exec(part) ?? [];
     const [, whom] = /^(?:(?:an?\s+|the\s+)?(?:spot(?:light)?|beam|light)\s+)?on\s+(?:the\s+)?(.+)$/i.exec(part) ?? /^spot(?:light)?\s+(?:the\s+)?(.+)$/i.exec(part) ?? [];
     const tone = meant(TONES, part.replace(/^(?:at|in|by)\s+(?:the\s+)?/i, "")) as Light["tone"] | undefined;
@@ -77,49 +78,52 @@ export function readEnter(text: string): { way: Turn["way"]; side?: Turn["side"]
 
 type Find = (scene: Scene, name: string) => Item | undefined;
 /** The names that something can have here. */
-export const namesIn = ({ items }: Scene): string => [...new Set(items.map(({ label, target }) => label || target || "").filter(Boolean))].slice(0, 8).join(", ") || "none here";
+export const namesIn = ({ items }: Scene): string => [...new Set(items.map(({ label, target, art, icon }) => label || target || art || icon).filter(Boolean))].slice(0, 8).join(", ") || "none here";
 
 /** What is lit, by name. */
 function lightFor(scene: Scene, read: Exclude<ReturnType<typeof readLight>, Wrong>, find: Find): Light | Wrong {
-  const found = (names: string[]) => names.map((name) => find(scene, name));
+  const missing: string[] = [];
+  // "on Cook and Guest" are two, unless somebody is called so
+  const found = (names: string[]) => names.flatMap((name) => (find(scene, name) ? [name] : listed(name))).flatMap((name) => find(scene, name) ?? (missing.push(name), []));
   const [on, lamps] = [found(read.on), found(read.lamps)];
-  const missing = [...read.on, ...read.lamps].find((_, i) => ![...on, ...lamps][i]);
-  return missing ? { wrong: `nothing is called "${missing}"`, fix: `items here: ${namesIn(scene)}` } : { tone: read.tone, on: on as Item[], lamps: lamps as Item[] };
+  return missing.length ? { wrong: `nothing is called "${missing[0]}"`, fix: `items here: ${namesIn(scene)}` } : { tone: read.tone, on, lamps };
 }
 
 /** What a mark asks of those who film, if it does: {focus Cook}, {shake}, {light: night} or {night}, {weather: rain} or {rain}. */
 export function readDirection(scene: Scene, mark: string, find: Find): Omit<Direction, "t"> | Wrong | undefined {
-  const [, whom] = /^(?:rack\s+)?focus\b\s*:?\s*(?:on\s+(?:the\s+)?|the\s+)?(.*)$/i.exec(mark) ?? [];
+  const [, whom] = finds(/^(?:rack\s+)?focus\b\s*:?\s*(?:on\s+(?:the\s+)?|the\s+)?(.*)$/i, mark);
   if (whom !== undefined) {
     if (/^(?:off|out|none|all|everything|everybody|end)?$/i.test(whom)) return { verb: "focus", items: [] };
     const whole = find(scene, whom);
-    const items = whole ? [whole] : whom.split(/\s*(?:,|&|\+|\band\b)\s*/i).filter(Boolean).map((name) => find(scene, name));
+    const items = whole ? [whole] : listed(whom).map((name) => find(scene, name));
     return items.includes(undefined) || !items.length ? { wrong: `nothing is called "${whom}"`, fix: `items here: ${namesIn(scene)}` } : { verb: "focus", items: items as Item[] };
   }
   const written = slipIn(mark) ?? writtenBy(scene, mark, find, namesIn(scene));
   if (written) return written;
-  const [, beside] = /^(?:split(?:[- ]?screen)?|side by side)\b\s*:?\s*(.*)$/i.exec(mark) ?? [];
+  const [, beside] = finds(/^(?:split(?:[- ]?screen)?|side by side)\b\s*:?\s*(.*)$/i, mark);
   if (beside !== undefined) {
     if (/^(?:off|out|none|end|back|over)$/i.test(beside)) return { verb: "split", items: [] };
     if (!/^(?:stage|drawing|flow|board)$/.test(scene.kind)) return { wrong: "there is nobody here to be seen side by side", fix: "split screens are for a stage, a drawing, a flow or a board" };
-    const names = beside.split(/\s*(?:,|&|\+|\||\band\b)\s*/i).filter(Boolean);
+    const names = listed(beside, /\s*(?:,|&|\+|\||\band\b)\s*/i);
     const items = names.map((name) => find(scene, name));
     if (items.includes(undefined)) return { wrong: `nothing is called "${names[items.indexOf(undefined)]}"`, fix: `items here: ${namesIn(scene)}` };
     return items.length > 1 && items.length < 5 ? { verb: "split", items: items as Item[] } : { wrong: "a split screen shows two to four of them", fix: "{split Cook, Guest}, and {split off} at the word where all of it is seen again" };
   }
   if (/^(?:shake|jolt|quake|earthquake|tremble|impact|bang)$/i.test(mark)) return { verb: "shake", items: [] };
-  const [, key, what] = /^(lights?|weather|overlay|grade|colou?rs?)\b\s*:?\s*(.*)$/i.exec(mark) ?? [];
+  const [, key, what = ""] = finds(/^(lights?|weather|overlay|grade|colou?rs?)\b\s*:?\s*(.*)$/i, mark);
   if (key && !/^l/i.test(key)) {
     const read = /^w/i.test(key) ? readWeather(what) : /^o/i.test(key) ? readOverlay(what) : readGrade(what);
     if (isWrong(read)) return read;
     return typeof read !== "string" ? { verb: "overlay", items: [], overlay: read } : /^w/i.test(key) ? { verb: "weather", items: [], weather: read } : { verb: "grade", items: [], grade: read };
   }
+  // in a screenshot, that is how a part of it is marked
+  const [, beam] = scene.kind === "shot" ? [] : finds(/^(?:an?\s+|the\s+)?spotlight(?:\s*:\s*|\s+)(?:on\s+)?(.+)$/i, mark);
   // a single word is enough
   const tone = key ? undefined : meant(TONES.filter(([, word]) => word !== "day"), mark) ?? (/^(?:day(?:light)?|noon)$/i.test(mark) ? "day" : undefined);
   const weather = key || tone ? undefined : meant(WEATHERS.slice(1), mark);
   if (weather) return { verb: "weather", items: [], weather };
-  if (!key && (!tone || /^(?:off|on)$/i.test(mark))) return undefined;
-  const read = readLight(key ? what : mark);
+  if (!key && !beam && (!tone || /^(?:off|on)$/i.test(mark))) return undefined;
+  const read = readLight(beam ? `on ${beam}` : key ? what : mark);
   const light = isWrong(read) ? read : lightFor(scene, read, find);
   return isWrong(light) ? light : { verb: "light", items: [], light };
 }

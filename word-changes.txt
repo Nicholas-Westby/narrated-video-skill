@@ -4360,6 +4360,7 @@
 +lotus-bearer
 +low-poly
 +luminous
++luna
 +lyre
 +m-1
 +m-1-19l-3-22
@@ -4933,6 +4934,7 @@
 +recipes
 +rectangular
 +recurring
++red-fox
 +redraw
 +reef-restorer
 +reflections

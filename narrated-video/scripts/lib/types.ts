@@ -16,6 +16,8 @@ export interface Echo { of: number; from: number; t: number; /** Whom it is abou
 export interface Item {
   line: number;
   icon: string;
+  /** What its picture is called in the script. Whoever has no name tag goes by that: "- :art/luna: at 60,20" by {luna: hide}. */
+  art?: string;
   label: string;
   detail: string;
   /** Diagrams: where it stands (percent of the stage; y is NaN for "on the ground") or next to whom, how big, how

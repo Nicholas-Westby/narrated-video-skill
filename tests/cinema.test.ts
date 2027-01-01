@@ -65,6 +65,13 @@ describe("what a script may say", () => {
     const { video } = planned(`---\nvoice: none\n---\n${stage("Here is the cook. {night} It gets dark. {rain} It begins to rain. {shake} And there is thunder. {focus Cook} She looks up. {focus off} So does the guest.")}`);
     assert.deepEqual(video.scenes[0].directions.map(({ verb, items, light, weather }) => [verb, items.map(({ label }) => label).join(), light?.tone ?? weather ?? ""]), [["light", "", "night"], ["weather", "", "rain"], ["shake", "", ""], ["focus", "Cook", ""], ["focus", "", ""]]);
   });
+  it("points a light at somebody by its name, too", () => {
+    for (const mark of ["spotlight on Cook", "spotlight Cook", "Spotlight: Cook", "a spotlight on the Cook", "light: on Cook"]) {
+      const { video, problems } = planned(`---\nvoice: none\n---\n${stage(`Here is the cook. {${mark}} And there is the guest.`)}`);
+      assert.deepEqual([video.scenes[0].directions.map(({ verb, light }) => [verb, light?.tone, light?.on.map(({ label }) => label).join()]), problems.filter(({ code }) => code === "mark")], [[["light", "dark", "Cook"]], []], mark);
+      assert.equal(video.scenes[0].items[0].acts.length, 0, mark);
+    }
+  });
   it("may say at the top how all scenes look and how each one comes", () => {
     const { video } = planned(`---\nvoice: none\ngrade: warm\nenter: dissolve\n---\n${stage(LONG)}\n${stage(LONG, "grade: none\nenter: cut\n")}`);
     assert.deepEqual(video.scenes.map(({ grade, entry }) => [grade, entry?.way]), [["warm", undefined], [undefined, "cut"]]);

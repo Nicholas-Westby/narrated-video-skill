@@ -7,6 +7,7 @@
 +atHead
 +atlasOf
 +backHair
++beginsWithName
 +blackHole
 +byRole
 +changeArt
@@ -34,6 +35,7 @@
 +inkEdge
 +inTurn
 +isBadge
++isDrawnAs
 +isHat
 +objectGroups
 +opArt

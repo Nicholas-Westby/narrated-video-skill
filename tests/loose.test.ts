@@ -9,7 +9,7 @@ import { ACTS, VERBS } from "../narrated-video/scripts/lib/kinds.ts";
 import { LEADS_TO, lengthOf, takeFigure, takeTime } from "../narrated-video/scripts/lib/loose.ts";
 import { counting, inOneUnit, numberIn } from "../narrated-video/scripts/lib/numbers.ts";
 import { lettersSaid } from "../narrated-video/scripts/lib/timeline.ts";
-import type { Item } from "../narrated-video/scripts/lib/types.ts";
+import type { Item, Light, Mark } from "../narrated-video/scripts/lib/types.ts";
 import { errors, planned } from "./tools.ts";
 
 const scene = (kind: string, lines: string, prose = "Here it is.") => planned(`---\ntype: explainer\n---\n## ${kind}\n${lines}\n\n${prose}\n`);
@@ -236,12 +236,63 @@ describe("A picture in letters", () => {
     const { video, codes } = scene(head, text);
     const { items, know, choice, change, opts } = video.scenes[0];
     const named = (_: string, x: unknown) => (x && typeof x === "object" && "acts" in x ? `${(x as Item).icon} ${(x as Item).label}` : x);
-    return [...items.map(({ acts: _, ...x }) => JSON.stringify(x, named)), JSON.stringify({ know, choice, change, opts }, named), ...codes.filter((code) => /^(?:item|place|arrow|units|know|choose|change)$/.test(code))];
+    return [...items.map(({ acts: _, art: __, ...x }) => JSON.stringify(x, named)), JSON.stringify({ know, choice, change, opts }, named), ...codes.filter((code) => /^(?:item|place|arrow|units|know|choose|change)$/.test(code))];
   };
   for (const pictures of [[":server:", ":database:"], [":art/apple,color=#3377FF,seed=3:", ":art/key,flip=horizontal,rotate=-20:"]]) it(`is read as an emoji is: ${pictures[0]}`, () => {
     const write = (text: string) => text.replaceAll("🔒", pictures[0]).replaceAll("📦", pictures[1]);
     for (const [head, forms] of Object.entries(lines)) for (const form of forms) assert.deepEqual(known(write(head), write(form)), known(head, form).map(write), write(form));
     for (const [emoji, letters] of [["🔒 pip", pictures[0] + " pip"], ["🔒 pip at left: draw", pictures[0] + " pip at left: draw"]]) assert.deepEqual(takePart([letters, "The fox"]), takePart([emoji, "The fox"]), letters);
+  });
+  it("names whoever has no other name, wherever somebody can be named", () => {
+    const marks: Record<string, string> = {
+      "zoom 🔒": "zoom 🔒", "zoom on 🔒": "zoom 🔒", "zoom: 🔒": "zoom 🔒", "🔒: zoom": "zoom 🔒", "zoom 🔒, 📦": "zoom 🔒 📦", "zoom 🔒 and 📦": "zoom 🔒 📦", "cut to 🔒": "zoom 🔒", "close-up: 📦": "zoom 📦",
+      "focus 🔒": "focus 🔒", "focus on 🔒, 📦": "focus 🔒 📦", "split 🔒, 📦": "split 🔒 📦", "split: 🔒 | 📦": "split 🔒 📦", "glamour 🔒": "glamour 🔒", "glamour: 📦": "glamour 📦",
+      "light: on 🔒": "light dark on 🔒", "light: on 🔒 and 📦": "light dark on 🔒 on 📦", "light: night, lamp 🔒, on 📦": "light night on 📦 lamp 🔒", "spotlight on 🔒": "light dark on 🔒",
+      "🔒: to 📦": "to 🔒 > 📦", "🔒 to 📦": "to 🔒 > 📦", "move 🔒 to 📦": "to 🔒 > 📦", "hide 🔒": "hide 🔒", "🔒: shrink 0.5": "shrink 🔒 > 0.5", "🔒": "cue 🔒", "the 🔒": "cue 🔒", "🔒 Lock: hop": "hop 🔒",
+    };
+    const options: Record<string, string> = { "light: dark, lamp 🔒": "dark lamp 🔒", "light: on 🔒, lamp 📦": "dark on 🔒 lamp 📦", "light: night, on 🔒 and 📦": "night on 🔒 on 📦" };
+    const lit = ({ tone, on, lamps }: Light) => [tone, ...on.map(({ icon }) => `on ${icon}`), ...lamps.map(({ icon }) => `lamp ${icon}`)].join(" ");
+    const means = ({ item, verb, arg, also = [], direction }: Mark) => [direction?.verb ?? verb, ...[item, ...also, ...(direction?.items ?? [])].flatMap((x) => x?.icon ?? []), direction?.light ? lit(direction.light) : "", arg && `> ${arg}`].filter(Boolean).join(" ");
+    for (const pictures of [["🔒", "📦"], [":server:", ":database:"], [":art/apple,color=#3377FF,seed=3:", ":art/key,flip=horizontal,rotate=-20:"]]) {
+      const write = (text: string) => text.replaceAll("🔒", pictures[0]).replaceAll("📦", pictures[1]);
+      const stage = (option: string, mark: string) => scene("stage: Here", write(`bg: room\n${option}- 🔒 at 30\n- 📦 at 70`), write(`Here they are. ${mark} Look at both of them.`));
+      for (const [mark, meant] of Object.entries(marks)) {
+        const { video, problems } = stage("", `{${mark}}`);
+        assert.deepEqual([video.marks.map(means).join(), problems.filter(({ code }) => code === "mark").map(({ message }) => message)], [write(meant), []], write(`{${mark}}`));
+      }
+      for (const [option, meant] of Object.entries(options)) assert.equal(lit(stage(`${option}\n`, "").video.scenes[0].light!), write(meant), write(option));
+      // and whoever is not there gets told who is, by the names that the script uses
+      const there = pictures.map((picture) => /^:art\/([^,:]+)/.exec(picture)?.[1] ?? picture).join(", ");
+      for (const [option, mark] of [["", "{zoom Nobody}"], ["", "{focus Nobody}"], ["light: on Nobody\n", ""]]) assert.match(stage(option, mark).problems.map(({ fix }) => fix).join(), new RegExp(`items here: ${there}(?:,\\S|$)`), option + mark);
+    }
+  });
+  it("goes by the name of the picture, where somebody has no name tag", () => {
+    const top = "---\nart luna: moon face=sleepy\nart thief: person body=octopus\nart red-fox: person head=fox\nart rain: cloud\n---\n";
+    const stage = (mark: string, more = "", option = "") => planned(`${top}## stage: Here\nbg: room\n${option}- :art/luna: at 60,20\n- :art/thief: at 80\n- :art/red-fox: at 5\n- 🙂 Mia at 25\n- 🔑 Key at 45\n${more}\nHere they are. ${mark} Look at all of them.\n`);
+    const who = (item?: Item | null) => item?.label || item?.art || "";
+    const means = ({ item, verb, arg, also = [], direction }: Mark) => [direction?.verb ?? verb, ...[item, ...also, ...(direction?.items ?? []), ...(direction?.light?.on ?? [])].map(who), arg && `> ${arg}`].filter(Boolean).join(" ");
+    for (const [mark, meant] of Object.entries({
+      "luna: hop": "hop luna", "luna hops": "hop luna", "Luna": "cue luna", "the red fox: hop": "hop red-fox", "red fox hops": "hop red-fox", "move luna to 30,20": "to luna > 30,20", "thief -> Mia": "to thief > Mia",
+      "Mia: to thief": "to Mia > thief", "Mia: gives Key to thief": "to Key > thief", "luna: orbit thief in 2 s": "orbit luna > thief", "zoom luna, thief": "zoom luna thief", "focus thief": "focus thief", "light: on luna": "light luna", "spotlight on thief": "light thief",
+    })) {
+      const { video, problems } = stage(`{${mark}}`);
+      assert.deepEqual([video.marks.map(means).join(), problems.filter(({ level }) => level === "error").map(({ message }) => message)], [meant, []], mark);
+    }
+    const { video: { scenes: [{ light, items }] } } = stage("", "- 🎩 Hat on thief\n", "light: night, lamp luna\ncamera: push on thief\n");
+    assert.deepEqual([light!.lamps.map(who), who(items.find(({ label }) => label === "Hat")!.near)], [["luna"], "thief"]);
+    // a name tag comes first, and what films are made with keeps its meaning
+    assert.equal(stage("{moon: hop}", "- 🏠 Moon base at 95\n- :art/moon: at 30,20\n").video.marks.map(means).join(), "hop Moon base");
+    assert.equal(stage("{rain}", "- :art/rain: at 30,20\n").video.marks.map(means).join(), "weather");
+    assert.equal(stage("{split-face: hop}", "- :art/split-face: at 95\n").video.marks.map(means).join(), "hop split-face");
+    // two with the same picture are like two of an emoji; two that only have the same name are not
+    assert.equal(stage("{luna: hop}", "- :art/luna: at 30,20\n").video.marks.length, 1);
+    assert.match(stage("{luna: hop}", "- :art/luna,face=happy: at 30,20\n").problems.map(({ message }) => message).join(), /\{luna: hop\} can mean #1 or #6/);
+    assert.match(stage("{moon: hop}").problems.map(({ fix }) => fix).join(), /items here: luna, thief, red-fox, Mia, Key/);
+  });
+  it("does not name somebody else who has the same one", () => {
+    const two = "- 🧑 Ana at 30\n- 🧑 Carl at 70\n- 🌙 at 50,20";
+    for (const mark of ["{🧑 Ben: hop}", "{zoom 🧑 Ben}", "{Ana: to 🧑 Ben}"]) assert.match(errors(`## stage: Here\nbg: room\n${two}\n\nOne. ${mark} Two.`).join(), /mark: .*Ben.*Fix: items here: Ana, Carl, 🌙/, mark);
+    assert.deepEqual(items("flow: Here", "- 🧑 Ana\n- 🧑 Carl\n- Ana -> 🧑 Ben").map((x) => (x.from ? `${x.from.label} > ${x.to!.label}` : x.label)), ["Ana", "Carl", "Ben", "Ana > Ben"]);
   });
   it("is none in the middle of a word", () => {
     const bar = ({ icon, label, written }: Item) => [icon, label, written];
