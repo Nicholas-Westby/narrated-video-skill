@@ -6748,6 +6748,7 @@ expired
 explain
 explained
 explainer
+explaining
 explains
 explanation
 explanations

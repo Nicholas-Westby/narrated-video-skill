@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { describe, it } from "node:test";
+import { KINDS } from "../narrated-video/scripts/lib/kinds.ts";
 import { lintStory } from "../narrated-video/scripts/lib/lint.ts";
 import { Problems } from "../narrated-video/scripts/lib/problems.ts";
 import { parse } from "../narrated-video/scripts/lib/script.ts";
@@ -17,12 +18,23 @@ describe("a mistake in a script gets an answer that helps", () => {
     ["a mark for nobody", `## list: A\n- One\n\n{Two: show} ${say}`, /Two/],
     ["a cell too many", `## compare: A\n- Price | 4 euros | 9 euros | 12 euros\n\n${say}`, /too many.*40 minutes \| 4 minutes/s],
     ["a comment where a map has no place for one", `## map: A\n- Cook = CPU | does the work\nlimit: none\n\n${say}`, /too many/],
+    ["a list in a title", `## title: A\n- One\n\n${say}`, /a list item in a title scene: "One" Fix: .*## list/],
+    ["a list under a terminal", `## terminal: A\n\`\`\`\n$ ls\na.txt\n\`\`\`\n- 2 | A file\n\n${say}`, /a list item in a terminal scene: .* Fix: .*## code, with - 2 \| /],
+    ["a row without cells", `## table: A\n- Setup\n\n${say}`, /no "\|" between the cells .* Fix: write it like: - Setup \| none/],
     ["no scene at all", "just some text", /##/],
   ];
   for (const [what, source, answer] of cases) it(what, () => {
     const found = errors(source);
     assert.ok(found.length, "nothing was found");
     assert.match(found.join("\n"), answer);
+  });
+  it("whatever the kind of the scene is, and with lines that can be read", () => {
+    for (const [kind, { example, instead = "" }] of Object.entries(KINDS)) {
+      assert.ok(instead || /^- /m.test(example), kind);
+      // the first row of a table names its columns
+      const [, line] = /^write it like: (- [^.]*)/.exec(instead) ?? [];
+      if (line) assert.deepEqual(errors(`## ${kind}: A\n${line}\n${line}\n\n${say}`).filter((x) => x.startsWith("item")), [], kind);
+    }
   });
   it("and all of them at once", () => assert.ok(errors(`---\ntype: nope\n---\n## flows: A\n\n${say}\n\n## list: B\n- {x} One\n\n${say}`).length >= 3));
 });

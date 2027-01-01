@@ -511,7 +511,7 @@ function addLink(scene: Scene, text: string, line: number, problems: Problems): 
 function readItem(scene: Scene, text: string, line: number, problems: Problems, all: Scene[]): void {
   const kind = KINDS[scene.kind];
   const item = blank(line);
-  const bad = (what: string) => problems.error("item", line, `${what} in a ${scene.kind} scene: "${text}"`, `write it like: ${kind.example.split("\n").filter((l) => l.startsWith("- ")).join("  or  ") || "no items at all"}`);
+  const bad = (what: string) => problems.error("item", line, `${what} in a ${scene.kind} scene: "${text}"`, kind.instead ?? `write it like: ${kind.example.split("\n").filter((l) => l.startsWith("- ")).join("  or  ")}`);
   if (kind.items === "none") return bad("a list item");
   // on a board: all that was there before
   if (kind.items === "board" && /^(\.{2,}|…)$/.test(text)) return void (scene.opts["..."] = "yes");

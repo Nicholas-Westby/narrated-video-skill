@@ -118,7 +118,8 @@ choose | what to take before you know what comes: the worst of each | `nv help c
 know | who can know what; what evidence leaves | `nv help know`
 timeline | a week, a plan, a history | `- Monday: 🛠️ Repair \| 2 days`
 day | one day on a clock, backwards from what decides it | `- 9:00-9:15 🗣️ Standup`; `nv help day`
-code, terminal | lines light up; commands are typed | a ``` block, then `- 3-5 \| the loop`; `$ ` before commands; `file:`
+code | lines light up | a ``` block, then `- 3-5 \| the loop`; `file:`
+terminal | commands are typed, then their output | a ``` block, `$ ` before commands; no `- ` lines
 shot | annotated screenshot | `image: a.png`; `- click "Save" \| Then save`, also box circle arrow underline spotlight zoom blur
 photos | photos fill the picture | `- beach.jpg \| Cascais, Friday`; `style: prints`; first `nv look FOLDER`
 clip | a recording, with its sound | `file: a.mp4` or `.wav`; `from: 2`, `to: 9`; `{play}` says when
