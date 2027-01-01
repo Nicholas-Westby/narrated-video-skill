@@ -5763,6 +5763,7 @@ curious-host
 curl
 curling
 curls
+curly
 current
 cursor
 cursors
@@ -6066,6 +6067,7 @@ describes
 description
 descriptor
 desert
+deserves
 design
 design-of-the-locks
 designed
@@ -7750,6 +7752,7 @@ goal
 goals
 goatee
 gobject
+gods
 goes
 goggles
 going
@@ -7964,6 +7967,7 @@ harp
 has
 hash
 hashes
+hasn't
 hat
 hatch
 hats
@@ -8877,6 +8881,7 @@ litre
 litres
 little
 live
+lived
 livelier
 liveliness
 lively
@@ -9934,6 +9939,7 @@ nonzero
 noon
 nope
 nor
+nora
 normal
 normalize
 normally
@@ -10556,6 +10562,7 @@ pip
 pipe
 pipes
 pirate
+pirates
 pitch
 pivot
 pix
@@ -10654,6 +10661,7 @@ polyline
 polynomial
 ponytail
 pool
+poor
 pop
 popcorn
 pope
@@ -10762,6 +10770,7 @@ products
 prof
 professional
 professor
+professors
 profile
 profit
 program
@@ -11245,6 +11254,7 @@ rewind
 rewinds
 rewrite
 rewrote
+rex
 rfc
 rfc-editor
 rfc1034
@@ -11877,6 +11887,7 @@ smooth
 smoothing
 smoothly
 sms
+smug
 sn
 snakes
 snap
@@ -12245,6 +12256,7 @@ styels
 style
 styled
 styles
+styles-fox
 stylesheet
 su
 sub

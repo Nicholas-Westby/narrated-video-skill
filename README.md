@@ -146,6 +146,7 @@ Whole scripts to start from:
   that is heard](examples/piano/chords.md)
 - [a pencil that corrects one word](examples/sum.md)
 - [a silent teaser, upright](examples/open-evening/open-evening.md)
+- [a director who needs a cast by midnight](examples/cast/cast.md): every actor, backdrop and style in it comes from a few words
 - [the film about this skill](examples/skill/skill.md), which shows its own script and marks the word that it is saying
 - [how much of a QR code you can cover](examples/qr/qr.md): nearly four minutes, with a code that viewers
   can scan off their screen

@@ -3620,6 +3620,7 @@
 +cube
 +curiosities
 +curling
++curly
 +cut-out
 +cut-outs
 +cutout
@@ -3670,6 +3671,7 @@
 +definition
 +definitions
 +density
++deserves
 +designs
 +determined
 +df3d45
@@ -4186,6 +4188,7 @@
 +glossy
 +glowing
 +goatee
++gods
 +goggles
 +golds
 +gorgon
@@ -4215,6 +4218,7 @@
 +hand's
 +hanuman
 +hapy
++hasn't
 +hatch
 +hats
 +haunted-doll
@@ -4340,6 +4344,7 @@
 +lioness
 +lip
 +liquid
++lived
 +locally
 +locomotive
 +logarithm
@@ -4769,6 +4774,7 @@
 +noir-detective
 +non-square
 +nonlocal
++nora
 +normally
 +normals
 +nose
@@ -4851,6 +4857,7 @@
 +pin-art
 +pineapple
 +pirate
++pirates
 +pivot
 +plaid
 +plains
@@ -4861,6 +4868,7 @@
 +plume
 +pocket
 +ponytail
++poor
 +popcorn
 +porcelain
 +portraits
@@ -4879,6 +4887,7 @@
 +producer
 +professional
 +professor
++professors
 +prompts
 +prop
 +proportions
@@ -4935,6 +4944,7 @@
 +reuses
 +revise
 +revolution
++rex
 +ribbon
 +rides
 +ridge
@@ -5030,6 +5040,7 @@
 +small-town-hero
 +smirk
 +smoothly
++smug
 +snakes
 +snout
 +snow-spirit
@@ -5098,6 +5109,7 @@
 +studs
 +stunt-double
 +styels
++styles-fox
 +subjects
 +submarine
 +sue

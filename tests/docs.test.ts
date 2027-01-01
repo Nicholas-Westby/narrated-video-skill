@@ -3,10 +3,16 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
+import { arrangements } from "../narrated-video/scripts/lib/arrange.ts";
+import { characterOptions } from "../narrated-video/scripts/lib/characters.ts";
+import { styles } from "../narrated-video/scripts/lib/finishes.ts";
 import { help } from "../narrated-video/scripts/lib/help.ts";
 import { KINDS } from "../narrated-video/scripts/lib/kinds.ts";
 import { Pen } from "../narrated-video/scripts/lib/pen.ts";
+import { objects, patterns } from "../narrated-video/scripts/lib/recipes.ts";
+import { cast } from "../narrated-video/scripts/lib/roles.ts";
 import { APPROACHES, BACKDROPS, LOOKS, TYPES } from "../narrated-video/scripts/lib/styles.ts";
+import { subjectGroups } from "../narrated-video/scripts/lib/subjects.ts";
 import { ROOT, SKILL, commands, drawing, errors, planned } from "./tools.ts";
 
 const read = (path: string) => readFileSync(join(SKILL, path), "utf8");
@@ -127,6 +133,18 @@ it("the films about the skill and about the QR code say what is so", async () =>
   assert.equal(wrong((r, c) => DOTS.some(([a, b]) => a === r && b === c)), 15, "fifteen squares, fifteen numbers");
   assert.equal(wrong((r, c) => (r > 1 && r < 5 && c > 1 && c < 5) || (r === 18 && c === 18)), 0, "the eyes hold no number");
   assert.equal(wrong((r, c) => r > 8 && r < 16 && c > 8 && c < 16), 9, "a picture in the middle");
+});
+
+it("the film about the library counts right", () => {
+  const film = readFileSync(join(ROOT, "examples/cast/cast.md"), "utf8");
+  const moods = characterOptions.face.filter((face) => face !== "none");
+  const all: [string, string[]][] = [["Roles", [...cast.keys()]], ["Heads", characterOptions.head], ["Bodies", characterOptions.body], ["Moods", moods], ["Things", objects], ["Backdrops", patterns], ["Styles", styles], ["Arrangements", arrangements], ["Generated stills", Object.values(subjectGroups).flat()]];
+  for (const [what, names] of all) {
+    const [, count, some] = new RegExp(`^\\| ${what} \\| (\\d+) \\| (.+) \\|$`, "m").exec(film)!;
+    assert.equal(+count, names.length, what);
+    for (const name of some.split(", ")) assert.ok(names.includes(name), `${what}: ${name}`);
+  }
+  assert.ok(film.includes(`## photos: ${cast.size} roles`) && film.includes("There are two hundred and three roles") && cast.size === 203);
 });
 
 it("the example scripts have no problems", drawing, () => {
