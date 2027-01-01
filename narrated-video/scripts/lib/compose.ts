@@ -54,7 +54,7 @@ import { title } from "./scenes/title.ts";
 import { compare, map } from "./scenes/twins.ts";
 import { words } from "./scenes/words.ts";
 import { type ShotInfo, aim, findAll, findTarget, follow, readInfo } from "./shotinfo.ts";
-import { BACKDROPS, CAPTION, LOOKS, type Look, MOODS, chosenFor, outside, placesOf } from "./styles.ts";
+import { BACKDROPS, CAPTION, LOOKS, type Look, MOODS, chosenFor, outside, placesOf, shining } from "./styles.ts";
 import { type Plan, SWITCH } from "./timeline.ts";
 import type { Part } from "./svg.ts";
 import type { Direction, Echo, Item, Light, Overlay, Rect, Scene, Turn, Video } from "./types.ts";
@@ -98,7 +98,9 @@ export function groundOf(video: Video, look: Look, scene: Scene, clock?: Clock):
       bg = artName(recipe);
     }
   }
-  if (bg) return `${/^(?:stage|drawing)$/.test(scene.kind) ? "" : "dim "}${scene.kind === "stage" && scene.title && !scene.postcard ? "titled " : ""}\n${bg}`;
+  // the sky is empty for the sun or the moon of the script
+  const clear = scene.kind === "stage" && placesOf(bg).length && scene.items.some((item) => formsOf(item, Infinity).some(({ icon }) => shining(icon)));
+  if (bg) return `${/^(?:stage|drawing)$/.test(scene.kind) ? "" : "dim "}${scene.kind === "stage" && scene.title && !scene.postcard ? "titled " : ""}${clear ? "clear " : ""}\n${bg}`;
   // people stand on something, also where the script names no place
   const floor = scene.kind === "stage" && scene.items.some((item) => !item.near && !(item.at && Number.isFinite(item.at[1]))) ? "floor \n" : "";
   if (scene.behind) return `behind ${scene.index} ${fieldOf(video, look, scene)}`;
@@ -362,7 +364,7 @@ export class Composer {
     // what shines at night, to lie over the place when that has got dark
     const [bg, flags = ""] = name.split("\n").reverse();
     const [shines] = /^(?:rooms|stars)/.exec(flags) ?? [];
-    const [dim, titled, floor] = ["dim", "titled", "floor"].map((flag) => flags.split(" ").includes(flag));
+    const [dim, titled, floor, clear] = ["dim", "titled", "floor", "clear"].map((flag) => flags.split(" ").includes(flag));
     const places = bg.split(" | ");
     if (places.length === 2) {
       // each shows its side of the picture, and both have the floor of the first one
@@ -394,7 +396,7 @@ export class Composer {
       g.drawImage(picture, (W - picture.width * k) / 2, (H - picture.height * k) / 2, picture.width * k, picture.height * k);
     } else if (place) {
       const horizon = (H * place.horizon) / 100;
-      const props = place.props.flatMap(([name, x, y, size]) => {
+      const props = place.props.filter(([name]) => !clear || !shining(name)).flatMap(([name, x, y, size]) => {
         const px = 170 * size * (wide(pen) ? 1 : 0.8);
         // what is near the ground stands on it, and nothing hangs where the title goes
         const at = y > 45 && y < place.horizon ? horizon + 8 - (bottomOf(name) - 0.5) * px : (H * y) / 100;
@@ -404,7 +406,7 @@ export class Composer {
         if (shines === "rooms") for (const { name, x, y, px } of props) {
           const rooms = windows(name);
           if (rooms) g.drawImage(rooms as unknown as CanvasImageSource, x - px / 2, y - px / 2, px, px);
-        } else if (outside(place)) this.sky(pen, horizon, props.find(({ name }) => name === "☀️"));
+        } else if (outside(place)) this.sky(pen, horizon, !clear, props.find(({ name }) => name === "☀️"));
         this.painted.set(name, surface);
         return surface;
       }
@@ -466,8 +468,8 @@ export class Composer {
     return surface;
   }
 
-  /** The stars, and a moon where the sun has been. */
-  private sky(pen: Pen, horizon: number, sun?: { x: number; y: number; px: number }): void {
+  /** The stars, and perhaps a moon, where the sun has been. */
+  private sky(pen: Pen, horizon: number, moon: boolean, sun?: { x: number; y: number; px: number }): void {
     const { g, W, H } = pen;
     const lot = lots(7);
     for (let i = 0; i < 90; i++) {
@@ -477,6 +479,7 @@ export class Composer {
       g.arc(x, y, r, 0, Math.PI * 2);
       g.fill();
     }
+    if (!moon) return;
     const [x, y, px] = [sun?.x ?? W * 0.86, sun?.y ?? H * 0.15, (sun?.px ?? 130) * 1.12];
     const shine = g.createRadialGradient(x, y, 0, x, y, px * 2.2);
     shine.addColorStop(0, "rgba(255,238,196,0.42)");
@@ -656,7 +659,9 @@ export class Composer {
     if (OWN_CAMERA.test(scene.kind)) return known;
     // a scene that goes on with what is there begins where the camera is, and then sees all of it
     const before = video.scenes[scene.index - 1];
-    const same = visitBefore(scene, video.scenes) ?? (before && before.kind === scene.kind && !comesWhole(scene) && groundOf(video, this.colours, before) === groundOf(video, this.colours, scene) && scene.items.some(({ label }) => label && before.items.some((old) => old.label === label)) ? before : undefined);
+    /** Where it is, whoever has the moon. */
+    const place = (one: Scene) => groundOf(video, this.colours, one).replace(/clear (?=.*\n)/, "");
+    const same = visitBefore(scene, video.scenes) ?? (before && before.kind === scene.kind && !comesWhole(scene) && place(before) === place(scene) && scene.items.some(({ label }) => label && before.items.some((old) => old.label === label)) ? before : undefined);
     const left = same && this.stops(same).at(-1)!;
     if (left?.near) {
       known[0] = { ...left, t: -Infinity };

@@ -9695,6 +9695,7 @@ moon
 moon-lady
 moon-rabbit
 moonlight
+moons
 moov
 mop
 moral
@@ -11694,6 +11695,7 @@ shimmer
 shine
 shines
 shingles
+shining
 ship
 shipped
 shipping

@@ -112,6 +112,24 @@ describe("light", drawing, () => {
     assert.ok(bright(b) > bright(a) * 1.4 && b[0] - b[2] > a[0] - a[2] + 20, `${a} becomes ${b}`);
     assert.ok(far(corner, same) < 12, "far from it nothing changes");
   });
+  it("has one moon or sun in the sky, and none where the script keeps its own out of sight", async () => {
+    /** How bright it is at a spot of the sky. */
+    const sky = async (bg: string, lines: string, [x, y]: [number, number]) => {
+      const film = await staged(`## stage: By the sea\nbg: ${bg}\n- 🧑‍🍳 Cook at 20\n${lines}\nHere is the cook, and she looks up at the sky for a while, as she does every night.\n`);
+      return { light: bright(colour(film, film.scenes[0].end - 1, x, y, 20, 20)), codes: film.codes.filter((code) => code === "unsaid") };
+    };
+    const beach = (light: string, line = "") => sky(`beach\nlight: ${light}`, line, [1459, 151]);
+    const [moon, far, hidden] = [await beach("night"), await beach("night", "- 🌙 at 50,20\n"), await beach("night", "- 🌙 at 50,10 hidden\n")];
+    assert.ok(moon.light > far.light + 60 && Math.abs(far.light - hidden.light) < 8, `${moon.light}, with another one ${far.light}, hidden ${hidden.light}`);
+    // one with a name has been forgotten, rather
+    assert.deepEqual([hidden.codes, (await beach("night", "- 🌙 Moon at 50,10 hidden\n")).codes], [[], ["unsaid"]]);
+    const [sun, other] = [await beach("day"), await beach("day", "- :art/sun: at 50,20\n")];
+    assert.ok(Math.abs(sun.light - other.light) > 8, `${sun.light}, with another one ${other.light}`);
+    const night = (line = "") => sky("night", line, [1520, 185]);
+    assert.ok((await night()).light > (await night("- :art/crescent: at 50,20\n")).light + 60);
+    // what somebody holds or is called is not in the sky
+    assert.ok(Math.abs((await beach("night", "- :art/person,hold=🌙: Moon at 50\n")).light - moon.light) < 8);
+  });
   it("goes on when what gives it has become something else", async () => {
     const film = await staged(stage("Here is the cook, and the guest, and a candle. The candle is {Candle: becomes 🔦 Torch} a torch by now, and the {Guest: swap 😱} guest does not like it at all.", "light: night, lamp Candle, on Guest\n"));
     const { x, y } = film.where("Candle", 2)!;

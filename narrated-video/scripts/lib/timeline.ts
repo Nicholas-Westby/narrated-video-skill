@@ -20,6 +20,7 @@ import type { Problems } from "./problems.ts";
 import { announce, remember } from "./recall.ts";
 import { endGestures } from "./recipes.ts";
 import { LEAST, WORKS } from "./scenes/edit.ts";
+import { placesOf, shining } from "./styles.ts";
 import { lasts } from "./tv.ts";
 import type { Caption, Clip, Edit, Item, Scene, Track, Video, Word } from "./types.ts";
 
@@ -322,7 +323,9 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
       if (item.near!.marked && !item.marked && Number.isFinite(item.heard) && item.near!.cue - item.heard > 1.5) problems.warn("order", item.line, `the voice speaks of ${nameOf(item)} at ${clock(item.heard)}, but ${nameOf(item.near!)} only brings it at ${clock(item.near!.cue)}`, `put {${nameOf(item.near!)}} before that word`);
       item.cue = item.near!.cue;
     }
-    for (const item of scene.items) if (item.cue === Infinity && !comesElsewhere(item, scene, scenes)) problems.warn("unsaid", item.line, `"${nameOf(item)}" is hidden and never shown`, `put {${nameOf(item)}: show} before the word that brings it in`);
+    // "- 🌙 at 60,10 hidden" empties the sky of a place
+    const empties = ({ label, icon }: Item) => scene.kind === "stage" && !label && shining(icon) && placesOf(scene.opts.bg).length > 0;
+    for (const item of scene.items) if (item.cue === Infinity && !empties(item) && !comesElsewhere(item, scene, scenes)) problems.warn("unsaid", item.line, `"${nameOf(item)}" is hidden and never shown`, `put {${nameOf(item)}: show} before the word that brings it in`);
     // what is kept leaves the page when it is said, which may be after its name
     if (scene.note) for (const item of scene.items) if (item.verb === "keep" && item.kept?.value && Number.isFinite(item.cue)) {
       const next = Math.min(...scene.items.map(({ cue }) => cue).filter((cue) => cue > item.cue));

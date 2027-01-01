@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
 import type { Art } from "./art.ts";
+import { recipeOf } from "./recipes.ts";
 
 /** The plain voice behind each persona of local-tts that has only one. */
 const BEHIND: Record<string, string> = {
@@ -164,6 +165,12 @@ export const placesOf = (bg = ""): Backdrop[] => bg.split(" | ").flatMap((name) 
 
 /** Whether one sees the sky from there. */
 export const outside = ({ props }: Backdrop): boolean => props.some(([name]) => /^(?:☁|☀|🌲|🌵)/u.test(name));
+
+/** Whether that is a sun or a moon. Where a script puts one on the stage, hidden or not, the place has none of its own: nobody has ever seen two moons. */
+export function shining(icon: string): boolean {
+  const { subject = "icon", o: { name = icon } = {} } = recipeOf(icon) ?? {};
+  return subject === "icon" ? /^(?:[☀🌞\u{1F311}-\u{1F31D}]|:?(?:sun|moon):?$)/u.test(name) : /^(?:sun|moon|crescent)$/.test(subject);
+}
 
 export interface Backdrop { sky: [string, string]; ground: string; horizon: number; props: [icon: string, x: number, y: number, size: number][] }
 

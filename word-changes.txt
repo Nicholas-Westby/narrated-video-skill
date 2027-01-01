@@ -4754,6 +4754,7 @@
 +monster
 +moon-lady
 +moon-rabbit
++moons
 +morpho
 +mosaic
 +motif
@@ -5029,6 +5030,7 @@
 +sheriff
 +shield
 +shield-maiden
++shining
 +short-order-cook
 +shoulders
 +showbiz

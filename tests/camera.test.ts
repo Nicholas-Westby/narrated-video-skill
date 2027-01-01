@@ -88,11 +88,14 @@ describe("a closer look", drawing, () => {
     assert.equal(effectsOf(video).filter(({ name, t }) => name === "slide" && video.scenes[0].camera.some((look) => Math.abs(look.t - t) < 0.01)).length, 2);
   });
   it("goes from where the scene before left off, when that one goes on", async () => {
-    const stage = (said: string) => `## stage: Ana\nbg: room\n- 🙂 Ana at 20\n- 🐈 Cat at 80\n\n${said}\n\n`;
-    const { where, scenes } = await staged(`${stage("Here is Ana, and her cat. {zoom Cat} It is a very old cat, and it sleeps.")}${stage("And Ana looks at it for a while, in the evening.")}`);
-    const [last, first, later] = [scenes[1].start - 0.05, scenes[1].start + 0.05, scenes[1].start + 2].map((t) => where("Cat", t)!);
-    assert.ok(Math.abs(last.x - first.x) < 25 && Math.abs(last.w - first.w) < 8, `${last.x},${last.w} becomes ${first.x},${first.w}`);
-    assert.ok(later.w < last.w * 0.8, "and then it sees both");
+    const stage = (said: string, more = "") => `## stage: Ana\nbg: beach\n- 🙂 Ana at 20\n- 🐈 Cat at 80\n${more}\n${said}\n\n`;
+    // it is the same place, also when the moon has come out
+    for (const more of ["", "- 🌙 at 50,20\n"]) {
+      const { where, scenes } = await staged(`${stage("Here is Ana, and her cat. {zoom Cat} It is a very old cat, and it sleeps.")}${stage("And Ana looks at it for a while, in the evening.", more)}`);
+      const [last, first, later] = [scenes[1].start - 0.05, scenes[1].start + 0.05, scenes[1].start + 2].map((t) => where("Cat", t)!);
+      assert.ok(Math.abs(last.x - first.x) < 25 && Math.abs(last.w - first.w) < 8, `${last.x},${last.w} becomes ${first.x},${first.w}`);
+      assert.ok(later.w < last.w * 0.8, "and then it sees both");
+    }
   });
 });
 
