@@ -85,7 +85,8 @@ export function lookOf(video: Video): Look {
   return { ...look, ...(look.art && { trim: ink }), hi: accent, hiInk: ink, mark, field: [accent, mix(accent, deep, 0.3), mix(accent, deep, 0.5)], fieldInk: ink };
 }
 
-/** Which background a scene has, as a name that is equal when the pictures are. */
+/** Which background a scene has, as a name that is equal when the pictures are: what is special about it, and after a line break the place, the file or
+ *  the colour. No file has a line break in its name, but one may well be called "dim room.jpg". */
 export function groundOf(video: Video, look: Look, scene: Scene, clock?: Clock): string {
   let { bg } = scene.opts;
   if (clock && scene.phases) {
@@ -97,9 +98,9 @@ export function groundOf(video: Video, look: Look, scene: Scene, clock?: Clock):
       bg = artName(recipe);
     }
   }
-  if (bg) return `${/^(?:stage|drawing)$/.test(scene.kind) ? "" : "dim "}${scene.kind === "stage" && scene.title && !scene.postcard ? "titled " : ""}${bg}`;
+  if (bg) return `${/^(?:stage|drawing)$/.test(scene.kind) ? "" : "dim "}${scene.kind === "stage" && scene.title && !scene.postcard ? "titled " : ""}\n${bg}`;
   // people stand on something, also where the script names no place
-  const floor = scene.kind === "stage" && scene.items.some((item) => !item.near && !(item.at && Number.isFinite(item.at[1]))) ? "floor " : "";
+  const floor = scene.kind === "stage" && scene.items.some((item) => !item.near && !(item.at && Number.isFinite(item.at[1]))) ? "floor \n" : "";
   if (scene.behind) return `behind ${scene.index} ${fieldOf(video, look, scene)}`;
   // paper lies on something of another colour
   if (/^(title|words|edit)$/.test(scene.kind)) return fieldOf(video, look, scene);
@@ -359,11 +360,9 @@ export class Composer {
       return surface;
     }
     // what shines at night, to lie over the place when that has got dark
-    const shines = /^(?:rooms|stars) /.exec(name)?.[0] ?? "";
-    const dim = name.startsWith("dim ");
-    const titled = name.startsWith(`${shines}titled `);
-    const floor = name.startsWith("floor ");
-    const bg = name.slice(shines.length).replace(/^(dim|titled|floor) /, "");
+    const [bg, flags = ""] = name.split("\n").reverse();
+    const [shines] = /^(?:rooms|stars)/.exec(flags) ?? [];
+    const [dim, titled, floor] = ["dim", "titled", "floor"].map((flag) => flags.split(" ").includes(flag));
     const places = bg.split(" | ");
     if (places.length === 2) {
       // each shows its side of the picture, and both have the floor of the first one
@@ -402,7 +401,7 @@ export class Composer {
         return titled && x <= 42 && y <= 30 ? [] : { name, x: (W * x) / 100, y: at, px };
       });
       if (shines) {
-        if (shines === "rooms ") for (const { name, x, y, px } of props) {
+        if (shines === "rooms") for (const { name, x, y, px } of props) {
           const rooms = windows(name);
           if (rooms) g.drawImage(rooms as unknown as CanvasImageSource, x - px / 2, y - px / 2, px, px);
         } else if (outside(place)) this.sky(pen, horizon, props.find(({ name }) => name === "☀️"));

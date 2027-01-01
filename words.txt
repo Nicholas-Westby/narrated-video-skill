@@ -5051,6 +5051,7 @@ c7
 c7335a
 c75837
 c77700
+c81e1e
 c83f60
 c87338
 c89aac30483606fa4c367e3e65414669b5d1ad1815d58f0fe303f8fc22f04a86
@@ -12009,6 +12010,7 @@ speakers
 speaking
 speaks
 spear
+special
 species
 specimens
 speck

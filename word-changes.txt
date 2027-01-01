@@ -3525,6 +3525,7 @@
 +c5cbda
 +c7335a
 +c75837
++c81e1e
 +c83f60
 +c87338
 +c93d40
@@ -5075,6 +5076,7 @@
 +space-captain
 +space-pirate
 +spear
++special
 +specimens
 +specter
 +specular

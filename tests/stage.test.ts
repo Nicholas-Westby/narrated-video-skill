@@ -1,13 +1,16 @@
 // What the actors of a cartoon scene do, read from what is drawn.
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
+import { createSurface } from "../narrated-video/scripts/lib/canvas.ts";
 import { Composer } from "../narrated-video/scripts/lib/compose.ts";
 import { PICTURES, loadIcons } from "../narrated-video/scripts/lib/icons.ts";
 import { lintPicture } from "../narrated-video/scripts/lib/lint.ts";
 import { Problems } from "../narrated-video/scripts/lib/problems.ts";
 import { bottomOf } from "../narrated-video/scripts/lib/scenes/figure.ts";
 import { BACKDROPS } from "../narrated-video/scripts/lib/styles.ts";
-import { drawing, planned, staged } from "./tools.ts";
+import { drawing, planned, staged, temporary } from "./tools.ts";
 
 type Place = { x: number; y: number };
 const apart = (a?: Place, b?: Place) => Math.hypot(a!.x - b!.x, a!.y - b!.y);
@@ -312,6 +315,21 @@ The moon goes around. {Our moon: orbit Planet Earth in 2 s} It takes two seconds
       const first = bottomOf(icon);
       assert.ok(first > 0.5 && first < 1, `${icon} ends at ${first} of its height`);
       assert.equal(bottomOf(icon), first);
+    }
+  });
+  it("the picture behind them is there, whatever its file is called", async () => {
+    const folder = temporary();
+    const picture = createSurface(64, 36);
+    const g = picture.getContext("2d");
+    g.fillStyle = "#C81E1E";
+    g.fillRect(0, 0, 64, 36);
+    const file = await picture.encode("png");
+    for (const name of ["photo", "dim room", "clear sky", "stars over the sea", "rooms to let", "titled page", "floor plan", "behind 0 doors"]) {
+      writeFileSync(join(folder, `${name}.png`), file);
+      const { video, plan } = planned(`---\nvoice: none\n---\n## stage\nbg: ${name}.png\n- 🙂 Sam at 20\n\nHere is Sam, with a picture behind them.\n`, join(folder, "film.md"));
+      const composer = await Composer.open(video, plan, 320, 180);
+      composer.draw(2);
+      assert.deepEqual([...composer.surface.data().subarray((60 * 320 + 250) * 4, (60 * 320 + 250) * 4 + 3)], [200, 30, 30], name);
     }
   });
   it("everybody stands on the ground, in every place, and inside the picture", async () => {
