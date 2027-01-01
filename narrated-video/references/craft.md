@@ -252,6 +252,7 @@ the same name glide from scene to scene, and keeps the last item until it can be
 ## Words for the ear, words for the eye
 
 - Sentences of 5 to 16 words. The important word goes last: that is where the voice puts the weight.
+- A scene that begins with two words has said them before anybody listens. Not "Look up.", but "Look. `{pause 0.3}` Up there, Mia."
 - Say "about a third", show "34%". Say "the config file", show `config/app.yaml`. Nobody can listen to a path or an address;
   make it a link.
 - Labels are the words the voice uses, one to four of them. Never a sentence on screen that is also spoken: the
