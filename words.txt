@@ -5357,6 +5357,7 @@ clap
 clapperboard
 clapping
 claps
+clash
 clashes
 clasp
 class
@@ -6075,6 +6076,7 @@ designs
 desk
 desks
 desktop
+desktop's
 desktops
 dest
 destination
@@ -8576,6 +8578,7 @@ kribblo
 kris
 ks
 kt
+kubectl
 kuche
 kucks
 kwh
@@ -9654,6 +9657,7 @@ model
 models
 modern
 modest
+modified
 modify
 module
 modules
@@ -10797,6 +10801,7 @@ properties
 property
 proportions
 proposal
+proposals
 propose
 proposed
 props
@@ -11912,6 +11917,7 @@ socket
 sockets
 sodipodi
 sofa
+sofar
 soft
 soft-light
 softbox
@@ -12825,6 +12831,7 @@ triumphant
 trombone
 trophy
 trouble
+troubles
 trousers
 truck
 true

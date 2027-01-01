@@ -39,6 +39,9 @@ describe("what the checks see in a drawing", drawing, () => {
       "of a ring": `${label} pen.disc(960, 940, 400, { stroke: look.mark, width: 8 });`,
     };
     for (const [name, body] of Object.entries(lines)) it(name, async () => assert.deepEqual(await seen(body), ["crossed Compressor"]));
+    it("behind a wide gap", async () => assert.deepEqual(await seen('pen.text("Time      Place", 500, 540, { size: 60, family: "JetBrains Mono" }); pen.line([[950, 300], [950, 800]]);'), ["crossed Time      Place"]));
+    it("of a frame that ends in the middle of a column", async () => assert.deepEqual(await seen('pen.text("Time      Place", 500, 540, { size: 60, family: "JetBrains Mono" }); pen.box({ x: 480, y: 500, w: 470, h: 80 }, 10, undefined, look.ink, 5);'), ["crossed Time      Place"]));
+    it("of a formula, where gaps in its source are none in the picture", async () => assert.deepEqual(await seen('pen.words("E  =  m", { x: 740, y: 490, w: 440, h: 100 }, 80); pen.line([[300, 540], [1600, 560]]);'), ["crossed E  =  m"]));
     it("is told with what to do about it", async () => {
       const problems = new Problems();
       writeFileSync(join(folder, "told.ts"), `${COMMON}export const draw: DrawCustom = (pen) => { pen.line([[300, 540], [1600, 560]]); ${label} };\n`);
@@ -52,6 +55,7 @@ describe("what the checks see in a drawing", drawing, () => {
     const lines: Record<string, string> = {
       "stands under the word": `${label} pen.line([[740, 590], [1180, 590]]);`,
       "strikes it out": `${label} pen.line([[730, 540], [1190, 540]], { color: look.bad, width: 8 });`,
+      "strikes out a whole row of columns": `pen.text("Time      Place", 500, 540, { size: 60, family: "JetBrains Mono" }); pen.line([[490, 540], [1050, 540]], { color: look.bad, width: 8 });`,
       "ends beside it": `${label} pen.arrow([300, 540], [735, 540], {}); pen.line([[960, 100], [960, 505]]);`,
       "goes behind the plate of the word": `pen.line([[300, 540], [1600, 540]]); pen.chip("Compressor", 960, 540, { size: 60 });`,
       "is covered by a box": `pen.line([[300, 540], [1600, 540]]); pen.box({ x: 600, y: 440, w: 720, h: 200 }, 20, look.card); ${label}`,
@@ -60,6 +64,8 @@ describe("what the checks see in a drawing", drawing, () => {
       "is a faint grid": `pen.g.globalAlpha = 0.5; for (let y = 60; y < 1000; y += 60) pen.line([[60, y], [1860, y]], { color: look.line, width: 2 }); pen.g.globalAlpha = 1; ${label}`,
       "is called scenery": `pen.layer = "scenery"; pen.line([[300, 540], [1600, 540]]); pen.layer = "custom"; ${label}`,
       "is not to be seen": `g.save(); g.beginPath(); g.rect(0, 0, 500, 1080); g.clip(); pen.line([[300, 540], [1600, 540]]); g.restore(); ${label}`,
+      "stands in a wide gap": `pen.text("Time      Place", 500, 540, { size: 60, family: "JetBrains Mono" }); pen.line([[750, 300], [750, 800]]);`,
+      "stands where the line has not begun": `pen.line([[560, 300], [560, 800]]); pen.text("      Place", 500, 540, { size: 60, family: "JetBrains Mono" });`,
       "only sweeps over it": `const turn = (pen.clock.live() - scene.start) * 2.2; pen.line([[960, 940], [960 + Math.cos(turn) * 700, 940 + Math.sin(turn) * 700]]); ${label}`,
     };
     for (const [name, body] of Object.entries(lines)) it(name, async () => assert.deepEqual(await seen(body), []));
@@ -84,9 +90,12 @@ describe("what the checks see in a drawing", drawing, () => {
     const boxes: Record<string, string> = {
       "fills its box": `pen.box({ x: 730, y: 480, w: 460, h: 120 }, 16, "#FFE08A"); ${label}`,
       "has a marker behind one of its parts": `pen.box({ x: 900, y: 500, w: 130, h: 84 }, 8, "#FFE08A"); ${label}`,
+      "has a marker behind a part of a column": `pen.box({ x: 900, y: 505, w: 200, h: 70 }, 8, "#FFE08A"); pen.text("Time      Place", 500, 540, { size: 60, family: "JetBrains Mono" });`,
+      "has a box around the word above it in the same column": `pen.box({ x: 840, y: 460, w: 220, h: 94 }, 16, "#FFE08A"); ["Time      Place", "Nine      Paris"].forEach((line, i) => pen.text(line, 500, 510 + i * 75, { size: 60, family: "JetBrains Mono" }));`,
       "has a chip on the edge of a card": `pen.card({ x: 500, y: 540, w: 900, h: 400 }); pen.chip("Compressor", 960, 540, { size: 50 });`,
       "stands in the middle of a large picture": `pen.shape([[0, 700], [960, 300], [1920, 700], [1920, 1080], [0, 1080]], "#FFE08A"); ${label}`,
       "stands on something that nobody sees": `pen.box({ x: 860, y: 480, w: 200, h: 120 }, 16, look.bg[0]); ${label}`,
+      "has spaces that stand out of it": `pen.box({ x: 730, y: 480, w: 460, h: 120 }, 16, "#FFE08A"); pen.label("    Compressor    ", 960, 540, 80);`,
       "lies on scenery": `pen.layer = "scenery"; pen.disc(960, 540, 130, { fill: "#FFE08A" }); pen.layer = "custom"; ${label}`,
     };
     for (const [name, body] of Object.entries(boxes)) it(name, async () => assert.deepEqual(await seen(body), []));
@@ -97,6 +106,31 @@ describe("what the checks see in a drawing", drawing, () => {
     assert.deepEqual(await seen(`${label} pen.label("Pressure", 1000, 560, 70, { color: look.mark });`), ["overlap Compressor"]);
     assert.deepEqual(await seen(`pen.icon("🔧", 960, 540, 400); ${label}`), [], "a word may stand on a picture");
     assert.deepEqual(await seen(`pen.label("Compressor", 964, 544, 80, { color: look.line }); ${label}`), [], "and may have a shadow");
+    assert.deepEqual(await seen(`${label} pen.layer = "ball"; pen.text("On   it", 960, 540, { size: 0 });`), ["small On   it"], "what has no size lies on nothing");
+    assert.deepEqual(await seen('pen.text("On   it", 960, 540, { size: 0 }); pen.line([[300, 540], [1600, 540]]);'), ["small On   it"], "and nothing runs through it");
+  });
+  it("gaps between words hide nothing", async () => {
+    // 36 px a letter: the gap is between 644 and 860
+    const line = 'pen.text("NAME      READY", 500, 540, { size: 60, family: "JetBrains Mono" });';
+    const over = (x: number, w: number, color = "#FFE08A") => seen(`${line} pen.box({ x: ${x}, y: 440, w: ${w}, h: 200 }, 16, "${color}");`);
+    assert.deepEqual(await seen(line), []);
+    assert.deepEqual(await seen(line.replace("NAME", "    ")), [], "nor does a line that begins further in");
+    assert.deepEqual(await seen(line.replace("  READY", " `READY`")), [], "nor a small sign after one");
+    assert.deepEqual(await over(400, 800, "rgba(0,0,0,0.2)"), [], "also in a light shade");
+    assert.deepEqual(await over(664, 176), [], "and something may stand in a gap");
+    assert.deepEqual(await over(664, 176, "#1B1F27"), [], "whatever its colour is");
+    assert.deepEqual(await seen(`pen.box({ x: 664, y: 440, w: 176, h: 200 }, 16, "#1B1F27"); ${line}`), [], "also behind the line");
+    assert.deepEqual(await seen(`${line} pen.box({ x: 840, y: 480, w: 220, h: 120 }, 16, undefined, look.ink, 5);`), [], "a frame may be around one of the words");
+    for (const layer of ["custom", "ball"]) {
+      const number = (x: number) => seen(`${line} pen.layer = "${layer}"; pen.text("42", ${x}, 540, { size: 60, align: "center" });`);
+      assert.deepEqual([await number(750), await number(930)], [[], ["overlap 42"]], "a number has its place between two words, and not on one");
+    }
+    const ball = (x: number) => seen(`pen.layer = "ball"; pen.icon("⚽", ${x}, 540, 90); pen.layer = "custom"; ${line}`);
+    assert.deepEqual([await ball(750), await ball(950)], [[], ["overlap NAME      READY"]], "and so has a picture");
+    assert.deepEqual(await over(850, 300), ["overlap NAME      READY"], "but not on a word");
+    assert.deepEqual(await over(932, 36), ["overlap NAME      READY"], "nor on a single letter of it");
+    assert.deepEqual(await seen(`${line} pen.icon("⬛", 950, 540, 200);`), ["overlap NAME      READY"], "also if it has the colour of the letters");
+    assert.deepEqual(await seen(`${line} pen.layer = "moving"; pen.box({ x: 850, y: 440, w: 300, h: 200 }, 16, "#FFE08A");`), [], "unless it only passes by");
   });
   it("words that can hardly be read on what is behind them", async () => {
     assert.deepEqual(await seen('pen.box({ x: 500, y: 400, w: 900, h: 300 }, 16, "#2A3350"); pen.label("Compressor", 960, 540, 80, { color: "#1B2238" });'), ["faint Compressor"]);

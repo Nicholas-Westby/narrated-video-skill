@@ -23,6 +23,9 @@ export interface Mark {
   window?: Rect;
 }
 
+/** Something drawn. A word between wide gaps also knows the whole `line`, to which a marker or a line that strikes it out may belong. */
+export interface Seen extends Drawn { line?: Drawn }
+
 /** All that moves or turns what is drawn next. */
 const MOVES = /^(translate|rotate|scale|transform|setTransform|resetTransform|save|restore)$/;
 const THIN = 14;
@@ -43,6 +46,8 @@ export class Watch {
   without: (number | "words")[] = [];
   /** The part of the picture in which anything can be seen now, unless it is all of it. */
   window?: Rect;
+  /** Where the words of a line with wide gaps begin and end, as parts of its length, by the number of the line in `pen.drawn`. */
+  private lines = new Map<number, { text: string; words: [from: number, to: number][] }>();
   private real: Ctx;
   private pen: Pen;
 
@@ -138,6 +143,7 @@ export class Watch {
         (real.clip as (...path: unknown[]) => void)(...path);
       },
       fillText: (text, x, y, ...rest) => {
+        this.gaps(String(text));
         if (!pen.writes) this.plain(text, x, y, rest[0]);
         if (!this.without.includes("words")) real.fillText(text, x, y, ...rest);
       },
@@ -164,6 +170,28 @@ export class Watch {
     });
     pen.g = this.g;
     pen.watch = this;
+  }
+
+  /** All that the pen has noted. A line with wide gaps is there once for each of its words: what stands in a gap troubles nobody. */
+  get drawn(): Seen[] {
+    return this.pen.drawn.flatMap((d, i) => {
+      const line = this.lines.get(i);
+      if (d.kind !== "text" || d.text !== line?.text) return [d];
+      return line.words.map(([from, to]) => {
+        const corners = [place(d, from, 0), place(d, to, 0), place(d, to, 1), place(d, from, 1)];
+        return { ...d, ...around([corners]), corners, line: d };
+      });
+    });
+  }
+
+  /** Looks for wide gaps in a text that is noted right after this: between two words, as in the columns of a terminal, or at one of its ends. */
+  private gaps(text: string): void {
+    const { real, pen, lines } = this;
+    lines.delete(pen.drawn.length);
+    if (!/^\s|\s\s|\s$/.test(text)) return;
+    const { width } = real.measureText(text);
+    const part = (end: number) => real.measureText(text.slice(0, end)).width / width;
+    if (width) lines.set(pen.drawn.length, { text, words: [...text.matchAll(/\S+(?:\s\S+)*/g)].map(({ 0: words, index }) => [part(index), part(index + words.length)]) });
   }
 
   /** Words that did not come from the pen. They are noted like all others. */
@@ -219,16 +247,18 @@ function seenFrom({ corners: [a, b, , d] }: Drawn): { w: number; h: number; to(p
 }
 
 /** How long a line runs through the letters of a text, as a share of their size. An underline, a line that strikes them out, and one that is
- *  as short as they are, belong to them. */
-export function crossing(text: Drawn, mark: Mark): number {
+ *  as short as they are, belong to them, and so does a level one that goes along a whole line of columns. */
+export function crossing(text: Seen, mark: Mark): number {
   const { box } = mark;
   if (box.x > text.x + text.w || box.x + box.w < text.x || box.y > text.y + text.h || box.y + box.h < text.y) return 0;
   const { w, h, to } = seenFrom(text);
+  const whole = seenFrom(text.line ?? text);
+  const close = (points: Point[], wide: number, top: number, foot: number) => points.every(([x, y]) => x > -h * 0.9 && x < wide + h * 0.9 && y > h * top && y < h * foot);
   const [left, right, top, bottom] = [h * 0.12, w - h * 0.12, h * 0.28, h * 0.8];
   let sum = 0;
   for (const path of mark.fill ? (mark.thin ? [mark.thin] : []) : mark.paths) {
     const points = path.map(to);
-    if (points.every(([x, y]) => x > -h * 0.9 && x < w + h * 0.9 && y > -h * 0.7 && y < h * 1.7)) continue;
+    if (close(points, w, -0.7, 1.7) || (text.line && close(path.map(whole.to), whole.w, 0.2, 0.9))) continue;
     for (let i = 1; i < points.length; i++) {
       // the part of it that lies in the letters (Liang and Barsky)
       const [[x, y], [x1, y1]] = [points[i - 1], points[i]];

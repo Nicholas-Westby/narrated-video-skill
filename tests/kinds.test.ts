@@ -1,4 +1,4 @@
-// Crowds, races, tables and questions: how they are read, and when things happen in them.
+// Crowds, races, tables, questions and terminals: how they are read, and when things happen in them.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Composer } from "../narrated-video/scripts/lib/compose.ts";
@@ -271,6 +271,15 @@ describe("A question", () => {
   it("fits in every shape and look", drawing, async () => {
     await looksRight("## question: Which line is longer?\n- 🔴 The upper one\n- 🔵 The lower one\n- [x] 🟰 Both are the same | The arrow heads fool the eye\n\nWhich of these two lines is longer? They are exactly the same.\n");
     await looksRight("## question: What does the database do when two doctors go off call at the same moment?\n- It lets both of them go, because each one changed a different row\n- [x] It rolls one of them back, and that one has to try again\n- It locks the whole table until the shift is over\n\nSo what happens now? One of them is rolled back.\n");
+  });
+});
+
+describe("A terminal", () => {
+  it("fits in every shape and look, with columns, lines that begin further in, and small signs", drawing, async () => {
+    const shows = (text: string) => looksRight(`## terminal: Look\n\`\`\`\n${text}\n\`\`\`\n\nWe type it, and then we look at what it says.\n`);
+    await shows("$ kubectl get pods\nNAME        READY     STATUS      AGE\nweb         1/1       Running     2d");
+    await shows("$ git status\nChanges not staged for commit:\n        modified:   notes.txt");
+    await shows("$ api /v1/proposals/1\nDesktop's user accepted the new project `greenhouse`");
   });
 });
 

@@ -40,7 +40,7 @@ import { lintSources } from "./sources.ts";
 import type { Part } from "./svg.ts";
 import { formulaOf } from "./tex.ts";
 import { clock } from "./numbers.ts";
-import { type Mark, Watch, crossing, outside, place, within } from "./watch.ts";
+import { type Mark, type Seen, Watch, crossing, outside, place, within } from "./watch.ts";
 
 const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}'’]+/gu) ?? [];
 /** The words that carry the meaning. */
@@ -511,10 +511,12 @@ function lintScenes(composer: Composer, watch: Watch, problems: Problems): void 
     const called = (d: Drawn) => (d.text.startsWith(":art/") && /^(?:stage|flow)$/.test(scene.kind) && boxes[Number(/^box (\d+)$/.exec(d.layer)?.[1]) - 1]?.label) || shortArt(d.text);
     const seenAt = new Map<number, Uint8ClampedArray>();
     prints.set(scene, seenAt);
+    /** Words of which it has been told that they lie on something, or something on them. */
+    const clash = new Set<string>();
     for (const t of moments(scene)) {
       seenAt.set(t, print(t));
       // a drawing of one's own may call something scenery: a sign by the road need not be read
-      const seen = pen.drawn.filter((d) => d.alpha > 0.45 && d.layer !== "scenery" && !d.plain);
+      const seen = watch.drawn.filter((d) => d.alpha > 0.45 && d.layer !== "scenery" && !d.plain);
       // whoever walks past somebody hides them for a moment, and may
       const walking = new Set(scene.kind === "stage" ? boxes.flatMap((x, i) => (x.acts.some((act) => act.verb === "to" && t > act.t && t < act.t + WALK) ? [`box ${i + 1}`] : [])) : []);
       // and so may what flies across a board
@@ -539,11 +541,13 @@ function lintScenes(composer: Composer, watch: Watch, problems: Problems): void 
           // a picture behind a word leaves it readable, and for one in front of it there is a closer look
           if (other.kind === "icon" && other.after > d.after) continue;
           const limit = other.kind === "text" ? 0.1 : other.kind === "icon" ? 0.3 : d.layer.startsWith("arrow") ? 0.04 : 0.25;
-          if (share > limit && !nested(d, other)) tell("overlap", [d.layer, other.layer].sort().join(), t, `${quote(d.text)} lies on ${other.text ? quote(called(other)) : `the box of ${other.layer}`}`, "move one of them, or shorten the text", d.text);
+          if (!(share > limit) || nested(d, other)) continue;
+          clash.add(d.text).add(other.text);
+          tell("overlap", [d.layer, other.layer].sort().join(), t, `${quote(d.text)} lies on ${other.text ? quote(called(other)) : `the box of ${other.layer}`}`, "move one of them, or shorten the text", d.text);
         }
       }
       // what only passes by is seen at one of two moments
-      const found = slips(composer, watch, scene, t, walking).filter(({ code, key }) => !known(code, key));
+      const found = slips(composer, watch, scene, t, walking).filter(({ code, key, text }) => !known(code, key) && !(code === "overlap" && clash.has(text)));
       const later = Math.min(scene.end - 0.06, t + 0.45);
       const still = found.length ? slips(composer, watch, scene, later > t + 0.2 ? later : t - 0.45, walking) : [];
       for (const { code, key, message, fix, text } of found) if (still.some((x) => x.code === code && x.key === key)) tell(code, key, t, message, fix, text);
@@ -592,8 +596,7 @@ function slips(composer: Composer, watch: Watch, scene: Scene, t: number, moving
     return surface.getContext("2d").getImageData(0, 0, width, height).data;
   };
   const picture = shot();
-  const { marks } = watch;
-  const { drawn } = pen;
+  const { marks, drawn } = watch;
   const own = scene.kind === "custom";
   // behind the edge of a window nobody looks for a word
   const open = (d: Drawn) => !d.window || meet(d, d.window) > d.w * d.h * 0.6;
@@ -621,14 +624,16 @@ function slips(composer: Composer, watch: Watch, scene: Scene, t: number, moving
     const boxes = (d: Drawn) => [...marks.entries(), ...cards].filter(([i, mark]) => i < d.after && !mark.image && mark.alpha > 0.3 && mark.layer !== "scenery" && !vast(mark, pen) && !marker(mark, d) && !(mark.window && meet(d, mark.window) > d.w * d.h * 0.99) && [0.5, 0.2, 0.8].every((v) => within(place(d, 0.5, v), mark))).sort(([i, a], [k, b]) => a.box.w * a.box.h - b.box.w * b.box.h || k - i);
     const around = boxes(d);
     // the lines above it stand in a box, and there is no room in it for this one
-    const above = !around.length && texts.find((x) => x !== d && follows(x, d));
+    const { line = d } = d;
+    const above = !(line === d ? around : boxes(line)).length && texts.map((x) => x.line ?? x).find((x) => x !== line && follows(x, line));
     const left = above && boxes(above).some(([, mark]) => outside(above, mark) === 0);
-    if (left && dots(above, 0, 1, 0, 1).some((at) => apart(picture, at, picture, dots(d, 0, 1, 0, 1)[0] ?? at) >= SEEN)) {
+    if (left && dots(above, 0, 1, 0, 1).some((at) => apart(picture, at, picture, dots(line, 0, 1, 0, 1)[0] ?? at) >= SEEN)) {
       add("spill", d, `${quote(d.text)} stands below its box`, own ? "make the box higher, or pen.block(text, box, ...), which makes the letters smaller until all fits" : "shorten it");
       continue;
     }
     if (around.some(([, mark]) => outside(d, mark) > 0.04)) {
       const all = dots(d, 0, 1, 0, 1);
+      const sofar = found.length;
       for (const [i, mark] of around) {
         // nobody sees this one; a card is seen in every look, if only by its edges
         const without = cards.some(([, card]) => card === mark) ? undefined : shot(i);
@@ -636,7 +641,7 @@ function slips(composer: Composer, watch: Watch, scene: Scene, t: number, moving
         if (outside(d, mark) > 0.04) add("spill", d, `${quote(d.text)} stands out of its box`, own ? `make the box wider, or pen.label(..., { fit: ${Math.round(mark.box.w * 0.88)} }) or pen.block(...)` : "shorten it");
         break;
       }
-      if (found.at(-1)?.key === d.text.replace(/\d+/g, "#")) continue;
+      if (found.length > sofar) continue;
     }
     // a line through it, if it can be seen there
     for (const [i, mark] of marks.entries()) {
@@ -650,30 +655,39 @@ function slips(composer: Composer, watch: Watch, scene: Scene, t: number, moving
     if (d.color?.[0] !== "#" || d.shown < 0.45) continue;
     // a name written over the night is looked at here in broad daylight
     if (scene.postcard && scene.light && d.layer === "title") continue;
-    // letter by letter: whether it stands out from what is behind it, and whether anything lies on it
     const ink = [1, 3, 5].map((i) => parseInt(d.color!.slice(i, i + 2), 16));
+    /** Its colour at a dot, on what is behind it. */
+    const mixed = (at: number, behind: ArrayLike<number>) => ink.map((c, i) => c * d.shown + behind[at + i] * (1 - d.shown));
+    const covered = () => add("overlap", d, `${quote(d.text)} is covered in part`, own ? "draw it after what covers it, or move one of them" : "move one of them");
+    // half a letter by half a letter: whether its colour would be there without what is drawn after it. Between two words it never is, and
+    // whoever passes by may hide it
+    const later = marks.flatMap(({ box: { x, y, w, h }, wide, layer }, i) => (i >= d.after && !moving.has(layer) && meet(d, { x: x - wide / 2, y: y - wide / 2, w: w + wide, h: h + wide }) ? [i] : []));
+    if (later.length) {
+      const halves = Math.max(1, Math.round(d.w / (d.h * 0.3)));
+      const most = (list: number[]) => Math.max(0, ...list);
+      /** The halves in which hardly any of it can be seen. */
+      const lost = (among: number[], seen: ArrayLike<number>, behind: ArrayLike<number>) => among.filter((k) => {
+        const all = dots(d, k / halves, (k + 1) / halves, 0.12, 0.95);
+        return all.length > 5 && most(all.map((at) => apart(seen, at, behind, at))) < 0.25 * most(all.map((at) => apart(mixed(at, behind), 0, behind, at)));
+      });
+      const gone = lost([...Array(halves).keys()], picture, bare);
+      if (gone.length && lost(gone, shot(...later), shot(...later, "words")).length < gone.length) {
+        covered();
+        continue;
+      }
+    }
+    // letter by letter: whether it stands out from what is behind it
     const parts = Math.max(1, Math.floor(d.w / (d.h * 1.1)));
     for (let k = 0; k < parts; k++) {
       const all = dots(d, k / parts, (k + 1) / parts, 0.12, 0.95);
       if (all.length < 6) continue;
-      const mixed = all.map((at) => ink.map((c, i) => c * d.shown + bare[at + i] * (1 - d.shown)));
-      const contrasts = all.map((at, i) => contrast(mixed[i], bare.subarray(at, at + 3))).sort((a, b) => a - b);
+      const contrasts = all.map((at) => contrast(mixed(at, bare), bare.subarray(at, at + 3))).sort((a, b) => a - b);
       const least = contrasts[contrasts.length >> 1];
-      const covered = () => add("overlap", d, `${quote(d.text)} is covered in part`, own ? "draw it after what covers it, or move one of them" : "move one of them");
-      if (least < FAINT) {
-        const middle = place(d, (k + 0.5) / parts, 0.5);
-        if (marks.some((mark, i) => i >= d.after && mark.fill && !mark.image && mark.alpha > 0.5 && within(middle, mark))) {
-          covered();
-          break;
-        }
-        add("faint", d, `${quote(d.text)} can hardly be read on what is behind it (contrast ${least.toFixed(1)})`, own ? `another colour (look.ink on light, "#FFFFFF" on dark), or a plate: pen.chip(text, x, y, { size: ${Math.round(d.size)} })` : scene.drawing ? 'give it a fill of its own in the drawing, such as "#1B1F27", or a plate behind it' : "take another look:, bg: or color");
-        break;
-      }
-      const most = (list: number[]) => Math.max(0, ...list);
-      if (most(all.map((at) => apart(picture, at, bare, at))) < 0.25 * most(all.map((at, i) => apart(mixed[i], 0, bare, at)))) {
-        covered();
-        break;
-      }
+      if (least >= FAINT) continue;
+      const middle = place(d, (k + 0.5) / parts, 0.5);
+      if (marks.some((mark, i) => i >= d.after && mark.fill && !mark.image && mark.alpha > 0.5 && within(middle, mark))) covered();
+      else add("faint", d, `${quote(d.text)} can hardly be read on what is behind it (contrast ${least.toFixed(1)})`, own ? `another colour (look.ink on light, "#FFFFFF" on dark), or a plate: pen.chip(text, x, y, { size: ${Math.round(d.size)} })` : scene.drawing ? 'give it a fill of its own in the drawing, such as "#1B1F27", or a plate behind it' : "take another look:, bg: or color");
+      break;
     }
   }
   // of what belongs together, `lintScenes` leaves it to the drawing how close it is
@@ -699,4 +713,4 @@ const vast = ({ box: { x, y, w, h } }: Mark, { W, H }: Pen) => (w * h > W * H * 
 /** Whether a line is the next one of the same text. */
 const follows = (a: Drawn, b: Drawn) => /\p{L}{2}/u.test(a.text) && a.layer === b.layer && Math.abs(a.h - b.h) < 1 && a.color === b.color && b.y - a.y > a.h * 0.9 && b.y - a.y < a.h * 1.45 && (Math.abs(a.x - b.x) < 2 || Math.abs(a.x + a.w / 2 - b.x - b.w / 2) < 2);
 /** A stroke of a marker behind one of the words of a line. */
-const marker = ({ box }: Mark, d: Drawn) => box.h < d.h * 1.35 && box.w < d.w;
+const marker = ({ box }: Mark, { h, w, line }: Seen) => box.h < h * 1.35 && box.w < (line?.w ?? w);
