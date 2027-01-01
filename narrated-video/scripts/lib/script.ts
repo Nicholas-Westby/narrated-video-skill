@@ -1252,7 +1252,7 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
     const diagram = KINDS[scene.kind].items === "diagram";
     let [name, action] = splitMark(mark, scene.items);
     if (diagram || scene.kind === "board") [name, action] = inOrder(name, action, scene.items, diagram ? (word) => Object.hasOwn(ACTS, word) || isDeed(word) : isBoardDeed);
-    const add = (item: Item | null, verb: string, arg: string, more?: Pick<Mark, "inside" | "side" | "also" | "how" | "direction" | "long">) => `{cue:m${marks.push({ scene: scene.index, item, verb, arg, line, ...more }) - 1}}`;
+    const add = (item: Item | null, verb: string, arg: string, more?: Partial<Pick<Mark, "inside" | "side" | "also" | "how" | "direction" | "long" | "pairs" | "brief">>) => `{cue:m${marks.push({ scene: scene.index, item, verb, arg, line, ...more }) - 1}}`;
     const [, swing] = (!called && /^phase(?:\s*[:=]\s*|\s+)(.*)$/i.exec(mark)) || [];
     if (swing !== undefined) {
       const phase = movement(`phase ${swing}`, 2);
@@ -1399,7 +1399,7 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
       if ("item" in done) {
         const { rest, long } = timed(action);
         if (long !== undefined && done.verb === "to") problems.warn("mark", line, `{${mark}}: "${action.slice(rest.length).trim()}" changes nothing`, "on a board, everything takes the time that one needs to see it");
-        return add(done.item, done.verb, done.arg);
+        return add(done.item, done.verb, done.arg, { pairs: done.pairs, brief: done.brief });
       }
       problems.error("mark", line, `{${mark}}: ${done.wrong}`, done.fix);
       return "";
@@ -1436,7 +1436,7 @@ function readMarks(scene: Scene, text: string, line: number, marks: Mark[], prob
     let side: Item["side"];
     let lasts: number | undefined;
     const changed = diagram && !item.from ? changeArt(seenAs(item, marks), action, line, problems, dir) : undefined;
-    if (changed) return add(item, "swap", changed);
+    if (changed) return add(item, "swap", changed.arg, changed);
     if (changesArt(action)) {
       problems.error("mark", line, diagram ? `{${mark}}: ${nameOf(item)} is no drawn picture` : `{${mark}}: only what is on a stage, a flow or a board changes`, diagram ? `- :art/person: ${nameOf(item)}   (nv help art); a smiley changes with {${nameOf(item)}: swap 😱}` : `write {${name}} to show it at this word`);
       return "";

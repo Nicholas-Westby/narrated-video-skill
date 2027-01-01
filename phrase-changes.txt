@@ -23,6 +23,7 @@
 +drawObject
 +drawPattern
 +drawSubject
++endGestures
 +faceOptions
 +galleryGroups
 +hairColors

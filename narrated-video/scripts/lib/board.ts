@@ -5,7 +5,7 @@ import type { Problems } from "./problems.ts";
 import { nearest } from "./problems.ts";
 import { blank, findItem } from "./script.ts";
 import { IDLE, deedOf, takeArrows, takeIcon } from "./loose.ts";
-import type { Item, Scene } from "./types.ts";
+import type { Item, Mark, Scene } from "./types.ts";
 
 /** What {Name: action} can do on a board. */
 export const BOARD: Record<string, string> = {
@@ -131,14 +131,14 @@ function named(scene: Scene, name: string): Item | { wrong: string; fix: string 
 
 /** What a mark on a board does: an item with its action for the timeline, or what is wrong with it. */
 /** `changed` gives a drawn picture after {Ana: face sad} or {Ana: art hat=cap}. */
-export function actOn(scene: Scene, name: string, action: string, line: number, changed: (icon: string) => string | undefined = () => undefined): { item: Item; verb: string; arg: string } | { wrong: string; fix: string } {
+export function actOn(scene: Scene, name: string, action: string, line: number, changed: (icon: string) => Pick<Mark, "arg" | "pairs" | "brief"> | undefined = () => undefined): { item: Item; verb: string; arg: string } & Pick<Mark, "pairs" | "brief"> | { wrong: string; fix: string } {
   const state = states.get(scene)!;
   const panels = panelsOf(scene);
   const item = named(scene, name);
   if ("wrong" in item) return item;
   let [, verb = "", arg = ""] = /^([a-z]+)\b\s*(.*)$/is.exec(action.trim()) ?? [];
   const drawn = changed(state.icon.get(item) ?? item.icon);
-  if (drawn) [verb, arg] = ["swap", drawn];
+  if (drawn) [verb, arg] = ["swap", drawn.arg];
   // {Ana: 400} reads like the line that put her there
   if (!verb && action) [verb, arg] = ["set", action.trim()];
   verb = verbOf(verb.toLowerCase()) ?? verb.toLowerCase();
@@ -178,10 +178,11 @@ export function actOn(scene: Scene, name: string, action: string, line: number, 
     state.where.delete(thing);
     state.gone.add(thing);
   }
-  if (verb === "swap") state.icon.set(item, arg);
+  // a wave is over when the next thing happens
+  if (verb === "swap" && !drawn?.brief) state.icon.set(item, arg);
   if (verb === "set") state.text.set(item, arg);
   if (verb === "strike") state.struck.add(item);
   if (verb === "off") state.off.add(item);
   if (verb === "on") state.off.delete(item);
-  return { item, verb, arg };
+  return { item, verb, arg, pairs: drawn?.pairs, brief: drawn?.brief };
 }

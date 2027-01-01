@@ -107,7 +107,8 @@ On a stage a drawing behaves like the emoji that it resembles. The head of a fox
 runner faces the way it goes.
 
 On `stage`, `flow` and `board`, `{Vera: face surprised}` and `{Vera: art hat=cap hold=book}` keep earlier changes.
-`{Vera: waves}`, `{Vera: looks sad}` and `{Vera: hat=cap}` work, too. `{Vera: swap :art/vera:}` restores the starting picture. Use `rotate=30 flip=vertical` for a fixed view.
+`{Vera: looks sad}` and `{Vera: hat=cap}` work, too. `{Vera: waves}`, `{Vera: cheers}` and `{Vera: winks}` are over by themselves; `{Vera: pose wave}` stays.
+`{Vera: swap :art/vera:}` restores the starting picture. Use `rotate=30 flip=vertical` for a fixed view.
 Somebody without a name tag goes by the name of the picture: after `- :art/thief: at 60`, write `{thief: to 80 in 3 s}` or `light: dark, lamp thief`.
 On `stage` and `flow`, put `{Key: rotate 90 in 1 s}` or `{Key: flip horizontal}` just before the word it goes with.
 Positive angles go clockwise. A turn can take up to 60 seconds, and `slowly` means 4. A fixed flip can be `horizontal`,

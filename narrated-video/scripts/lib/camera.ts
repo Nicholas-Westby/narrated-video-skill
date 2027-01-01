@@ -196,5 +196,5 @@ const JOLT = 0.55;
 /** Everything of a scene that comes or happens, and when. */
 export const happens = (scene: Scene): { item: Item; t: number; comes: boolean }[] => scene.items.flatMap((item) => [
   ...(Number.isFinite(item.cue) && item.cue > scene.start + 0.3 && !item.was ? [{ item, t: item.cue, comes: true }] : []),
-  ...item.acts.filter(({ t, verb }) => t > scene.start + 0.3 && !/^(?:hide|dim|off)$/.test(verb)).map(({ t }) => ({ item, t, comes: false })),
+  ...item.acts.filter(({ t, verb, over }) => t > scene.start + 0.3 && !over && !/^(?:hide|dim|off)$/.test(verb)).map(({ t }) => ({ item, t, comes: false })),
 ]).sort((a, b) => a.t - b.t);

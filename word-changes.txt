@@ -3468,6 +3468,7 @@
 +bevel
 +bf6733
 +bird
++birds
 +black-hole
 +black-knight
 +blade
@@ -3486,6 +3487,7 @@
 +brass-diver
 +brass-owl
 +breeze
++brief
 +briefcase
 +brim
 +brocade
@@ -4186,6 +4188,7 @@
 +genuinely
 +geography
 +gestural
++gestures
 +ghostly-pine
 +gift
 +glacier
@@ -5037,6 +5040,7 @@
 +silk
 +simulation
 +simurgh
++sing
 +skeptical
 +skies
 +skins
@@ -5232,6 +5236,7 @@
 +wasteland-scout
 +watchworks
 +watermelon
++waving
 +wax
 +weave
 -webp

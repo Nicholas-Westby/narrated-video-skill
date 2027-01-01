@@ -343,6 +343,7 @@ elementsFromPoint
 emitWarning
 EMod
 encodeURIComponent
+endGestures
 endsWith
 endX
 endY

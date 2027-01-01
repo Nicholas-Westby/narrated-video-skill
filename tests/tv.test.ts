@@ -452,14 +452,17 @@ describe("a picture that stops", drawing, () => {
     assert.ok(scene.end >= scene.directions[0].t + 6.2, `${scene.directions[0].t} ${scene.end}`);
   });
   it("hides what comes meanwhile, which the checks say", async () => {
-    const told = async (said: string) => {
+    const told = async (said: string, source = stage(said)) => {
       const problems = new Problems();
-      lintPicture((await staged(stage(said))).composer, problems);
+      lintPicture((await staged(source)).composer, problems);
       return problems.list.filter(({ code }) => code === "unseen").map(({ message, fix }) => `${message} Fix: ${fix}`);
     };
     const [one, ...more] = await told("Here is the cook. {freeze Cook} That is her, as you know. {Guest: hop} And there is the guest. {freeze off} They wait.");
     assert.match(one, /"Guest" does something at .*the picture is frozen from .* Fix: \{freeze off\} before that word/);
     assert.deepEqual([more, await told(jump)], [[], []]);
+    // an arm that comes down again is nothing to be seen
+    const mia = (does: string) => told("", `## stage: By the sea\nbg: beach\n- :art/person: Mia at 30\n\nHere is Mia. {Mia: waves} Hello! {freeze} ${does} That is her, as you know, and she is here every day. {freeze off} They wait for her.\n`);
+    assert.deepEqual([(await mia("")).length, (await mia("And {Mia: face sad} so on.")).length], [0, 1]);
     assert.match((await told("Here is the cook. {Cook: to 60} She walks over there. {replay 3} See that? {Guest: hop} And there is the guest, who does the same. They wait."))[0], /goes back from .* Fix: a shorter \{replay 2\}/);
   });
 });

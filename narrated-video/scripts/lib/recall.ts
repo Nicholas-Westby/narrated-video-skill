@@ -121,7 +121,7 @@ function recall(scene: Scene, video: Video, words: Word[]): void {
       const part = own.slice(n ? ends[n - 1] + 1 : 0, end + 1);
       const [from, to] = [part[0].s, own[end + 1]?.s ?? other.end];
       // what comes or does something meanwhile
-      const items = other.items.filter(({ cue, heard, acts }) => [cue, heard, ...acts.map(({ t }) => t)].some((t) => t >= from - 0.4 && t < to));
+      const items = other.items.filter(({ cue, heard, acts }) => [cue, heard, ...acts.filter(({ over }) => !over).map(({ t }) => t)].some((t) => t >= from - 0.4 && t < to));
       const text = [...part.map(({ w }) => w), ...items.flatMap(({ label, detail }) => [label, detail])].join(" ");
       const meant = other.kind === "stage" ? means.filter(({ story }) => says(text, story, 1)).map(({ real }) => real) : [];
       return { scene: other, from, to, text: [text, ...meant].join(" "), icons: new Set(items.flatMap(iconsOf)), title: end === own.length - 1 ? other.title : "" };
@@ -148,6 +148,6 @@ function recall(scene: Scene, video: Video, words: Word[]): void {
 
 /** When something in a sentence comes or happens that has to do with a point of the recap, or else its middle. */
 function momentOf({ icon }: Item, { scene, from, to }: Said): number {
-  const times = scene.items.flatMap((item) => [item.cue, ...item.acts.map(({ t }) => t)].filter((t) => t >= from - 0.4 && t < to).map((t) => ({ t, same: Boolean(icon) && iconsOf(item).includes(icon) })));
+  const times = scene.items.flatMap((item) => [item.cue, ...item.acts.filter(({ over }) => !over).map(({ t }) => t)].filter((t) => t >= from - 0.4 && t < to).map((t) => ({ t, same: Boolean(icon) && iconsOf(item).includes(icon) })));
   return (times.findLast(({ same }) => same) ?? times.at(-1))?.t ?? (from + to) / 2;
 }

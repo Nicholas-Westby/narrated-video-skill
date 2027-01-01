@@ -18,6 +18,7 @@ import { Recipes, objects, patterns, recipeOf, stockOf } from "../narrated-video
 import { cast, roles } from "../narrated-video/scripts/lib/roles.ts";
 import { parse } from "../narrated-video/scripts/lib/script.ts";
 import { atlasOf, subjectGroups } from "../narrated-video/scripts/lib/subjects.ts";
+import type { Item } from "../narrated-video/scripts/lib/types.ts";
 import { drawing, errors, planned, staged, temporary } from "./tools.ts";
 
 const subjects = Object.values(subjectGroups).flat();
@@ -109,7 +110,7 @@ describe("short names for pictures", () => {
   it("changes somebody in the words that come to mind", () => {
     const changed = (mark: string, who = ":art/person,hair=bob:") => {
       const source = `## stage: A test\n- ${who} Sam at 50\n\nSam is here. {Sam: ${mark}} Look at Sam.`;
-      const { o } = recipeOf(planned(source).video.scenes[0].items[0].acts.at(-1)?.arg ?? "") ?? { o: {} as Record<string, string> };
+      const { o } = recipeOf(planned(source).video.scenes[0].items[0].acts[0]?.arg ?? "") ?? { o: {} as Record<string, string> };
       return [errors(source).length, ...["face", "pose", "hat", "hold"].map((key) => o[key]).filter(Boolean)].join(" ");
     };
     for (const [mark, means] of Object.entries({
@@ -121,6 +122,26 @@ describe("short names for pictures", () => {
     assert.match(errors("## stage: A test\n- :art/spy: Sam\n\nSam is here. {Sam: nods} Look at Sam.").join(), /actions: .* face sad art hat=cap/);
   });
 
+  it("ends a wave, a cheer and a wink by itself, and keeps what else has been changed until then", () => {
+    const words = "and the birds sing, and nobody is in a hurry today, because it is a Sunday by the sea.";
+    /** What somebody looks like from change to change, and how long after the first one. */
+    const looks = ({ acts }: Item) => acts.map(({ arg, t }) => `${+(t - acts[0].t).toFixed(1)} ${Object.entries(recipeOf(arg)?.o ?? { [arg]: "" }).map(([key, value]) => `${key}=${value}`).join(" ") || "as before"}`).join(", ");
+    const stage = (marks: string, later = "") => planned(`## stage: A test\nbg: beach\n- :art/person: Mia at 30\n\nHere is Mia. ${marks} The sun is up, and the water is warm, ${later} ${words}`).video.scenes[0].items[0];
+    for (const [marks, meant] of Object.entries({
+      "{Mia: waves}": "0 pose=wave, 2.4 as before", "{Mia: cheers}": "0 pose=cheer, 2.4 as before", "{Mia: winks}": "0 face=wink, 1 as before", "{Mia: pose wave}": "0 pose=wave", "{Mia: pose=wave}": "0 pose=wave", "{Mia: face wink}": "0 face=wink",
+      "{Mia: waves} {Mia: face sad}": "0 pose=wave, 0 face=sad pose=wave, 2.4 face=sad", "{Mia: waves} {Mia: winks}": "0 pose=wave, 0 face=wink pose=wave, 1 pose=wave, 2.4 as before",
+      "{Mia: waves} {Mia: art pose=point}": "0 pose=wave, 0 pose=point", "{Mia: waves} {Mia: cheers}": "0 pose=wave, 0 pose=cheer, 2.4 as before", "{Mia: waves} {Mia: becomes 🪑 Chair}": "0 pose=wave, 0 🪑 Chair=",
+    })) assert.equal(looks(stage(marks)), meant, marks);
+    assert.match(looks(stage("{Mia: waves}", "{Mia: face sad}")), /^0 pose=wave, 2\.4 as before, [.\d]+ face=sad$/, "what comes later does not bring the wave back");
+    // on the next visit, and on the next board, nobody is still waving
+    const home = `## home: Here\nbg: beach\n- :art/person: Mia at 30\n\nHere is Mia, ${words} {Mia: waves} Bye.\n\n## stage: Away\n- 🔑 Key at 50\n\nHere is a key, ${words}\n\n## home: Back\n\nAnd here we are again, ${words}\n`;
+    assert.deepEqual(recipeOf(planned(home).video.scenes[2].items[0].acts.at(-1)!.arg)!.o, {});
+    const board = (mark: string) => planned(`## board: Who\n- 💾 Disk\n- :art/person: Mia in Disk\n\nHere is the disk. ${mark} And here is Mia, ${words}\n\n## board: Who else\n- 🔑 Key in Disk\n\nAnd here is the key, ${words}\n`).video.scenes;
+    for (const [mark, meant] of [["{Mia: waves}", ["0 pose=wave, 2.4 as before", ":art/person:"]], ["{Mia: pose wave}", ["0 pose=wave", ":art/person,pose=wave:"]]] as const) {
+      const [first, next] = board(mark).map(({ items }) => items.find(({ label }) => label === "Mia")!);
+      assert.deepEqual([looks(first), next.icon], meant, mark);
+    }
+  });
   it("leaves things alone that are called Phase", () => {
     const source = (marks: string, top = "") => `## flow: A plan\n${top}- 🧪 Phase 1\n- 🧪 Phase 2\n- Phase 1 -> Phase 2\n\nIt begins. ${marks} It ends.`;
     const { video, codes } = planned(source('{Phase 1: glow} And {Phase 1 -> Phase 2} then {Phase 2: stamp "Done"} it is done.'));

@@ -12,9 +12,9 @@ import { styleGroups, styles } from "./finishes.ts";
 import { takeIcon } from "./loose.ts";
 import { objectGroups } from "./objects.ts";
 import { patternGroups } from "./patterns.ts";
-import { type Problems, nearest } from "./problems.ts";
+import { Problems, nearest } from "./problems.ts";
 import { hairColors, palettes, tones } from "./swatches.ts";
-import type { Item, Mark, Scene } from "./types.ts";
+import type { Act, Item, Mark, Scene } from "./types.ts";
 
 type Options = Record<string, string>;
 export interface Recipe { subject: string; o: Options }
@@ -183,33 +183,65 @@ export class Recipes {
 }
 
 const clothes = new Set([...Object.keys(characterOptions), "hold", "skin", "dye", "color", "accent", "palette", "style", "texture", "cell"]);
+/** What is over by itself, and after how many seconds: whoever waves does not stand there with an arm in the air for the rest of the film. */
+const PASSING: Record<string, number> = { wave: 2.4, cheer: 2.4, wink: 1 };
 /** What {Sam: face sad}, {Sam: art hat=cap hold=key} or just {Sam: hat=cap} asks for, as pairs. Only if he is drawn, {Sam: pose wave} and
  *  {Sam: waves} or {Sam: looks sad} mean it, too. */
-function asks(action: string): { pairs: string[]; sure: boolean } | undefined {
+function asks(action: string): { pairs: string[]; sure: boolean; brief?: number } | undefined {
   const text = action.trim().replace(/\s*=\s*/g, "=");
   const [, word = "", mark, rest = ""] = /^([a-z]+)([=\s:]\s*)(.+)$/i.exec(text) ?? [];
   const key = word.toLowerCase();
   const deed = /^(?:(?:is|looks?|gets?|feels?)\s+)?([a-z]+)$/i.exec(text)?.[1].toLowerCase() ?? "";
-  for (const did of [deed, deed.replace(/s$/, ""), deed.replace(/ies$/, "y")]) for (const part of ["pose", "face"]) if (did !== "none" && characterOptions[part].includes(did)) return { pairs: [`${part}=${did}`], sure: false };
+  for (const did of [deed, deed.replace(/s$/, ""), deed.replace(/ies$/, "y")]) for (const part of ["pose", "face"]) if (did !== "none" && characterOptions[part].includes(did)) return { pairs: [`${part}=${did}`], sure: false, ...(deed === text.toLowerCase() && { brief: PASSING[did] }) };
   if (key === "art" && mark !== "=") return { pairs: rest.split(/[ ,]+/), sure: true };
   if (!clothes.has(key) || (mark !== "=" && /\s/.test(rest))) return undefined;
   return mark === "=" ? { pairs: text.split(/[ ,]+/), sure: true } : { pairs: [`${key}=${rest.toLowerCase()}`], sure: key === "face" };
 }
-/** The picture of somebody at this moment of the script, with all earlier changes, also those of earlier visits home. */
+/** The picture of somebody at this moment of the script, with all earlier changes that stay, also those of earlier visits home. */
 export function seenAs(item: Item, marks: Mark[]): string {
   for (let old: Item | undefined = item; old; old = old.was) {
-    const last = marks.findLast((m) => m.item === old && (m.verb === "swap" || m.verb === "becomes"));
+    const last = marks.findLast((m) => m.item === old && (m.verb === "swap" || m.verb === "becomes") && !m.brief);
     if (last) return takeIcon(last.arg)[0];
   }
   return item.icon;
 }
 /** That picture after such a change, which is then an ordinary swap. Undefined if nothing of it can be changed. */
-export function changeArt(now: string, action: string, line: number, problems: Problems, dir: string): string | undefined {
+export function changeArt(now: string, action: string, line: number, problems: Problems, dir: string): Required<Pick<Mark, "arg" | "pairs">> & Pick<Mark, "brief"> | undefined {
   const change = asks(action);
   const base = change && recipeOf(now);
   // a key can wink, but it has no arms
   if (!base || (!change.sure && base.subject !== "person" && !change.pairs[0].startsWith("face="))) return undefined;
-  return artName(revise(base, change.pairs, line, problems, dir));
+  return { arg: artName(revise(base, change.pairs, line, problems, dir)), pairs: change.pairs, brief: change.brief };
+}
+/** A wave lies over whatever else is asked of somebody, until it is over or something else is done with that arm: then they look as all the rest says. */
+export function endGestures(item: Item, dir: string): void {
+  if (!item.acts.some(({ brief }) => brief)) return;
+  let [calm, shown, going] = [item.icon, item.icon, [] as Act[]];
+  const acts: Act[] = [];
+  const keys = ({ pairs = [] }: Act) => pairs.map((pair) => pair.replace(/=.*/, ""));
+  const look = () => going.reduce((icon, { pairs, line }) => artName(revise(recipeOf(icon)!, pairs!, line, new Problems(), dir)), calm);
+  const until = (t: number) => {
+    for (const one of going.filter((one) => one.t + one.brief! <= t).sort((a, b) => a.t + a.brief! - b.t - b.brief!)) {
+      going = going.filter((other) => other !== one);
+      if (look() !== shown) acts.push({ verb: "swap", arg: (shown = look()), t: one.t + one.brief!, line: one.line, over: true });
+    }
+  };
+  for (const act of item.acts) {
+    until(act.t);
+    if (act.verb !== "swap" && act.verb !== "becomes") {
+      acts.push(act);
+      continue;
+    }
+    // another picture leaves nothing of it
+    going = act.pairs ? going.filter((one) => !keys(one).some((key) => keys(act).includes(key))) : [];
+    if (act.brief) going.push(act);
+    else calm = takeIcon(act.arg)[0];
+    const { pairs: _, brief: __, ...rest } = act;
+    acts.push(act.verb === "swap" && going.length ? { ...rest, arg: look() } : rest);
+    shown = look();
+  }
+  until(Infinity);
+  item.acts = acts;
 }
 /** Whether a mark asks somebody who is no drawn picture to change like one. {Sam: face 😱} changes a smiley. */
 export const changesArt = (action: string): boolean => !!asks(action)?.sure && !takeIcon(action.replace(/^\S+\s+/, ""))[0];

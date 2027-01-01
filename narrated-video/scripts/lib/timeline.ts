@@ -18,6 +18,7 @@ import { answerInSilence, knowInSilence, knownBy, matchClues, settleKnown, whenK
 import { clock } from "./numbers.ts";
 import type { Problems } from "./problems.ts";
 import { announce, remember } from "./recall.ts";
+import { endGestures } from "./recipes.ts";
 import { LEAST, WORKS } from "./scenes/edit.ts";
 import { lasts } from "./tv.ts";
 import type { Caption, Clip, Edit, Item, Scene, Track, Video, Word } from "./types.ts";
@@ -240,7 +241,7 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
       Object.assign(item, { cue: item.marked ? Math.min(item.cue, cue.t) : cue.t, said: word, marked: true, n: item.n ?? n });
       fixed.set(item, Math.min(cue.word, fixed.get(item) ?? Infinity));
     }
-    else happen(scene, item, { verb: /^(cue|next)$/.test(mark.verb) ? "show" : mark.verb, arg: mark.arg, t: cue.t, line: mark.line, inside: mark.inside, side: mark.side, n, ...(mark.long && { long: mark.long }) });
+    else happen(scene, item, { verb: /^(cue|next)$/.test(mark.verb) ? "show" : mark.verb, arg: mark.arg, t: cue.t, line: mark.line, inside: mark.inside, side: mark.side, n, ...(mark.long && { long: mark.long }), ...(mark.pairs && { pairs: mark.pairs, brief: mark.brief }) });
   });
   awaitParts(scenes);
   for (const scene of talking) {
@@ -548,6 +549,7 @@ export function schedule(video: Video, track: Track, problems: Problems): Plan {
     // where the script says itself what to look at, that is enough
     if (scene.drift?.way === "follow" && !scene.drift.on && !scene.camera.length) scene.camera = tour(scene);
     resume(scene, scenes);
+    for (const item of scene.items) endGestures(item, video.dir);
     const last = range.has(scene) ? rest(scene) : [];
     const since = sinceWhen(scene, scene.start);
     last.forEach((item, k) => (item.cue = since + ((scene.end - since) * (k + 1)) / (last.length + 1)));

@@ -4765,6 +4765,7 @@ binoculars
 bip
 bir
 bird
+birds
 birthday
 bisque
 bit
@@ -4911,6 +4912,7 @@ bremen
 brick
 bricks
 bridge
+brief
 briefcase
 briefly
 bright
@@ -7693,6 +7695,7 @@ geq
 germany
 gestural
 gesture
+gestures
 get
 gets
 getting
@@ -11789,6 +11792,7 @@ simurgh
 sin
 since
 sine
+sing
 singing
 single
 singles
@@ -13279,6 +13283,7 @@ wav
 wave
 waveform
 waves
+waving
 wavy
 wax
 way
