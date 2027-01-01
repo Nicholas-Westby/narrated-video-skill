@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { KINDS } from "../narrated-video/scripts/lib/kinds.ts";
 import { lintStory } from "../narrated-video/scripts/lib/lint.ts";
 import { Problems } from "../narrated-video/scripts/lib/problems.ts";
 import { parse } from "../narrated-video/scripts/lib/script.ts";
-import { commands, errors, planned, ready } from "./tools.ts";
+import { commands, errors, planned, ready, temporary } from "./tools.ts";
 
 const say = "Something worth hearing is said here, in a sentence of its own.";
 
@@ -91,6 +92,23 @@ describe("a terminal", () => {
   });
 });
 
+describe("a line of code", () => {
+  const shown = (text: string, kind = "code") => planned(`## ${kind}: Look\n\`\`\`text\n${text}\n\`\`\`\n\nWe look at it, and it stays there for a while.\n`).video.scenes[0];
+  it("loses the spaces at its end, which nobody sees and which would make all letters smaller", () => {
+    assert.deepEqual(shown(`notes.txt${" ".repeat(70)}\n\nplan.md\t`).code.lines, ["notes.txt", "", "plan.md"]);
+    assert.equal(shown("$ ls   \nnotes.txt", "terminal").items[0].label, "ls", "the cursor waits right behind a command");
+  });
+  it("goes in by two letters for each tab, in the script and in a file", () => {
+    const folder = temporary();
+    const go = "func main() {\n\tfor {\n\t\tfmt.Println(1)\n\t}\n}";
+    writeFileSync(join(folder, "main.go"), `${go}\n`);
+    const lines = ["func main() {", "  for {", "    fmt.Println(1)", "  }", "}"];
+    assert.deepEqual(shown(go).code.lines, lines);
+    assert.deepEqual(planned("## code: Look\nfile: main.go\n\nWe look at it, and it stays there for a while.\n", join(folder, "a.md")).video.scenes[0].code.lines, lines);
+  });
+  it("has its columns where a terminal has them", () => assert.deepEqual(shown("4.0K\tnotes.txt\n12K\tplan.md\n\t1\t2").code.lines, ["4.0K    notes.txt", "12K     plan.md", "  1     2"]));
+});
+
 describe("a prompt", () => {
   const typed = (text: string) => planned(`## terminal: Look\n\`\`\`\n${text}\n\`\`\`\n\nWe type it, and then we look at it.\n`).video.scenes[0].items.map(({ prompt, label, lines }) => [prompt, label, lines]);
   it("can be the one of a database, of Windows or of Python", () => {
@@ -99,6 +117,15 @@ describe("a prompt", () => {
     assert.deepEqual(typed("PS C:\\Users> dir\nfile.txt"), [["PS C:\\Users>", "dir", [1, 2]]]);
     assert.deepEqual(typed("ana@box:~/app$ ls\na.txt\nana@box:~/app$ cat a.txt"), [["ana@box:~/app$", "ls", [1, 2]], ["ana@box:~/app$", "cat a.txt", [3, 3]]]);
     assert.deepEqual(typed(">>> def f():\n...   return 1\n>>> f()\n1"), [[">>>", "def f():", [1, 1]], ["...", "return 1", [2, 2]], [">>>", "f()", [3, 4]]]);
+  });
+  it("waits when nothing stands behind it, with or without a space", () => {
+    for (const space of ["", " "]) {
+      assert.deepEqual(typed(`$ ls\na.txt\n$${space}`), [["$", "ls", [1, 2]], ["$", "", [3, 3]]]);
+      assert.deepEqual(typed(`mysql> SELECT 1;\n1\nmysql>${space}`), [["mysql>", "SELECT 1;", [1, 2]], ["mysql>", "", [3, 3]]]);
+      assert.deepEqual(typed(`>>> def f():\n...   return 1\n...${space}\n>>> f()`), [[">>>", "def f():", [1, 1]], ["...", "return 1", [2, 2]], ["...", "", [3, 3]], [">>>", "f()", [4, 4]]]);
+      assert.deepEqual(typed(`$${space}`), [["$", "", [1, 1]]]);
+    }
+    assert.match(errors("## terminal: Look\n```\nC#\nJava\n```\n\nWe type it, and then we look at it.\n").join(), /no command in the block/);
   });
 });
 

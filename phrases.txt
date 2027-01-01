@@ -219,6 +219,7 @@ closeSync
 closeUp
 closeUps
 CloudFront
+codeLine
 codeOf
 codePointAt
 colAt

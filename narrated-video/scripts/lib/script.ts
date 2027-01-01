@@ -9,7 +9,7 @@ import { probe } from "./clips.ts";
 import { SOUND_NAMES } from "./effects.ts";
 import { factsOf } from "./facts.ts";
 import { ACTS, COMMON, KINDS, MOVES, SAME_SETTING, SAME_WORD, SETTINGS, SIZES, VALUES, VERBS, sizeOf } from "./kinds.ts";
-import { ARROW, IDLE, annotationOf, findIcon, inOrder, isCalled, isDeed, leftover, lengthOf, masked, readDeed, soundOf, splitMark, takeArrows, takeCommands, takeCount, takeFigure, takeHost, takeIcon, takeLegs, takePair, takePlace, takeSides, takeTime, takeTurn, takeValue, unquote } from "./loose.ts";
+import { ARROW, IDLE, annotationOf, codeLine, findIcon, inOrder, isCalled, isDeed, leftover, lengthOf, masked, readDeed, soundOf, splitMark, takeArrows, takeCommands, takeCount, takeFigure, takeHost, takeIcon, takeLegs, takePair, takePlace, takeSides, takeTime, takeTurn, takeValue, unquote } from "./loose.ts";
 import { soundFile } from "./made.ts";
 import { playIn } from "./tv.ts";
 import { nameOf } from "./match.ts";
@@ -240,7 +240,7 @@ export function parse(file: string, source: string, problems: Problems, given: {
       close();
       const body: string[] = [];
       for (at++; at < lines.length && !lines[at].trim().startsWith(fence[1]); at++) {
-        const row = lines[at].replaceAll("\t", "  ");
+        const row = codeLine(lines[at]);
         body.push(scene.kind === "drawing" ? art.expand(row, at + 1) : row);
       }
       if (!kind.fence) problems.error("fence", n, `a ${scene.kind} scene takes no code block`, "use ## code or ## terminal");
@@ -1084,7 +1084,7 @@ function finish(scene: Scene, problems: Problems, dir: string, all: Scene[]): vo
   for (const key of ["image", "module", "file"]) if (scene.opts[key]) scene.opts[key] = scene.opts[key].replace(/^[^#]+/, (name) => located(dir, name));
   if (/\.\w+$/.test(scene.opts.bg ?? "")) scene.opts.bg = located(dir, scene.opts.bg);
   if (kind.fence && !scene.code.lines.length) {
-    if (scene.opts.file && existsSync(join(dir, scene.opts.file))) scene.code = { lang: scene.opts.file.split(".").at(-1)!, lines: readFileSync(join(dir, scene.opts.file), "utf8").replace(/\r/g, "").trimEnd().split("\n") };
+    if (scene.opts.file && existsSync(join(dir, scene.opts.file))) scene.code = { lang: scene.opts.file.split(".").at(-1)!, lines: readFileSync(join(dir, scene.opts.file), "utf8").replace(/\r/g, "").trimEnd().split("\n").map(codeLine) };
     else problems.error("fence", scene.line, scene.opts.file ? absent(dir, scene.opts.file) : `a ${scene.kind} scene needs a \`\`\` block`, `like: ${kind.example.split("\n").slice(0, 3).join("⏎")}`);
   }
   for (const [key, value] of Object.entries(scene.opts)) {

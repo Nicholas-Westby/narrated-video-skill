@@ -273,20 +273,30 @@ export function takeTurn(line: string, names: string[]): { name: string; text: s
 
 // ---- lines with two or three parts
 
-/** What stands before a command: "$", "mysql>", "hospital=#", "ana@box:~/app$", "PS C:\\>", ">>>", "In [3]:". */
-const PROMPT = /^\s*(\$|[#%>]|>>>|\.\.\.|In \[\d+\]:|(?:PS )?[A-Z]:\\[^>]*>|[\w.@~:/()[\]-]*[\w)\]~/=*!-]\*?[#$>])\s+(.*)$/;
+/** What stands before a command: "$", "mysql>", "hospital=#", "ana@box:~/app$", "PS C:\\>", ">>>", "In [3]:". With nothing behind it, it waits. */
+const PROMPT = /^\s*(\$|[#%>]|>>>|\.\.\.|In \[\d+\]:|(?:PS )?[A-Z]:\\[^>]*>|[\w.@~:/()[\]-]*[\w)\]~/=*!-]\*?[#$>])(?:\s+(.*))?$/;
 /** The commands among the lines of a terminal; the lines between them are what it answers. */
 export function takeCommands(lines: string[]): { at: number; prompt: string; command: string }[] {
   const read = (known: RegExp) => lines.flatMap((line, at) => {
-    const [, prompt, command] = known.exec(line) ?? [];
-    return command === undefined ? [] : [{ at, prompt, command }];
+    const [found, prompt, command = ""] = known.exec(line) ?? [];
+    return found === undefined ? [] : [{ at, prompt, command }];
   });
-  if (lines.some((line) => /^\s*\$\s+\S/.test(line))) return read(/^\s*(\$)\s+(.*)$/);
+  if (lines.some((line) => /^\s*\$\s+\S/.test(line))) return read(/^\s*(\$)(?:\s+(.*))?$/);
   // a block begins with a command, and its prompt tells what the others look like: an answer can hold a "%" or "->", too
   const root = (prompt: string) => (prompt === "..." ? ">>>" : /^(?:PS |[A-Z]:|\w+)/.exec(prompt)?.[0] ?? prompt);
-  const first = PROMPT.exec(lines.find((line) => line.trim()) ?? "")?.[1];
-  // npm begins lines of its output with ">"
-  return first ? read(PROMPT).filter(({ prompt }) => root(prompt) === root(first)) : read(/^\s*(>)\s+(.*)$/);
+  const some = lines.filter((line) => line.trim());
+  const first = PROMPT.exec(some[0] ?? "")?.[1];
+  const own = first ? read(PROMPT).filter(({ prompt }) => root(prompt) === root(first)) : [];
+  // npm begins lines of its output with ">", and a list of languages may begin with "C#"
+  return some.length === 1 || own.some(({ command }) => command) ? own : read(/^\s*(>)\s+(.*)$/);
+}
+
+/** A line of a code block as it is shown. A tab at its beginning is a step of two letters, and a later one leads to the next column, as in a
+ *  terminal. Nobody sees spaces at its end, but all letters would be smaller for them. */
+export function codeLine(row: string): string {
+  let line = row.trimEnd().replace(/^[ \t]+/, (steps) => steps.replaceAll("\t", "  "));
+  for (let at; (at = line.indexOf("\t")) >= 0; ) line = line.replace("\t", " ".repeat(8 - (at % 8)));
+  return line;
 }
 
 const AMOUNT = String.raw`[-−–+~≈<>]?\s?[$€£¥]?\s?[-−–]?(?:\.?\d|[½¼¾⅓⅔⅛⅜⅝⅞])`;
